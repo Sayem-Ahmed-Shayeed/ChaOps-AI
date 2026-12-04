@@ -494,3 +494,12 @@ class Store:
 
     def finish_outbox(self, item_id: int, tx: sqlite3.Connection, status: str = "done") -> None:
         tx.execute("UPDATE outbox SET status = ? WHERE id = ?", (status, item_id))
+
+    def cancel_outbox(self, incident_id: str, tx: sqlite3.Connection) -> list[str]:
+        """Cancel what is queued for this incident and has not run. Returns those action IDs."""
+        waiting = "incident_id = ? AND status = 'pending'"
+        action_ids = [
+            row["action_id"] for row in tx.execute(f"SELECT action_id FROM outbox WHERE {waiting}", (incident_id,))
+        ]
+        tx.execute(f"UPDATE outbox SET status = 'cancelled' WHERE {waiting}", (incident_id,))
+        return action_ids
