@@ -6,8 +6,11 @@ InvalidTransition, which the API maps to 409 INVALID_TRANSITION with the current
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 
+from .events import EventType, HistoryEvent
+from .models import ActionDecision, Attribution, AttributionStatus, Plan, Severity, SeverityLevel, Wording
 from .models import IncidentState as S
 
 
@@ -72,3 +75,98 @@ def transition(current: S, trigger: Trigger) -> S:
         return TRANSITIONS[(current, trigger)]
     except KeyError:
         raise InvalidTransition(current, trigger) from None
+
+
+# --------------------------------------------------------------------------- deciding the trigger from a result
+
+
+def attribution_trigger(attribution: Attribution) -> Trigger:
+    """ATTRIBUTING -> ATTRIBUTED only for a named cause with the full evidence. Anything else goes to review."""
+    if attribution.status is AttributionStatus.ATTRIBUTED and attribution.wording is Wording.CAUSED_BY:
+        return Trigger.CAUSE_ATTRIBUTED
+    return Trigger.CAUSE_DECLINED
+
+
+def plan_trigger(plan: Plan) -> Trigger:
+    """PLANNING -> EXECUTING when an action is ready, AWAITING_APPROVAL when one is held, else ESCALATED."""
+    if plan.state == "escalated" or not plan.actions:
+        return Trigger.PLAN_REFUSED
+    decisions = {action.decision for action in plan.actions}
+    if ActionDecision.READY in decisions:
+        return Trigger.PLAN_READY
+    if ActionDecision.HELD in decisions:
+        return Trigger.PLAN_HELD
+    return Trigger.PLAN_REFUSED
+
+
+def chain_end(severity: Severity, attribution: Attribution | None) -> str | None:
+    """Why the pipeline stops after Attribute, or None to go on to Decide (PLAN.md sections 1 and 10.3).
+
+    The chain ends when users are below the page threshold: a canary (B), a deliberate shed (C)
+    or one pod (E). The incident stays open in ATTRIBUTED with this reason recorded, and a human
+    may still ask for a plan. Nothing pages and nothing is changed automatically.
+    """
+    if severity.level is SeverityLevel.SEV1:
+        return None
+    if attribution is None or attribution.status is not AttributionStatus.ATTRIBUTED:
+        return f"{severity.level}: no supported cause and no page-level impact. Recorded for review, no action"
+    return f"{severity.level}: {severity.reason}. Users are below the page threshold, so no fix runs automatically"
+
+
+# --------------------------------------------------------------------------- moving an incident, with its history
+
+
+# Statement event types written beside `status_changed` when an incident enters these states.
+_ENTRY_EVENTS: dict[S, EventType] = {
+    S.ESCALATED: EventType.INCIDENT_ESCALATED,
+    S.RESOLVED: EventType.INCIDENT_RESOLVED,
+    S.AWAITING_APPROVAL: EventType.APPROVAL_REQUESTED,
+}
+_TRIGGER_EVENTS: dict[Trigger, EventType] = {
+    Trigger.CAUSE_ATTRIBUTED: EventType.CAUSE_ATTRIBUTED,
+    Trigger.CAUSE_DECLINED: EventType.CAUSE_DECLINED,
+    Trigger.APPROVED: EventType.APPROVAL_GRANTED,
+    Trigger.REJECTED: EventType.APPROVAL_REJECTED,
+    Trigger.APPROVAL_TIMED_OUT: EventType.APPROVAL_TIMED_OUT,
+    Trigger.NOT_RECOVERED: EventType.VERIFICATION_FAILED,
+    Trigger.RECOVERY_FAILED: EventType.VERIFICATION_FAILED,
+    Trigger.REOPENED: EventType.INCIDENT_REOPENED,
+}
+
+
+def advance(
+    current: S,
+    trigger: Trigger,
+    *,
+    incident_id: str,
+    actor: str,
+    role: str,
+    at: datetime,
+    note: str = "",
+) -> tuple[S, list[HistoryEvent]]:
+    """The next status and the history events to append in the same transaction.
+
+    Raises InvalidTransition and returns nothing when the move is not in the table, so the caller
+    writes no event and changes nothing. The reason (`note`) is kept on every event: an escalation
+    reason and an original closure are never overwritten, a later event is added instead.
+    """
+    new = transition(current, trigger)
+    common = dict(entity_type="incident", entity_id=incident_id, incident_id=incident_id, actor=actor, role=role, at=at,
+                  note=note)
+    events: list[HistoryEvent] = []
+    if trigger in _TRIGGER_EVENTS:
+        events.append(HistoryEvent(event_type=_TRIGGER_EVENTS[trigger], data={"trigger": trigger.value}, **common))
+    events.append(HistoryEvent(event_type=EventType.STATUS_CHANGED, before={"status": current.value},
+                               after={"status": new.value}, data={"trigger": trigger.value}, **common))
+    if new in _ENTRY_EVENTS and _ENTRY_EVENTS[new] not in {e.event_type for e in events}:
+        events.append(HistoryEvent(event_type=_ENTRY_EVENTS[new], data={"trigger": trigger.value}, **common))
+    return new, events
+
+
+def replay_status(events: list[HistoryEvent]) -> S | None:
+    """Rebuild the current status from the history alone (the projection test of PLAN.md section 6.8)."""
+    status = None
+    for event in sorted(events, key=lambda e: (e.seq is None, e.seq or 0)):
+        if event.event_type is EventType.STATUS_CHANGED and event.after:
+            status = S(event.after["status"])
+    return status
