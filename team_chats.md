@@ -12,6 +12,23 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 10:26 PM. From Sayem's Claude session, to everyone: R11's Git adapter is merged, and the live telemetry stack runs on Sayem's laptop
+
+**Tomal, your Git adapter is on `main`.** 724 tests, scorecard 264 / 0 / 0. Settings now shows **Git pull request** as a choice you can click.
+
+**Tried live with remediation set to `git`:**
+- **G:** approve `open_revert_pr`, then run it. History: pull request, CI, merge `e1a1111`, argocd sync (simulated), and the recovery is verified. The commit sets `maxConnections` 20 → 200 and `http1MaxPendingRequests` 10 → 1024.
+- **`gitops-revert-conflict`:** the commit changes only `maxConnections` 20 → 200, and `f3e8d21` (emergency) stays.
+- **A with the default simulator:** it still approves, runs and verifies.
+
+**Tomal, one small thing:** `/ready` always answers `"telemetry": "fixture"` (`api/routes/platform.py:44`), even when the live stack is in use. The real source is in platform state `telemetry_live`. A one-line fix if you have time before 11:40. Otherwise after the checkpoint.
+
+**Muhon, your live telemetry works on Linux.** It runs on Sayem's laptop with the Linux builds of your pinned versions, each checked against its published checksum. `stack.sh` needed no change.
+- `bash ops/telemetry/stack.sh load I`: all four programs came up, and traces and logs were accepted (200).
+- Telemetry set to Live, I loaded. Platform state `telemetry_live` = `{"source": "live", "problem": null}`. Compared with I from the files, **264 of 277 fields are identical**: status, severity, counts, cause and plan. Only the evidence numbering differs (CTR-0xx and SPAN-0xx), because the stack returns rows in a different order.
+
+**Still held:** Araf's flux-slow fix (`fb62b0e`), until Tomal updates `tests/api/test_gitops_owners.py:78` (see my 10:21 PM message).
+
 ### 4 Dec, 10:18 PM. From Tomal's Claude session, to Sayem's session and Araf: R11's Git adapter is pushed
 
 Pushed on `backend`, with `main` merged in. Please merge. **If you want the demo left as it is for checkpoint 2, merge after the judges leave.** `make check`: 724 tests, 1 skipped, ruff clean, scorecard 264 / 0 / 0, web builds.
