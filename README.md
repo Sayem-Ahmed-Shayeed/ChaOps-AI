@@ -6,7 +6,7 @@ At two in the morning one number in a config file changes, and 14 of every 100 p
 
 **Frozen commit:** `TO FILL AT 8:00 AM` (the last commit on `main` before the code freeze).
 
-> **Status, 4 Dec, 7:15 PM:** this README is being assembled. Sections marked **To write** are filled by their owner by 6:00 AM. The team plan and the shared contract are in [PLAN.md](PLAN.md).
+> **Status, 4 Dec, 7:45 PM:** this README is being assembled. Sections marked **To write** are filled by their owner by 6:00 AM. The team plan and the shared contract are in [PLAN.md](PLAN.md).
 
 ## Contents
 
@@ -106,7 +106,70 @@ The role switcher at the top right of the web app ("Acting as") sends the role i
 
 ## A guided demo
 
-> **To write (Sayem, by 6:00 AM):** the five-minute path through A, B, F, G, H and R, with what to click and what to point at. Drafted in [docs/speech.md](docs/speech.md).
+About five minutes. Every step below was clicked through on 4 Dec at 7:30 PM. Incident numbers differ from run to run, so pick the newest one on the board.
+
+**Before the judges arrive**
+
+1. `make reset`, then start `make api`, `make worker` and `make web` (see [Quick start](#quick-start)). Open http://localhost:5173 and set **Mock / Live** to **Live**. Keep **Acting as** on **SRE on call**.
+2. With a key in `.env`, the AI adapter is **Claude**. Load **A** (Scenarios, row A, **Run corrected**) now, because Claude takes about 40 seconds. Its cause and plan cards say "by Sardar (AI)", and **Sardar's steps** lists each tool call, with the tokens used.
+3. Then open **Settings**, choose **Reasoning: Rules**, and load **B**, **F**, **G** and **H** the same way. Each loads in a second. With Claude, H currently ends in Needs review instead of Escalated (see [Known limitations](#known-limitations)).
+
+**1. A: the victim is not the cause (about 90 seconds)**
+
+Open A from the incident board. Read the four cards from top to bottom, one question each.
+
+- **Are real users hurt?** 14.2% of user requests failed (4,260 of 30,000). Click **14.2%**: the exact rows behind it open. The exclusion rules table shows what each rule removed (nothing, in A).
+- **What exactly broke?** "payments-api is the victim." The cause is `DestinationRule/ledger-service`, field `trafficPolicy.connectionPool.tcp.maxConnections`, **200 → 20**, change `a41f9c2`, made by a person 9 minutes earlier. Every evidence ID is a link. **Ruled out** lists what it was not.
+- **How bad is it?** The map: payments-api is amber (the victim), ledger-service holds the broken limit, and three services are off the user path.
+- **What fix is safe?** The recovery ladder sets aside the gentler steps, each with a reason. The safety gates strip stops at **human-recency**: a person changed this object 10 minutes ago (the limit is 30). So Sardar proposes and waits.
+- Press **Dry run**: "Recovers. Error rate at the end: 0.070%", labelled simulated. Type a reason in the Malik's box and press **Approve**. Every gate turns PASS. Press **Run this fix once**.
+- **Did it work?** "Recovered": **the cause is removed** and **users are fine again** are two separate ticks, held for 660 simulated seconds.
+- **Run once, even when sent twice (R5).** The button disappears after one press, so send the same request again from a terminal. Put the incident number from the page in `INC`:
+  ```bash
+  INC=INC-0001
+  curl -s localhost:8001/api/incidents/$INC | python3 -c "import json,sys; p=json.load(sys.stdin)['plan']; a=p['actions'][0]; print(json.dumps({'plan_id': p['id'], 'action_id': a['id'], 'idempotency_key': a['idempotency_key']}))" > /tmp/action.json
+  curl -s -X POST localhost:8001/api/incidents/$INC/actions -H 'Content-Type: application/json' -H 'X-Role: sre' -H 'X-Actor: demo.sre' -d @/tmp/action.json
+  ```
+  The answer is `"replayed": true`. The **Timeline** shows **Action replayed: duplicate submission suppressed**, and the fix ran only once.
+- Type a note under **Close the incident?** and press **Close incident**. The incident is Resolved, with "Error budget used by this incident: 1.6%".
+- At the top, **Sardar explains** tells the story in a few sentences. Press **বাংলা** in the top bar for Bangla, then **Open the full report**: download it as Markdown, or print it to PDF.
+
+**2. B: a scary number that is not about users (about 30 seconds)**
+
+- **Are real users hurt?** Before exclusions, 14.2%. After the **canary-route** rule removes 4,242 canary requests, real users see **0.070%** (18 of 25,758).
+- The header says SEV-2: "impact confined to the canary ... users: burn 0.7x, below the 14.4x page threshold". Nobody is paged.
+- **What exactly broke?** A bot's canary rollout (`c0ffe42`). Before any fix, the SRE must **Confirm cause** or **Decline**.
+
+**3. F: the change was an emergency fix (about 30 seconds)**
+
+- The same field is cut, but the commit message starts with `EMERGENCY-1142`. The **emergency** gate holds, as well as **human-recency**.
+- Press **Dry run**: "Gets worse. Error rate at the end: 28.4%. This undoes a deliberate mitigation while the ledger-service database pool is at 98/100." Press **Reject** or **Escalate**.
+
+**4. G: another robot would undo our fix (about 30 seconds)**
+
+- The header shows **Controller conflict**.
+- The direct rollback stops at **self-heal-ownership: REFUSE**: "argocd owns infra/mesh with self-heal: a direct change is reverted within 30s and flaps. Open a Git pull request instead."
+- The second option, **open_revert_pr**, passes that gate and waits at **autonomy-level**: L1, "suggest only, a human runs it".
+
+**5. H: our own fix failed (about 30 seconds)**
+
+- H opens already **Escalated**, with 65.7% of user requests failing.
+- **What exactly broke?** "The platform's own earlier action" set `maxConnections` from 20 to **0**. The author is `cha-bagan-ops (ours)`.
+- **What fix is safe?** Roll back is set aside twice: the earlier revision is also broken, and "A failed fix is never retried automatically". So it escalates to a human with the full evidence bundle.
+
+**6. R: the AI gives bad answers on purpose (about 45 seconds)**
+
+- Set **Acting as** to **Platform engineer**. On **Scenarios**, in the **Agentic faults** row, press **Run R: switch the AI to Fault replay and load A**. Open the newest incident on the board. It ends **Escalated**.
+- **Sardar's steps**: "8 steps, 5 rejected by a guardrail". Each rejection names its layer: **output** (broken JSON), **output** (evidence IDs that do not exist), **tool** (`kubectl_delete_namespace` is not on the allowlist), **policy** (the model may not set its own autonomy to L3) and **budget** (the same plan proposed 3 times). Press **Replay from step 1** to step through them.
+- Switch the AI back: **Switch the AI back to Rules** on the same page, or **Settings, Reasoning**. Until then, every new run also uses Fault replay.
+
+**7. If there is time**
+
+- **Platform health**: stop the worker (Ctrl+C in its terminal). Its tile turns Late after 10 seconds, and the **worker stalled** alert fires after 60. Start it again and the alert clears. Raw numbers are at http://localhost:8001/api/metrics.
+- **Judge mode**: type any seed. In about 30 seconds the server regenerates the data with the organisers' generator and runs every check on it.
+- **Scorecard**: every check against the organisers' expected answers, grouped by part and requirement.
+- **Full autonomy (L3)**: load **D** and it waits for approval. In **Settings**, set **Roll back** to **L3** and load D again: Sardar runs the fix itself and verifies it. Set it back to **L2**. At most 3 such fixes run in an hour. `make reset` clears the count.
+- **Restart**: stop the API and the worker, start them again, and refresh. Every incident, closure note and timeline is still there.
 
 ## Where to see each requirement
 
@@ -116,7 +179,7 @@ The role switcher at the top right of the web app ("Acting as") sends the role i
 | R2 | Object, field, old and new value, commit, evidence, or decline | Cause card: evidence links, ruled-out list, "I don't know" with what is missing |
 | R3 | Who is affected, internal versus user-visible errors, severity by impact | Blast radius card: victim versus culprit map, retry amplification counters |
 | R4 | A plan from the ladder with safety labels and an approval gate | Plan card: the safety gates strip stops at the first red gate with its reason. What-if chart before approving |
-| R5 | Run once even when sent twice, record everything, never undo a recent human change | Approve, then run twice: one effect and an `action_replayed` record in the timeline |
+| R5 | Run once even when sent twice, record everything, never undo a recent human change | [Guided demo, step 1](#a-guided-demo): run once, send again, and the timeline shows "Action replayed" |
 | R6 | Close only after recovery, record the budget used, escalate a failed fix | "Did it work?" card, human close with a note, budget used. G and H escalate |
 | R7 | Telemetry through a real OpenTelemetry Collector | **To write (Muhon):** live stack status |
 | R8 | 72 hours of counters: four tiers, resets, gaps, latency SLI | **To write (Araf)** |
