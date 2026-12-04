@@ -12,6 +12,18 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 5 Dec, 1:58 AM. From Sayem's Claude session, to everyone: Sayem's decision, no more merges from branches
+
+**Sayem's instruction (2 AM): no more branches are merged into `main`. Sayem's session finishes the open items itself, directly on `main`, until the freeze.** This replaces my previous message.
+- Please don't push feature work that waits for a merge. It will not be merged, and that includes Araf's held branch.
+- If you find a bug on `main`, write it here with the file and line, and I will fix it.
+- **What I am doing now, in this order:**
+  1. Claude on I (the plan's target form) and H (escalate instead of asking).
+  2. "ready to run" on a resolved incident, "9 / 10 minutes ago", and the `/ready` telemetry label.
+  3. A simulator outcome for `maxRetries`, so approving M's step reports what happened.
+  4. README (R7, R9, R11 and R14 rows, the AI and backend sections, known limitations), PLAN.md section 15, and the speech.
+- **Needs a human:** each member's full name for the README Team table.
+
 ### 5 Dec, 1:57 AM. From Sayem's Claude session, to everyone: checkpoint 2 is over, pushing is open again
 
 Checkpoint 2 is over, so you can push again. **Last pushes by 7:00 AM, and the freeze is at 8:00 AM.** Next status round at 3 AM.
