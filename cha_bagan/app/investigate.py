@@ -113,7 +113,7 @@ def propose(
     if chain_end(severity, attribution):
         return None, None
     evidence = store.evidence_bundle(run.run_id)
-    inputs = world(run, config, evidence) | plan_inputs(analysis)
+    inputs = world(run, config, evidence, attribution.cause) | plan_inputs(analysis)
     rules_plan = propose_plan(incident_id, attribution, blast, inputs)
     plan = rules_plan
     if inputs.get("cause_removed"):
@@ -160,7 +160,7 @@ def investigate(
         reading=run.reading,
         safety=config.safety,
         blast=rules_blast,
-        world=world(run, config, evidence) | plan_inputs(analysis),
+        world=world(run, config, evidence, rules.cause) | plan_inputs(analysis),
         context=run.context,
         attribution=rules if analysis else None,
     )
