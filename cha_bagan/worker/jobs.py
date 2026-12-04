@@ -6,8 +6,9 @@ import logging
 import sqlite3
 
 from cha_bagan.adapters.store.sqlite import Store
-from cha_bagan.app.commands import execute, fail_action, publish_fix
+from cha_bagan.app.commands import execute, fail_action
 from cha_bagan.app.pipeline import analyse_run
+from cha_bagan.app.publishing import publish_fix
 from cha_bagan.app.settings import slo_config
 
 log = logging.getLogger("cha_bagan.worker")

@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from cha_bagan.adapters.reasoning.texts import LANGS
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.app import notifications, settings
-from cha_bagan.app.commands import Refused
+from cha_bagan.app.change import Refused
 
 from ..errors import ApiError, not_found, validation_error
 from ..identity import OPERATORS, Identity, check_role, get_identity

@@ -16,7 +16,7 @@ from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.core.events import EventType, HistoryEvent
 from cha_bagan.core.models import IncidentDetail
 
-from .commands import Refused
+from .change import Refused
 from .decode import from_json
 
 
