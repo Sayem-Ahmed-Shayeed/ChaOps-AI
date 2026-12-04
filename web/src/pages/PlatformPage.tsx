@@ -7,7 +7,17 @@ import { Link } from "react-router-dom";
 import { type Tone } from "../components/ui";
 import { useAsync } from "../data";
 import { bstTime, count, sentence } from "../format";
-import { BEAT_LATE_S, BEAT_STOPPED_S, duration, loadSnapshot, POLL_MS, QUEUE_SLOW_S, QUEUE_STALLED_S } from "../platformHealth";
+import {
+  BEAT_LATE_S,
+  BEAT_STOPPED_S,
+  duration,
+  LATENCY_SLOW_MS,
+  loadSnapshot,
+  ms,
+  POLL_MS,
+  QUEUE_SLOW_S,
+  QUEUE_STALLED_S,
+} from "../platformHealth";
 import type { Settings } from "../types";
 import { bytes, notMeasured, Tile, Facts, Failed, Unmeasured } from "./platform/parts";
 import { AlertsCard } from "./platform/AlertsCard";
@@ -111,6 +121,22 @@ export function PlatformPage() {
               ["This copy", platform ? `process ${platform.api.pid}, version ${platform.api.version}` : "–"],
               ["Up for", platform ? duration(platform.api.uptime_s) : "–"],
               ["Copies seen", `${pids.current.size} (${[...pids.current].join(", ") || "none yet"})`],
+              [
+                "Answer time",
+                platform?.http.latency?.p95_ms != null ? (
+                  <span>
+                    p80 {ms(platform.http.latency.p80_ms)} · <strong className="font-medium">p95 {ms(platform.http.latency.p95_ms)}</strong> ·
+                    p99 {ms(platform.http.latency.p99_ms)}
+                    <span className="block text-xs text-stone-500">
+                      Inside the API, over its last {count(platform.http.latency.window)} requests. p95: 19 in 20 answered this
+                      fast or faster.
+                      {platform.http.latency.p95_ms >= LATENCY_SLOW_MS && ` Slow: over ${LATENCY_SLOW_MS} ms.`}
+                    </span>
+                  </span>
+                ) : (
+                  "–"
+                ),
+              ],
               [
                 "Own error rate",
                 platform && platform.http.requests

@@ -11,6 +11,8 @@ export const QUEUE_STALLED_S = 120;
 // The worker writes a heartbeat every 2 s (GET /ready shows its age).
 export const BEAT_LATE_S = 10;
 export const BEAT_STOPPED_S = 60;
+// The API's own answer time: amber when 1 request in 20 takes longer than this (p95).
+export const LATENCY_SLOW_MS = 500;
 
 export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -60,6 +62,11 @@ export async function loadSnapshot(): Promise<Snapshot> {
     incidents: settle(incidents),
     alerts: settle(alerts),
   };
+}
+
+export function ms(v: number | null | undefined): string {
+  if (v == null) return "–";
+  return v < 10 ? `${v.toFixed(1)} ms` : `${Math.round(v)} ms`;
 }
 
 export function duration(s: number): string {

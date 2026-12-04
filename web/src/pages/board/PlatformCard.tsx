@@ -6,12 +6,24 @@ import { Link } from "react-router-dom";
 import { Badge, type Tone } from "../../components/ui";
 import { useAsync } from "../../data";
 import { bstTime, count, percent } from "../../format";
-import { BEAT_LATE_S, BEAT_STOPPED_S, duration, loadSnapshot, POLL_MS, QUEUE_SLOW_S, QUEUE_STALLED_S, type Snapshot } from "../../platformHealth";
+import {
+  BEAT_LATE_S,
+  BEAT_STOPPED_S,
+  duration,
+  LATENCY_SLOW_MS,
+  loadSnapshot,
+  ms,
+  POLL_MS,
+  QUEUE_SLOW_S,
+  QUEUE_STALLED_S,
+  type Snapshot,
+} from "../../platformHealth";
 
 interface Sample {
   at: string;
   rt: number | null;
   beat: number | null;
+  p95: number | null;
 }
 
 const MAX_SAMPLES = 36; // three minutes at one check every 5 s
@@ -39,7 +51,15 @@ export function PlatformCard() {
     setSamples((prev) =>
       prev.at(-1)?.at === s.at
         ? prev
-        : [...prev, { at: s.at, rt: s.roundTripMs, beat: typeof beat === "number" ? beat : null }].slice(-MAX_SAMPLES),
+        : [
+            ...prev,
+            {
+              at: s.at,
+              rt: s.roundTripMs,
+              beat: typeof beat === "number" ? beat : null,
+              p95: s.platform.ok ? (s.platform.value.http.latency?.p95_ms ?? null) : null,
+            },
+          ].slice(-MAX_SAMPLES),
     );
   }, [s]);
 
@@ -64,6 +84,7 @@ function PlatformBody({ s, samples }: { s: Snapshot; samples: Sample[] }) {
   // loadSnapshot settles every source, so "failed" means none of them answered.
   const stale = [s.health, s.ready, s.platform, s.settings, s.alerts].every((r) => !r.ok);
   const platform = s.platform.ok ? s.platform.value : null;
+  const latency = platform?.http.latency;
   const ready = s.ready.ok ? s.ready.value : null;
   const settings = s.settings.ok ? s.settings.value : null;
   const alerts = s.alerts.ok ? s.alerts.value.alerts : null;
@@ -115,6 +136,15 @@ function PlatformBody({ s, samples }: { s: Snapshot; samples: Sample[] }) {
           note={apiUp ? "round trip" : s.health.ok ? "" : s.health.error}
           spark={samples.map((p) => p.rt)}
         />
+        {latency?.p95_ms != null && (
+          <Row
+            tone={latency.p95_ms >= LATENCY_SLOW_MS ? "amber" : "leaf"}
+            name="API answer time"
+            value={`p95 ${ms(latency.p95_ms)}`}
+            note={`p80 ${ms(latency.p80_ms)} · last ${count(latency.window)} requests`}
+            spark={samples.map((p) => p.p95)}
+          />
+        )}
         <Row
           tone={platform ? workerTone : "stone"}
           name="Worker"

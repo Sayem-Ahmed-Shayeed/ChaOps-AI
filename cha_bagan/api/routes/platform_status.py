@@ -106,6 +106,11 @@ def metrics(store: Store = Depends(get_store)) -> str:
            [({"method": m, "route": r, "code": c}, n) for (m, r, c), n in sorted(requests.items())])
     family("chabagan_http_request_seconds_total", "counter", "Time spent answering, per route.",
            [({"method": m, "route": r}, round(t, 6)) for (m, r), t in sorted(seconds.items())])
+    lat = telemetry.latency()
+    at = [(q, lat[f"p{q}_ms"]) for q in telemetry.QUANTILES]
+    family("chabagan_http_latency_seconds", "gauge",
+           f"Answer time at each quantile over the last {telemetry.RECENT} requests, measured inside the API.",
+           [({"quantile": q / 100}, round(ms / 1000, 6)) for q, ms in at if ms is not None])
     if db_ok:
         jobs = store.job_summary()
         family("chabagan_jobs", "gauge", "Analysis jobs by status.",
