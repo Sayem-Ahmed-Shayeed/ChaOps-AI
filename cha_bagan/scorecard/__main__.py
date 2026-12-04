@@ -11,7 +11,7 @@ import sys
 from collections import Counter
 from dataclasses import asdict
 
-from .checks import run_checks
+from .checks import calibration, run_checks
 
 
 def main() -> int:
@@ -30,6 +30,9 @@ def main() -> int:
             print(f"{check.status.upper():4}  {check.scenario:<2} {check.reading:<9} {check.name}  ({check.detail})")
         todo_scenarios = sorted({check.scenario for check in checks if check.status == "todo"})
         print(f"\nTODO  {totals['todo']} checks not built yet, for scenarios: {' '.join(todo_scenarios)}")
+        table = calibration()
+        if table:
+            print(f"\nCalibration of the rules answers\n\n{table}")
         print(f"\n{totals['pass']} passed, {totals['fail']} failed, {totals['todo']} to do")
     return 1 if totals["fail"] else 0
 

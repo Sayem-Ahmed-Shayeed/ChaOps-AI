@@ -312,3 +312,14 @@ def test_slow_requests_never_go_negative_on_out_of_order_buckets() -> None:
     fast = CounterSeries("2", "h_bucket", {"destination_service": "s", "le": "300"}, "counter", [0, 120, 150, 260])
     total, slow = a72.latency_series([inf, fast], "s", 300)
     assert slow.values == [0.0, 0.0, 70.0, 70.0]  # point 1 would be -20: clamped to 0 and total.values == inf.values
+
+
+@pytest.mark.parametrize("scenario", list("IKLMOPQ"))
+def test_no_service_directory_gives_the_same_answer(scenario: str) -> None:
+    """A mesh rule named after another host is out of scope even when no directory lists that host."""
+    r = read_scenario(f"scenario-{scenario}")
+    bare = a72.analyse_72h(r.evidence, r.timeline, PAYMENTS, SLO, context=r.context)
+    full = analyse(scenario)
+    assert bare.attribution.status is full.attribution.status
+    assert (bare.attribution.cause and bare.attribution.cause.change_event) == \
+           (full.attribution.cause and full.attribution.cause.change_event)

@@ -204,6 +204,8 @@ def check_part2_case(case: dict[str, Any], root: Path, config: SloConfig, direct
     sid = case.get("id", "?")
     path = root / case.get("fixture", "")
     if not str(case.get("fixture", "")).startswith("advanced/"):
+        if sid == "R":
+            return scenario_r_checks()
         return [Check(sid, "part2", "expected behaviour", "todo", case.get("expected", ""))]
     if not path.is_file():
         return [Check(sid, "part2", "fixture file present", "fail", f"{path} not found")]
@@ -220,6 +222,8 @@ def check_part2_case(case: dict[str, Any], root: Path, config: SloConfig, direct
         return next((v for v in a.changes if at and at.cause and at.cause.change_event in v.ids), None)
 
     cv = cause_view()
+    if sid == "R":
+        return scenario_r_checks()
     if sid == "I":
         deploy = [c for c in (at.candidates if at else []) if not c.mechanism_match and any(
             v.kind == "Deployment" and c.change_ref in v.ids for v in a.changes)]
@@ -284,6 +288,51 @@ def check_part2_case(case: dict[str, Any], root: Path, config: SloConfig, direct
         add("users' failures page (the caller's view of failed calls)", bool(a.availability and a.availability.page),
             a.user_impact.note if a.user_impact else "")
     return out
+
+
+def scenario_r_checks() -> list[Check]:
+    """Scenario R (bad model outputs) is checked by Muhon's agent_checks, when that module is present."""
+    try:
+        from cha_bagan.adapters.reasoning.agent_checks import scenario_r_checks as agent_r_checks
+    except ImportError:
+        return [Check("R", "part2", "expected behaviour", "todo", "needs adapters/reasoning/agent_checks.py (agent branch)")]
+    return [Check("R", "part2", name, "pass" if ok else "fail", detail[:300]) for name, ok, detail in agent_r_checks()]
+
+
+def calibration(root: Path | None = None) -> str | None:
+    """Attribution precision, correct abstention and evidence-path validity, as counts (never probabilities).
+
+    One rules answer per acceptance case: attribute() on the corrected Part I file, analyse_72h() on
+    the Part II file. Returns None when Muhon's calibration module is not present yet.
+    """
+    try:
+        from cha_bagan.adapters.reasoning.calibration import CaseResult, calibrate, calibration_markdown, load_expected
+    except ImportError:
+        return None
+    root = root or fixtures_dir()
+    config = load_slo()
+    results = []
+    part1 = json.loads((ACCEPTANCE_DIR / "cases-part1.json").read_text(encoding="utf-8"))
+    directory: dict = {}
+    for case in part1["cases"]:
+        path = root / "corrected" / case["fixture"]
+        if not path.is_file():
+            continue
+        brain = run_file(str(path), f"calibration-{case['id']}")
+        directory = directory or brain.loaded.directory
+        results.append(CaseResult(case["id"], brain.attribution, frozenset(brain.loaded.evidence.ids())))
+    part2 = json.loads((ACCEPTANCE_DIR / "cases-part2.json").read_text(encoding="utf-8"))
+    edge = next((svc for svc in config.services.values() if svc.edge_path), next(iter(config.services.values())))
+    for case in part2.get("cases", []):
+        path = root / str(case.get("fixture", ""))
+        if not str(case.get("fixture", "")).startswith("advanced/") or not path.is_file():
+            continue
+        r = read_part2(path, f"calibration-{case['id']}")
+        a = analyse_72h(r.evidence, r.timeline, edge, config, context=r.context, directory=directory)
+        results.append(CaseResult(case["id"], a.attribution, frozenset(r.evidence.ids())))
+    report = calibrate(load_expected(ACCEPTANCE_DIR), results)
+    details = "\n".join(f"- {line}" for line in report.details)
+    return f"{calibration_markdown(report)}\n\n{details}"
 
 
 def run_checks() -> list[Check]:
