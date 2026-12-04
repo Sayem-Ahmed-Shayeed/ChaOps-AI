@@ -11,6 +11,7 @@ import { BlastCard } from "./incident/BlastCard";
 import { BurnCard } from "./incident/BurnCard";
 import { CauseCard } from "./incident/CauseCard";
 import { ExplainCard } from "./incident/ExplainCard";
+import { HumanControls } from "./incident/HumanControls";
 import { IndicatorCard } from "./incident/IndicatorCard";
 import { PlanCard } from "./incident/PlanCard";
 import { ReplayCard } from "./incident/ReplayCard";
@@ -70,6 +71,8 @@ export function IncidentPage() {
         </div>
 
         <StatusFlow status={inc.status} />
+
+        <HumanControls key={inc.status} incidentId={inc.id} status={inc.status} onChanged={refresh} />
 
         <ExplainCard incidentId={inc.id} version={`${inc.status}|${inc.version}`} />
 

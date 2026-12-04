@@ -87,7 +87,7 @@ The role switcher at the top right of the web app ("Acting as") sends the role i
 
 | Role | May |
 |---|---|
-| SRE on call (`sre`) | Load scenarios, confirm or decline a cause, approve or reject a fix, run an approved fix, close an incident, flip the kill switch and autonomy levels |
+| SRE on call (`sre`) | Load scenarios, confirm or decline a cause, approve or reject a fix, run an approved fix, close and reopen an incident, take over from Sardar and hand it back (resume), flip the kill switch and autonomy levels |
 | Platform engineer (`platform_engineer`) | Everything an SRE may, plus every other setting: the objective, exclusion rules, reading, adapters and language |
 | Service owner (`service_owner`) | Read everything. Changes are refused with 403 |
 | Engineering manager (`manager`) | Read everything. Changes are refused with 403 |
@@ -163,6 +163,7 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 - **Judge mode**: type any seed. In about 30 seconds the server regenerates the data with the organisers' generator and runs every check on it.
 - **Scorecard**: every check against the organisers' expected answers, grouped by part and requirement.
 - **Full autonomy (L3)**: load **D** and it waits for approval. In **Settings**, set **Roll back** to **L3** and load D again: Sardar runs the fix itself and verifies it. Set it back to **L2**. At most 3 such fixes run in an hour. `make reset` clears the count.
+- **The human steps in**: on a fix that waits for approval, write a note and press **Take over**. The incident goes to Needs review, and confirming the cause makes a new plan with a new ID. On a resolved incident, press **Reopen**: the first closure stays on the page, marked "Closed earlier, then reopened". On an escalated incident, **Resume** asks Sardar for a new plan. A fix that already ran is never proposed again.
 - **Restart**: stop the API and the worker, start them again, and refresh. Every incident, closure note and timeline is still there.
 
 ## Where to see each requirement

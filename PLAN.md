@@ -792,8 +792,9 @@ Demo identity comes from two headers: `X-Actor` (a name) and `X-Role`.
 | POST `/incidents/{id}/actions` | `{plan_id, action_id, idempotency_key}` | 202 with the action state. 200 with the original outcome on a replay |
 | POST `/incidents/{id}/verification` | `{note}` | The verification record |
 | POST `/incidents/{id}/closure` | `{recovery_note}` | The closure with the budget consumed |
-| POST `/incidents/{id}/reopen` | `{reason}` | |
-| POST `/incidents/{id}/takeover`, `/resume` | `{note}` | |
+| POST `/incidents/{id}/reopen` | `{reason}` | The incident, from RESOLVED through Attributing to NEEDS_REVIEW. The first closure is kept. 409 `INVALID_TRANSITION` from any other status |
+| POST `/incidents/{id}/takeover` | `{note}` | The incident. From PLANNING or EXECUTING to ESCALATED (a queued fix is cancelled), from AWAITING_APPROVAL to NEEDS_REVIEW. Nothing starts by itself afterwards |
+| POST `/incidents/{id}/resume` | `{note}` | The incident, from ESCALATED to PLANNING with a new plan (new ID and keys, an earlier approval does not count). A fix that already ran is not proposed again |
 | GET `/incidents/{id}/trajectory` | | `[AgentStep]` (section 8.5) |
 | POST `/incidents/{id}/whatif` | `{action_id}` | `SimResult` (section 9.1). Nothing is applied |
 | POST `/incidents/{id}/ask-author` | `{message}` | The notification |
