@@ -47,3 +47,6 @@ fixtures/verbose/
 .claude/skills/rag-architect/
 .claude/skills/agent-regression-evals/
 .claude/skills/demo-video/
+
+# Muhon's downloaded telemetry programs (ops/telemetry/README.md)
+.stack/

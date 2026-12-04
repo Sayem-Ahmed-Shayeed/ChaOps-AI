@@ -40,7 +40,7 @@ export function ExplainCard({ incidentId, version }: { incidentId: string; versi
           {w.live_only}
         </p>
       ) : text.data ? (
-        <p className="mt-2 text-[15px] leading-relaxed text-stone-800" lang={lang}>
+        <p className="mt-2 text-[15px] leading-relaxed break-words text-stone-800" lang={lang}>
           {text.data.text}
         </p>
       ) : text.error != null ? (

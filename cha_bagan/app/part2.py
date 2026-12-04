@@ -8,12 +8,11 @@ from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.core.attribution72h import Analysis72h, Timeline, analyse_72h, user_series
 from cha_bagan.core.blast import compute_blast_radius
 from cha_bagan.core.config import ServiceSlo, SloConfig
-from cha_bagan.core.evaluator72h import window_counts
+from cha_bagan.core.evaluator72h import counter_exclusions
 from cha_bagan.core.models import (
     Attribution,
     BlastRadius,
     BurnResult,
-    Counts,
     InternalImpact,
     Outcome,
     RequestObservation,
@@ -66,17 +65,16 @@ def observe_72h(store: Store, run: Run, config: SloConfig) -> Observed | str:
 
     series, _ = user_series(evidence.counters, evidence.spans, slo.service, timeline)
     minutes = 5
-    counts = window_counts(series, timeline.last, minutes)
-    measured = Counts.of(int(counts.total or 0), int(counts.errors or 0))
+    left = counter_exclusions(evidence.counters, series, config.exclusions, timeline.last, minutes)
     sli = SliResult(
         measured_at=slo.measured_at,
         path="metrics",
         window=Window(timeline.at(timeline.last - minutes), timeline.at(timeline.last)),
-        raw=measured,
-        exclusions=[],  # TODO(Tomal): apply the exclusion rules to counter labels
-        user_visible=measured,
-        no_data=not counts.total,
-        evidence_ids=[s.id for s in series],
+        raw=left.raw,
+        exclusions=left.results,
+        user_visible=left.user_visible,
+        no_data=left.no_data,
+        evidence_ids=left.evidence_ids,
     )
     return Observed(analysis, analysis.attribution.victim_service or slo.service, sli, burn)
 
