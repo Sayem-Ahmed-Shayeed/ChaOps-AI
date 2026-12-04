@@ -11,22 +11,23 @@ At two in the morning one number in a config file changes, and 14 of every 100 p
 ## Contents
 
 1. [Quick start](#quick-start)
-2. [Setup](#setup)
-3. [Configuration](#configuration)
-4. [Start commands](#start-commands)
-5. [Demo roles](#demo-roles)
-6. [Data reset and seed steps](#data-reset-and-seed-steps)
-7. [A guided demo](#a-guided-demo)
-8. [Where to see each requirement](#where-to-see-each-requirement)
-9. [AI approach](#ai-approach)
-10. [What each of us built](#what-each-of-us-built)
-11. [Assumptions and readings](#assumptions-and-readings)
-12. [Tests and evidence](#tests-and-evidence)
-13. [Architecture](#architecture)
-14. [External dependencies](#external-dependencies)
-15. [Attribution](#attribution)
-16. [Known limitations](#known-limitations)
-17. [Team](#team)
+2. [Install as a tool](#install-as-a-tool)
+3. [Setup](#setup)
+4. [Configuration](#configuration)
+5. [Start commands](#start-commands)
+6. [Demo roles](#demo-roles)
+7. [Data reset and seed steps](#data-reset-and-seed-steps)
+8. [A guided demo](#a-guided-demo)
+9. [Where to see each requirement](#where-to-see-each-requirement)
+10. [AI approach](#ai-approach)
+11. [What each of us built](#what-each-of-us-built)
+12. [Assumptions and readings](#assumptions-and-readings)
+13. [Tests and evidence](#tests-and-evidence)
+14. [Architecture](#architecture)
+15. [External dependencies](#external-dependencies)
+16. [Attribution](#attribution)
+17. [Known limitations](#known-limitations)
+18. [Team](#team)
 
 ## Quick start
 
@@ -40,6 +41,32 @@ make web                               # terminal 3: the web app on http://local
 ```
 
 Open http://localhost:5173, set the **Mock / Live** switch in the top bar to **Live**, go to **Scenarios** and press **Run corrected** on A. The incident appears on the board within a few seconds (about 40 s with Claude).
+
+## Install as a tool
+
+Sardar also installs as one command, `sardar`, with no clone, no `make` and no Node. You need only [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv tool install --compile-bytecode git+https://github.com/Sayem-Ahmed-Shayeed/ChaOps-AI@cli
+sardar investigate A     # loads scenario A and prints the four answers in the terminal
+sardar up                # the API, the worker and the web app on http://localhost:8001, and opens the browser
+```
+
+| Command | What it does |
+|---|---|
+| `sardar investigate <id>` | Loads a scenario as a new run and prints the answers: are real users hurt, what exactly broke, how bad it is, which fix is safe, with every safety gate. Asks whether to confirm the cause. `--ai rules` or `--ai llm` switches the reasoning first, `--confirm` confirms without asking, `--json` prints the whole incident |
+| `sardar up` | Everything on one port, so one terminal replaces the four in [Quick start](#quick-start). The incidents from `investigate` are on its board. `--port` picks another port, `--no-browser` does not open one |
+| `sardar scenarios` | The scenarios that can be loaded |
+| `sardar init` | Asks for the Claude API key (hidden as you type) and the Prometheus, Loki and Tempo addresses, and saves them in the working folder's `.env`. Everything can be left empty: the rules answer without a key, and the recorded data is used without addresses |
+| `sardar doctor` | What Sardar will use: the folders, the database, whether a key is set (never the key), the reasoning and telemetry adapters |
+| `sardar scorecard` | The same checks as `make scorecard` |
+| `sardar reset` | Deletes the local database, after asking |
+
+**Where things are.** An installed copy keeps its settings (`config/`, `prompts/`), `.env` and database in `~/.sardar`, or in the folder that `SARDAR_HOME` names. It fills that folder from the package on its first run, so the settings can be edited there. The recorded scenarios and the built web app ship inside the package. In a clone of this repo, `uv run sardar ...` uses the repo's own folders, exactly like the `make` commands.
+
+**What is real and what is recorded.** The commands run the same pipeline, worker, store and safety gates as the web app, not a second version of them. With addresses set and **Telemetry: Live** chosen on the Settings page, metrics, logs and traces are read from a live Prometheus, Loki and Tempo. Config changes still come from the loaded run, and every fix still runs in the simulator or as a Git commit on a branch, never on a real cluster.
+
+**For the team.** The package carries a copy of the built web app in `cha_bagan/cli/webapp/`. After the last change to `web/`, run `make package` (it rebuilds the web app, copies it in and builds the wheel), then commit `cha_bagan/cli/webapp/`.
 
 ## Setup
 
