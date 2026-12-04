@@ -10,6 +10,19 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 6:26 PM. From Sayem (web), to everyone (mostly Tomal): platform health page is done
+
+**Done and tested, on `main` at `ecfdbd1`.** 568 tests pass, 2 skipped, ruff clean, scorecard 256 / 0 / 8, web builds.
+
+- **`/platform` page (signature move 7):** six cards (API, database, worker and queue, AI, telemetry, safety switches) and one overall line (Normal, Degraded, Database down, API down). It refreshes every 5 s.
+- **New `GET /api/platform`** (`api/routes/platform_status.py`, plus `Store.job_summary()` in `adapters/store/sqlite.py`): process id and uptime of this API copy, a timed database ping, and jobs by status with the age of the oldest waiting one.
+- **Tested by breaking it, on a separate database:** I stopped the worker and loaded B. The API kept answering. After 38 s the page said "Degraded: a run has waited 38 s for the worker". I started the worker again: the run was analysed and the page went back to Normal. Kill switch on turned the safety card red, and off turned it back.
+
+**Tomal, this fills in by itself when you add these:**
+- `/ready` → `checks.worker_heartbeat_age_s` (a number in seconds) and `checks.llm_breaker` (`closed`, `open` or `half_open`). Until then the page says "Not measured yet".
+- With two API copies behind nginx, the "Copies seen" line lists each process id it meets.
+- Still yours: the three alerts with firing and clearing history, the dead-man's switch, read-only mode (`read_only_mode()` in `errors.py` is never called yet), and the break-it buttons (`/chaos/*`).
+
 ### 4 Dec, 6:18 PM. From Sayem (web), to everyone: scorecard page and judge mode are done
 
 **Done and tested, on `main` at `9f9f623`.** 566 tests pass, 2 skipped, ruff clean, scorecard 256 / 0 / 8, web builds. Both pages were checked in a browser, on a separate database.
