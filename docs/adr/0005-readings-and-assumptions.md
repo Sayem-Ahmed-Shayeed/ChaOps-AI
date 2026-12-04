@@ -14,9 +14,9 @@ The corrected reading is the default and the original is shown beside it. The re
 
 ## Consequences
 
-Updated 4 December 2026.
+Updated 4 December 2026. Every number and constant below was checked against the code at 9:20 PM.
 
-**Organisers' answers.** None received when this was written, so every default above is unchanged: corrected reading, `rate_held`, and tiers with an uncovered short window marked "not evaluable". If an answer arrives, each of these is one setting.
+**Organisers' answers.** None received as of 9:20 PM, so every default above is unchanged: corrected reading, `rate_held`, and tiers with an uncovered short window marked "not evaluable". If an answer arrives, each of these is one setting.
 
 **What the defaults do to the numbers** (scenario A, corrected reading):
 
@@ -39,4 +39,10 @@ Updated 4 December 2026.
 8. **Latency on 72-hour data.** 300 ms with a 95% objective. The `+Inf` bucket is the total, and shares are clamped to 0..1.
 9. **Recovery.** Recovered means a burn at or below 1x through the whole 660 s hold, which is longer than a 10-minute controller interval. "Worse after our action" means the error rate rose by a quarter and by more than the allowed error rate. Cause removed and symptom resolved are recorded separately.
 
-PLAN.md section 15 lists the first set of assumptions. Items 1 to 9 above should be added there too.
+10. **Exclusions on counters.** A rule matches the 72-hour counters by its `metric_match` labels. `status` also reads Istio's `response_code`. A rule without labels (retried attempts) removes nothing there, because the counters count each request once. The shipped Part II files carry no canary or 429 label, so no rule removes anything from them, and the table says so per rule.
+11. **Cause removed, symptom persists (M).** A second revert is never proposed: it changes nothing and starts a loop. The plan holds one load-shedding step instead, a retry budget of 20% of the restored limit (Envoy's default retry budget), at the default autonomy level L1.
+12. **The edit of a fix through Git.** A plain revert only when nothing later changed the object. One field when a later commit did, so a later emergency commit on the same file is kept. No edit when a later commit changed the cause's own field: a human decides.
+13. **Sync windows.** A daily cron `schedule` with a `duration` is read in the window's `timezone`. When this machine has no data for that zone, the run's own `active_at_end` is used. An offset is never guessed.
+14. **Verifying a Git fix is not a saga step.** Undoing a fix that restored the known-good value would bring the bad value back. A fix that does not help escalates (R6) and is not undone.
+
+**Still open:** the Decision above says every assumption is listed in PLAN.md section 15. Today that section lists the first eight only. Items 1 to 14 above are on screen where they apply, and should be added to section 15 (Sayem's file).

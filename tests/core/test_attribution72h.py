@@ -274,7 +274,7 @@ def test_the_added_calls_were_missing_from_the_own_counters_not_double_counted()
 
     quiet = hourly_total("J")  # same traffic, nothing failing
     for scenario in "IKMOQ":
-        assert hourly_total(scenario) == pytest.approx(quiet, rel=0.01)
+        assert hourly_total(scenario) == pytest.approx(quiet, rel=0.002)  # ADR 5, assumption 1
 
 
 def test_without_traces_the_propagation_is_an_assumption_and_says_so() -> None:
