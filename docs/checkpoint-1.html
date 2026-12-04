@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sardar: CHA-BAGAN OPS AI, checkpoint 1</title>
+<!-- One-slide plan for checkpoint 1 (PLAN.md 10.4). Open in a browser and press F11. 1600 x 900, scales to the window. -->
+<style>
+  :root {
+    --leaf-50: #f1f7f1; --leaf-100: #dcebdc; --leaf-200: #b9d7bb; --leaf-500: #3f8048; --leaf-600: #2f6738;
+    --leaf-700: #26532e; --leaf-800: #1f4226; --leaf-900: #15301b; --leaf-950: #0d1f11;
+    --chai-50: #fbf6ee; --chai-100: #f4e7d2; --chai-200: #e9cda3; --chai-500: #b8762c; --chai-600: #985c22;
+    --chai-700: #79461e; --stone-500: #78716c; --stone-600: #57534e; --stone-700: #44403c; --stone-800: #292524;
+    --display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    --sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #e7e5e4; }
+  body { display: grid; place-items: center; overflow: hidden; font-family: var(--sans); color: var(--stone-800); }
+  .slide {
+    width: 1600px; height: 900px; background: var(--chai-50); position: relative;
+    transform-origin: center; display: grid; grid-template-rows: auto 1fr auto auto; overflow: hidden;
+  }
+  @media print { html, body { background: none; } .slide { transform: none !important; } @page { size: 1600px 900px; margin: 0; } }
+
+  header {
+    background: var(--leaf-900); color: var(--leaf-50); padding: 22px 48px 18px;
+    display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: end;
+  }
+  .brand { display: flex; align-items: baseline; gap: 18px; }
+  .brand h1 { font-family: var(--display); font-size: 54px; font-weight: 600; letter-spacing: 0.5px; line-height: 1; }
+  .brand .tag { font-size: 17px; color: var(--leaf-200); letter-spacing: 2px; text-transform: uppercase; }
+  .pitch { margin-top: 8px; font-size: 19.5px; color: var(--leaf-100); max-width: 930px; line-height: 1.35; }
+  .team { display: grid; grid-template-columns: auto auto; gap: 6px 22px; font-size: 15px; }
+  .team b { color: var(--chai-200); font-weight: 600; }
+  .team span { color: var(--leaf-100); }
+
+  main { display: grid; grid-template-columns: 1fr 1.08fr 1fr; gap: 26px; padding: 18px 48px 12px; min-height: 0; }
+  section { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  h2 {
+    font-family: var(--display); font-size: 23px; color: var(--leaf-800); font-weight: 600;
+    border-bottom: 2px solid var(--leaf-200); padding-bottom: 5px;
+  }
+  p, li { font-size: 16px; line-height: 1.42; }
+  .story { color: var(--stone-700); }
+  .story b { color: var(--leaf-800); }
+
+  ol.decisions { list-style: none; display: grid; gap: 10px; }
+  ol.decisions li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; }
+  .num {
+    width: 34px; height: 34px; border-radius: 50%; background: var(--leaf-700); color: white;
+    display: grid; place-items: center; font-family: var(--display); font-size: 19px; font-weight: 600;
+  }
+  ol.decisions b { display: block; color: var(--leaf-900); font-size: 17px; }
+  ol.decisions .why { color: var(--stone-600); font-size: 15px; }
+
+  .flow { display: flex; flex-wrap: wrap; gap: 6px 4px; align-items: center; }
+  .step {
+    background: white; border: 1.5px solid var(--leaf-200); border-radius: 8px; padding: 4px 8px;
+    font-size: 14px; font-weight: 600; color: var(--leaf-800); white-space: nowrap;
+  }
+  .step.human { border-color: var(--chai-500); background: var(--chai-100); color: var(--chai-700); }
+  .arrow { color: var(--leaf-500); font-size: 15px; }
+  .legend { font-size: 13.5px; color: var(--stone-500); margin-top: -4px; white-space: nowrap; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; background: var(--chai-100);
+    border: 1.5px solid var(--chai-500); vertical-align: -1px; margin-right: 4px; }
+
+  .arch { display: grid; gap: 5px; }
+  .row { display: grid; gap: 7px; }
+  .box {
+    border-radius: 9px; padding: 6px 10px; font-size: 14px; line-height: 1.28; background: white;
+    border: 1.5px solid var(--leaf-200);
+  }
+  .box b { display: block; font-size: 15px; color: var(--leaf-900); }
+  .box span { color: var(--stone-600); }
+  .box.core { background: var(--leaf-800); border-color: var(--leaf-800); }
+  .box.core b { color: white; } .box.core span { color: var(--leaf-100); }
+  .box.ai { background: var(--chai-100); border-color: var(--chai-200); }
+  .down { text-align: center; color: var(--leaf-500); font-size: 13px; line-height: 0.8; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+  th { text-align: left; font-weight: 600; color: var(--stone-500); font-size: 12.5px; text-transform: uppercase;
+    letter-spacing: 0.6px; padding: 0 6px 4px; }
+  td { padding: 5px 6px; border-top: 1px solid var(--leaf-100); vertical-align: top; }
+  td.l { font-family: var(--display); font-weight: 700; color: var(--leaf-700); font-size: 17px; width: 24px; }
+  td.n { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--leaf-900); white-space: nowrap; text-align: right; }
+
+  ul.done { list-style: none; display: grid; gap: 7px; }
+  ul.done li { display: grid; grid-template-columns: 20px 1fr; gap: 6px; font-size: 15px; line-height: 1.35; }
+  ul.done li::before { content: "✓"; color: var(--leaf-500); font-weight: 700; }
+  .next { background: white; border-left: 4px solid var(--chai-500); border-radius: 0 9px 9px 0; padding: 9px 13px; }
+  .next p { font-size: 14.5px; line-height: 1.4; }
+  .next b { color: var(--chai-700); }
+
+  .moves { padding: 0 48px 12px; display: grid; grid-template-columns: auto repeat(8, 1fr); gap: 7px; align-items: stretch; }
+  .moves h3 { font-family: var(--display); font-size: 18px; color: var(--leaf-800); align-self: center; padding-right: 6px; line-height: 1.15; }
+  .move { border-radius: 8px; padding: 6px 8px; font-size: 13px; line-height: 1.25; background: white;
+    border: 1.5px dashed var(--stone-500); color: var(--stone-600); }
+  .move.built { border: 1.5px solid var(--leaf-500); background: var(--leaf-50); color: var(--leaf-900); }
+  .move.part { border: 1.5px solid var(--chai-500); background: var(--chai-100); color: var(--chai-700); }
+  .move em { font-style: normal; display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 2px; }
+
+  footer { background: var(--leaf-50); border-top: 1px solid var(--leaf-200); padding: 9px 48px; font-size: 13.5px;
+    color: var(--stone-600); display: flex; justify-content: space-between; gap: 24px; }
+  footer b { color: var(--leaf-800); }
+</style>
+</head>
+<body>
+<div class="slide" id="slide">
+  <header>
+    <div>
+      <div class="brand"><h1>Sardar</h1><span class="tag">CHA-BAGAN OPS AI · checkpoint 1</span></div>
+      <p class="pitch">An AI incident commander for a service mesh. It checks whether real users are hurt, names the exact setting that broke, proposes a safe fix, waits for a human where the rules say so, runs the fix once and verifies the recovery.</p>
+    </div>
+    <div class="team">
+      <b>Araf</b><span>Brain: SLO maths, attribution, safety gates</span>
+      <b>Muhon</b><span>AI agent: Claude, guardrails, rules fallback</span>
+      <b>Tomal</b><span>Backend: API, worker, simulator, store</span>
+      <b>Sayem</b><span>Web, phone, docs, pitch, merging</span>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <h2>The problem</h2>
+      <p class="story">At 02:01 a commit cuts <b>ledger-service</b>'s connection pool from 200 to 20. <b>payments-api</b> starts failing 14.2% of requests. The on-call engineer restarts and scales payments-api for 22 minutes. Nothing helps: payments-api was the <b>victim</b>. The cause was one field in one config file.</p>
+      <h2>Three decisions we must get right</h2>
+      <ol class="decisions">
+        <li><span class="num">1</span><div><b>Is the SLO really burning?</b><span class="why">Set aside canary, rate-limited and retried requests, show what each rule removed, then compute the burn over a long and a short window.</span></div></li>
+        <li><span class="num">2</span><div><b>Is the failing service the broken thing?</b><span class="why">Name the object, field, old and new value and the change event, with evidence. Decline when the evidence is not enough. Never blame the nearest service.</span></div></li>
+        <li><span class="num">3</span><div><b>Can it be fixed automatically?</b><span class="why">Not when a human changed it in the last 30 minutes, not for an emergency change, not when a self-healing controller would revert us. Then propose and wait.</span></div></li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>How Sardar works</h2>
+      <div class="flow">
+        <span class="step">Detect</span><span class="arrow">→</span>
+        <span class="step">Name the cause</span><span class="arrow">→</span>
+        <span class="step">Blast radius</span><span class="arrow">→</span>
+        <span class="step">Plan from the recovery ladder</span><span class="arrow">→</span>
+        <span class="step">Safety gates</span><span class="arrow">→</span>
+        <span class="step human">Human approves</span><span class="arrow">→</span>
+        <span class="step">Run once</span><span class="arrow">→</span>
+        <span class="step">Verify</span><span class="arrow">→</span>
+        <span class="step human">Human closes</span>
+      </div>
+      <p class="legend"><i></i>A human decides, recorded with name, role, time and reason.</p>
+      <div class="arch">
+        <div class="row" style="grid-template-columns: 1fr 1fr">
+          <div class="box"><b>Web</b><span>React, Vite, Tailwind</span></div>
+          <div class="box"><b>On-call phone</b><span>Flutter</span></div>
+        </div>
+        <div class="down">↓ ↑</div>
+        <div class="row" style="grid-template-columns: 1.1fr 1fr 0.9fr">
+          <div class="box"><b>API</b><span>FastAPI, roles, idempotent actions</span></div>
+          <div class="box"><b>SQLite (WAL)</b><span>event history, outbox, jobs</span></div>
+          <div class="box"><b>Worker</b><span>analysis and fixes, out of the request</span></div>
+        </div>
+        <div class="down">↓ ↑</div>
+        <div class="row" style="grid-template-columns: 1.15fr 1fr">
+          <div class="box core"><b>Core: pure Python, standard library only</b><span>SLI and burn, attribution, blast radius, recovery ladder, safety gates, status flow</span></div>
+          <div class="box ai"><b>Agent: Claude Haiku 5.5</b><span>strict read tools, five guardrail layers outside the model, rules fallback when the AI is down</span></div>
+        </div>
+        <div class="box"><span><b style="display:inline">Adapters behind ports:</b> fixtures · simulator for fixes and dry runs · Git route planned</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Where we are, live at 4 PM</h2>
+      <table>
+        <tr><th></th><th>Scenario</th><th style="text-align:right">Users hurt</th></tr>
+        <tr><td class="l">A</td><td>Pool limit cut 200 → 20</td><td class="n">14.2%</td></tr>
+        <tr><td class="l">B</td><td>Canary fails, canary set aside</td><td class="n">0.07%</td></tr>
+        <tr><td class="l">C</td><td>Rate limiter sheds 30%, shed set aside</td><td class="n">0.5%</td></tr>
+        <tr><td class="l">D</td><td>Retries, charged once per request</td><td class="n">4%</td></tr>
+        <tr><td class="l">E</td><td>1 of 6 pods crash-loops</td><td class="n">0.04%</td></tr>
+      </table>
+      <ul class="done">
+        <li><span><b>A end to end in the web:</b> confirm the cause, dry run, approve, run once, recovery verified, closed.</span></li>
+        <li><span><b>First AI attribution:</b> Claude names maxConnections 200 → 20 in a41f9c2. The rules agree. Its fix is held for a human.</span></li>
+        <li><span><b>Checks:</b> 548 tests pass. Self-scorecard 256 pass, 0 fail.</span></li>
+        <li><span><b>Part II started:</b> 72-hour runs I to L load and are detected.</span></li>
+      </ul>
+      <div class="next">
+        <p><b>By 10 PM:</b> F and G refuse the automatic fix, H escalates, R is rejected, kill switch, live SLO change.</p>
+        <p><b>Overnight:</b> judge mode, break-it buttons, self-monitoring, phone app, Bangla. <b>8 AM:</b> code freeze.</p>
+      </div>
+    </section>
+  </main>
+
+  <div class="moves">
+    <h3>Eight signature moves</h3>
+    <div class="move part"><em>In progress</em>Bangla and tea-garden brand</div>
+    <div class="move built"><em>Built</em>Victim versus culprit map</div>
+    <div class="move built"><em>Built</em>Safety gates strip</div>
+    <div class="move built"><em>Built</em>"What if we run it?" dry run</div>
+    <div class="move"><em>Tonight</em>Judge mode: new seed, edits</div>
+    <div class="move built"><em>Built</em>Self-scorecard</div>
+    <div class="move"><em>Tonight</em>Break-it-live buttons</div>
+    <div class="move"><em>Tonight</em>On-call phone app</div>
+  </div>
+
+  <footer>
+    <span><b>Honest by design:</b> the fix and the data after it are simulated. Telemetry comes from the provided fixtures. Only the backend calls Claude.</span>
+    <span>github.com/Sayem-Ahmed-Shayeed/ChaOps-AI</span>
+  </footer>
+</div>
+<script>
+  // Fit the 1600 x 900 slide to the window.
+  const slide = document.getElementById("slide");
+  const fit = () => { const s = Math.min(innerWidth / 1600, innerHeight / 900); slide.style.transform = `scale(${s})`; };
+  addEventListener("resize", fit); fit();
+</script>
+</body>
+</html>
