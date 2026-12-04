@@ -142,6 +142,7 @@ def run_sardar(
         actions_this_hour=data.actions_this_hour,
         human_principals=list(principals) if isinstance(principals, list) else None,
         prior_corrections=list(data.corrections),
+        run_context=dict(data.context),
     )
     clock = _Clock(data.scenario_now)
     kwargs: dict[str, Any] = dict(

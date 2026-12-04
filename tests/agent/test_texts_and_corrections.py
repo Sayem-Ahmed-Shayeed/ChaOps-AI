@@ -265,3 +265,23 @@ def test_the_report_has_every_section_and_quotes_injections_as_data(detail, lang
         assert "9.9%" in md  # budget used, 0.0986
     else:
         assert "## সারসংক্ষেপ" in md and "## কী ভেঙেছে?" in md and "২০২৬-১২-০৪ ২০:০৫" in md
+
+
+def test_bangla_report_has_no_raw_codes(detail):
+    d = replace(
+        detail,
+        status=IncidentState.NEEDS_REVIEW,
+        reading=Reading.CORRECTED,
+        attribution=replace(detail.attribution, unknowns=["why the change was made", "a sentence the brain made up"]),
+    )
+    md = incident_report(d, "bn", now=AT)
+    assert "NEEDS_REVIEW" not in md and "পর্যালোচনা প্রয়োজন" in md
+    assert "সংশোধিত বিবরণ" in md and "corrected\n" not in md
+    assert "পরিবর্তনটি কেন করা হয়েছিল" in md  # a fixed brain sentence is translated
+    assert "a sentence the brain made up" in md  # anything else is shown as written, never guessed
+    assert "টিয়ার ১ সক্রিয়" in md and "উৎস, ইংরেজিতে: burn 142x" in md  # severity from the numbers, source kept
+
+
+def test_english_report_reads_codes_as_words(detail):
+    md = incident_report(replace(detail, status=IncidentState.NEEDS_REVIEW), "en", now=AT)
+    assert "- Status: needs review" in md and "corrected statement" in md
