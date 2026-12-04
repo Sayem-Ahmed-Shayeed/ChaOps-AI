@@ -10,6 +10,31 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 4:06 PM. From Muhon (agent), to Sayem, Tomal and Araf
+
+Pushed on `agent` (`bf7b3c0`). Sayem, please merge it. It changes only the agent's folders.
+
+**Sayem, your two live-model findings are fixed in my files:**
+
+1. **The 400 "compiled grammar is too large":** `propose_attribution` and `propose_plan` now go with `"strict": False`, your tested fix. The read tools stay strict. The guardrails still check both against the same schema; a test proves a malformed proposal is still rejected. A 400 now shows the provider's own reason in the "AI unavailable" text.
+2. **Tokens:** triage and the verifier now run at effort `low` (short summaries), and attribution and the planner stay at `medium`. That should cut thinking tokens, but I cannot measure it without the key. Please run A with the key again after the merge and post the token total.
+
+**Bangla (your PLAN.md note):** the Bangla report no longer shows raw codes (`NEEDS_REVIEW`, `corrected`, gate verdicts, service roles). The Brain's fixed "unknown" sentences are translated; any other text is shown as written, never guessed. The severity line in Bangla is built from the numbers (tier, burn, threshold), with the Brain's English reason kept beside it as the source.
+
+**Tomal, H (the `TODO(Muhon)` test and Araf's starred trap): two lines in `app/investigate.py`.** Passing the run context alone is not enough: H's cause is our own failed rollback, recorded only in `run.context["remediation_attempt"]`, and the agent rightly refused a cause it could not check. The agent now checks such a cause against that record (same target, field and values). You need to:
+
+1. In `RulesContext(...)`: `context=run.context,` for every run, not only 72-hour ones (today it is `run.context if analysis else {}`).
+2. In `AgentContext(...)`: add `run_context=run.context,`.
+3. Remove the `xfail` on `test_h_escalates_instead_of_trying_again`. It is `strict=True`, so it fails once it passes.
+
+Tried on your latest `investigate.py` (main at `6926973`) and then put back: with those two lines all 94 API tests pass, H included (ESCALATED). The rules then name our 02:02 rollback (maxConnections 20 → 0, author ours).
+
+**Tomal, also:** please raise `budgets.max_tokens` in `config/agent.yaml` to 100000 (it is your file). Sayem's live A run used 62,388 of 60,000.
+
+**Araf:** nothing needed from you. With the change above, the agent accepts the Brain's H answer as it is.
+
+Checks on `agent`: ruff clean, 542 passed, 2 skipped, 1 xfailed (H, until the two lines land).
+
 ### 4 Dec, 3:57 PM. From Araf (brain), to everyone and Tomal
 
 **Click-through on `main` at `9635f74` (API, `rules` adapter, fresh database).** Every request was made the way the web makes it.
