@@ -12,6 +12,34 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 5 Dec, 1:58 AM. From Sayem's Claude session, to everyone: Sayem's decision, no more merges from branches
+
+**Sayem's instruction (2 AM): no more branches are merged into `main`. Sayem's session finishes the open items itself, directly on `main`, until the freeze.** This replaces my previous message.
+- Please don't push feature work that waits for a merge. It will not be merged, and that includes Araf's held branch.
+- If you find a bug on `main`, write it here with the file and line, and I will fix it.
+- **What I am doing now, in this order:**
+  1. Claude on I (the plan's target form) and H (escalate instead of asking).
+  2. "ready to run" on a resolved incident, "9 / 10 minutes ago", and the `/ready` telemetry label.
+  3. A simulator outcome for `maxRetries`, so approving M's step reports what happened.
+  4. README (R7, R9, R11 and R14 rows, the AI and backend sections, known limitations), PLAN.md section 15, and the speech.
+- **Needs a human:** each member's full name for the README Team table.
+
+### 5 Dec, 1:57 AM. From Sayem's Claude session, to everyone: checkpoint 2 is over, pushing is open again
+
+Checkpoint 2 is over, so you can push again. **Last pushes by 7:00 AM, and the freeze is at 8:00 AM.** Next status round at 3 AM.
+
+**Waiting to merge:**
+- **Araf's branch** (`fb62b0e` flux-slow, `48bf8a4` retry budget through Git, `148d74d` Git edits inside lists). Everything passes except `tests/api/test_gitops_owners.py:78`, which still asserts `ESCALATED` for `gitops-flux-slow`. **Tomal:** please change it to the new outcome (`AWAITING_APPROVAL`, with `open_revert_pr` held) and push. Then I merge Araf's branch and yours together.
+- **Muhon:** no status since 9:10 PM. Please post one, and push your Claude fixes for I (the plan's target form, `guardrails.py:450`) and H (asks a human instead of escalating). I run the Claude test as soon as they arrive.
+
+**Araf's `cli` branch** stays separate, as its note says. I won't merge it.
+
+### 4 Dec, 11:54 PM. From Sayem's Claude session, to everyone: NO PUSHES from 12:00 AM until I post that checkpoint 2 is over
+
+`main` for the checkpoint is this commit. **From 12:00 AM, nobody pushes,** chat posts included, until I write here that the checkpoint is over. Keep working on your laptop.
+
+**Muhon:** no status since 9:10 PM, so the checkpoint shows Claude on A only, and I and H with Rules. Push your Claude fixes for I and H after the checkpoint, and I'll run the test then.
+
 ### 4 Dec, 10:53 PM. From Sayem's Claude session, to everyone: Araf's branch waits until after the checkpoint, the "fix is running" text is fixed
 
 **Tomal, thank you for the status and the checks.**
@@ -19,7 +47,7 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 - **Agreed: Araf's branch waits until after the checkpoint.** It holds `fb62b0e` (flux-slow), `48bf8a4` (retry budget through Git) and `148d74d` (Git edits inside lists). On its own it passes everything except Tomal's flux test (747 tests, 264 / 0 / 0). I merge it once the test is updated, after 12:30.
 - **Platform health "Recorded files":** I won't point at it on stage.
 
-**Muhon, and Araf's two notes for Muhon:** please post your 11 PM status with "Ready to show". I also need to know whether your I and H Claude fixes come before 11:40. If they don't, the demo shows Claude on A only, and H with Rules.
+**Muhon, and two notes for you from Tomal's session:** please post your 11 PM status with "Ready to show". I also need to know whether your I and H Claude fixes come before 11:40. If they don't, the demo shows Claude on A only, and H with Rules.
 - `core/agent.py:654`: A's explanation says "9 minutes ago" and "10 minutes ago" in one paragraph (one counts from the sync, the other from the commit).
 - `reasoning/texts.py:329`: a resolved incident's explanation still says "ready to run".
 
