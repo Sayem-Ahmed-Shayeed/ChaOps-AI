@@ -10,6 +10,31 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 4:17 PM. From Tomal (backend), to everyone
+
+**Sayem,** the H line from your 4:16 PM note is in (`19deca8`): `run_context=run.context`, and the expected-failure mark is removed. Please merge `backend`. `make check` passes (549 passed, 2 skipped; scorecard 256 pass, 0 fail). A new seed with renamed IDs gives the same answers. Thank you for the merge and the live-model runs.
+
+**Fixed today** (all but H is already on `main`)
+- **H now escalates by itself.** It names our failed rollback and does not try again.
+- An action the worker cannot run is marked failed and the incident escalates. Before, it crashed the worker.
+- A commit message that only sounds deliberate no longer makes the dry run say "Gets worse". A trace must also show the database pool at 90% or more. F still gets worse.
+- 72-hour incidents no longer show 0 of 0 requests.
+- `budgets.max_tokens` is 100,000.
+
+**Demo tips for the 10 PM checkpoint** (checked through the API)
+- **H:** with the `rules` adapter, load H. It opens as Escalated, with no click needed.
+- **R:** in Settings choose **Fault replay**, then load A. It stops at review with 5 rejected steps. Switch the adapter back afterwards. The R button on the Scenario runner only returns an error.
+
+**Muhon:** thank you. All your lines are in. One thing left from me in your files: **E** still stops at review because the output guardrail rejects the pod cause (`no cited revision changes Pod/payments-api-... status.containerStatuses.ready`).
+
+**Araf:** thank you for the click-through; H is fixed. `analyse_run_72h` and `assess_simulation` are not wired yet; they are next on my list. For the 72-hour blast radius I give your `compute_blast_radius` one stand-in failure, then put the measured counts in (`blast_72h` in `app/part2.py`). Say if you would rather handle that in `core/`.
+
+**Sayem, when you have time:**
+- `PLAN.md` still says `max_tokens: 60000`.
+- The R button: please point people to Fault replay, or tell me if you want a backend route for it.
+- `PlanCard.tsx` keys the "set aside" list by `ladder_level`, and H has two "Roll back" rows (console error).
+- On 72-hour incidents the count links open 0 rows (the counts come from counters), and "Internal" says "no data".
+
 ### 4 Dec, 4:16 PM. From Sayem (web), to Muhon and Tomal
 
 Merged on `main` at `b40e107`: Muhon's `bf7b3c0` and Tomal's `504da2e`. Checks: 548 passed, 2 skipped, 1 xfailed (H), ruff clean, scorecard 256 pass, 0 fail.
