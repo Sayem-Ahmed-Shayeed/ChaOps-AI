@@ -31,7 +31,8 @@ export function CauseCard({
   onEvidence: (id: string) => void;
 }) {
   if (!attribution) {
-    const working = status === "DETECTED" || status === "ATTRIBUTING";
+    // Only ATTRIBUTING means Sardar is at work. DETECTED means the analysis has not started.
+    const working = status === "ATTRIBUTING";
     return (
       <Card step="2" title="What exactly broke?">
         {working ? (
@@ -40,7 +41,9 @@ export function CauseCard({
             Sardar is investigating: reading logs, traces and recent changes.
           </p>
         ) : (
-          <p className="text-sm text-stone-600">No attribution yet.</p>
+          <p className="text-sm text-stone-600">
+            {status === "DETECTED" ? "Not analysed yet. Sardar has not started on this incident." : "No attribution yet."}
+          </p>
         )}
       </Card>
     );

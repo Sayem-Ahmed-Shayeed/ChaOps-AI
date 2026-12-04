@@ -330,6 +330,24 @@ export interface AgentStep {
   at: string | null;
 }
 
+/**
+ * A filter for GET /observations (PLAN.md 7.1). `rule` is an exclusion rule ID: the rows that rule removed.
+ * `rule: "counted"` asks for the rows no rule removed, which are the rows behind the user-visible rate.
+ */
+export interface ObservationQuery {
+  kind: "requests" | "metrics" | "logs" | "spans" | "revisions" | "changes";
+  rule?: string;
+  outcome?: "success" | "error";
+}
+
+/** One page of GET /observations. `total` is null when the API does not say how many rows match. */
+export interface ObservationPage {
+  items: Record<string, unknown>[];
+  total: number | null;
+  limit: number;
+  offset: number;
+}
+
 export interface ScenarioInfo {
   id: string;
   part: string;

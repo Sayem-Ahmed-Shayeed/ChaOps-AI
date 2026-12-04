@@ -2,6 +2,7 @@
 // Every string here comes from the agent or from fixtures, so it is shown as plain text only.
 
 import { type Ref, useEffect, useRef, useState } from "react";
+import { ApiError } from "../../api";
 import { Badge, Card, ErrorBox, Loading, type Tone } from "../../components/ui";
 import { bstTime, count, words } from "../../format";
 import type { AgentStep, IncidentStatus } from "../../types";
@@ -120,7 +121,17 @@ export function ReplayCard({
       }
     >
       {loading && !data && <Loading what="the step log" />}
-      {error != null && !data && <ErrorBox error={error} onRetry={onRetry} />}
+      {error != null &&
+        !data &&
+        (error instanceof ApiError && error.status === 404 ? (
+          // The incident itself loaded, so a 404 here means there is no step log to show yet.
+          <p className="text-sm text-stone-500">
+            No step log from the API for this incident yet.{" "}
+            <span className="font-mono text-xs">{error.body.detail || error.body.message}</span>
+          </p>
+        ) : (
+          <ErrorBox error={error} onRetry={onRetry} />
+        ))}
       {data && steps.length === 0 && <p className="text-sm text-stone-500">Sardar has not taken a step yet.</p>}
 
       {steps.length > 0 && (
