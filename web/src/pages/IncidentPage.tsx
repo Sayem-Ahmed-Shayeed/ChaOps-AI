@@ -40,7 +40,7 @@ export function IncidentPage() {
   const flags = Object.entries(inc.flags).filter(([, on]) => on);
 
   return (
-    <SourceRowsProvider runId={inc.run_id}>
+    <SourceRowsProvider runId={inc.run_id} countersOnly={inc.indicator?.path === "metrics"}>
       <div className="space-y-6">
         {source === "mock" && <MockBanner />}
         <div>

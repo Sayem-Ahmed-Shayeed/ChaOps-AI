@@ -61,8 +61,8 @@ function LadderStrip({ plan }: { plan: Plan }) {
       </ol>
       {plan.considered.length > 0 && (
         <ul className="mt-2 space-y-0.5 text-xs text-stone-600">
-          {plan.considered.map((c) => (
-            <li key={c.ladder_level}>
+          {plan.considered.map((c, i) => (
+            <li key={`${c.ladder_level}-${i}`}>
               <span className="font-medium">{words(c.ladder_level)}</span> set aside: {c.reason}
             </li>
           ))}

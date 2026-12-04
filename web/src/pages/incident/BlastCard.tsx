@@ -176,6 +176,11 @@ export function BlastCard({ blast }: { blast: BlastRadius | null }) {
         </div>
         <div className="rounded-lg bg-stone-100 px-3 py-2">
           <dt className="text-xs text-stone-600">Internal (every attempt)</dt>
+          {blast.internal.attempts === 0 && blast.internal.error_rate == null ? (
+            <dd className="mt-0.5 text-xs text-stone-600">
+              Not measured. This run has 1-minute counters, not single attempts, so retries cannot be counted apart.
+            </dd>
+          ) : (
           <dd className="mt-0.5 font-medium text-stone-900">
             {percent(blast.internal.error_rate)} ·{" "}
             <NumberLink
@@ -189,6 +194,7 @@ export function BlastCard({ blast }: { blast: BlastRadius | null }) {
             </NumberLink>{" "}
             attempts
           </dd>
+          )}
         </div>
       </dl>
 

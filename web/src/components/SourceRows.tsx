@@ -15,16 +15,42 @@ export interface RowsRequest extends ObservationQuery {
   title: string;
   /** The number that was clicked, to compare with the rows the API finds. */
   expected?: number | null;
+  /** Shown above the rows, when they are not one row per counted item. */
+  note?: string;
 }
 
 const OpenRowsContext = createContext<((req: RowsRequest) => void) | null>(null);
 
-/** Gives every NumberLink inside it the run to read rows from, and shows the rows panel. */
-export function SourceRowsProvider({ runId, children }: { runId: string; children: ReactNode }) {
+const COUNTERS_NOTE =
+  "This run has 1-minute counters, not one row per request. These are the counter series behind the number, so the row count is not the number.";
+
+/**
+ * Gives every NumberLink inside it the run to read rows from, and shows the rows panel.
+ * `countersOnly`: the run has 1-minute counters and no request rows (the 72-hour files), so a request
+ * number opens the counter series it was summed from, and the row count is not compared with it.
+ */
+export function SourceRowsProvider({
+  runId,
+  countersOnly = false,
+  children,
+}: {
+  runId: string;
+  countersOnly?: boolean;
+  children: ReactNode;
+}) {
   const [req, setReq] = useState<RowsRequest | null>(null);
   const close = useCallback(() => setReq(null), []);
+  const open = useCallback(
+    (r: RowsRequest) =>
+      setReq(
+        countersOnly && r.kind === "requests"
+          ? { kind: "counters", title: `${r.title}: the counters it is summed from`, note: COUNTERS_NOTE }
+          : r,
+      ),
+    [countersOnly],
+  );
   return (
-    <OpenRowsContext.Provider value={setReq}>
+    <OpenRowsContext.Provider value={open}>
       {children}
       {req && <RowsDrawer runId={runId} req={req} onClose={close} />}
     </OpenRowsContext.Provider>
@@ -60,6 +86,13 @@ function cell(key: string, value: unknown): string {
   if ((key === "ts" || key === "at" || key.endsWith("_at")) && typeof value === "string") return bstTime(value, true);
   if (typeof value === "number") return Number.isInteger(value) ? count(value) : String(value);
   if (typeof value === "string") return value;
+  // A 72-hour counter has 4,320 points: show its size, last value and gaps, not every point.
+  if (Array.isArray(value) && value.length > 12 && value.every((v) => v === null || typeof v === "number")) {
+    const points = value as (number | null)[];
+    const gaps = points.filter((v) => v === null).length;
+    const last = [...points].reverse().find((v) => v !== null);
+    return `${count(points.length)} points, last ${last == null ? "–" : count(Math.round(last))}${gaps ? `, ${count(gaps)} gaps` : ""}`;
+  }
   return JSON.stringify(value);
 }
 
@@ -112,6 +145,7 @@ function RowsDrawer({ runId, req, onClose }: { runId: string; req: RowsRequest; 
         )}
 
         <div className="flex-1 overflow-auto px-5 py-4">
+          {req.note && <p className="mb-3 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-900">{req.note}</p>}
           {loading && !data && <Loading what="the rows" />}
           {error != null && !data && <ErrorBox error={error} onRetry={reload} />}
           {data && (

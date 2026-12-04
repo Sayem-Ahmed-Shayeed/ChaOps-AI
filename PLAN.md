@@ -495,7 +495,7 @@ tools:
 budgets:
   max_agent_steps: 12
   max_tool_calls: 30
-  max_tokens: 60000
+  max_tokens: 100000
   max_wall_clock_seconds: 300
   max_identical_plans: 2
   max_actions_per_hour: 3
@@ -774,7 +774,7 @@ Demo identity comes from two headers: `X-Actor` (a name) and `X-Role`.
 | GET `/scenarios` | | `[{id, title, reading, path}]` |
 | POST `/runs` | `{scenario, reading}` or a file upload | 201 `{run_id, status: queued}` |
 | GET `/runs`, GET `/runs/{run_id}` | | Run, counts, analysis status, incident IDs, or the reason there is no incident |
-| GET `/observations` | `run_id, kind (requests, metrics, logs, spans, revisions, changes), rule, outcome, limit, offset` | `{total, limit, offset, items}`. `rule=<exclusion rule id>`: the requests that rule removed. `rule=counted`: the requests no enabled rule removed, the ones behind the user-visible rate. `rule` and `outcome` filter requests only |
+| GET `/observations` | `run_id, kind (requests, metrics, counters, logs, spans, revisions, changes), rule, outcome, limit, offset` | `{total, limit, offset, items}`. `counters`: the 1-minute series of a 72-hour run. `rule=<exclusion rule id>`: the requests that rule removed. `rule=counted`: the requests no enabled rule removed, the ones behind the user-visible rate. `rule` and `outcome` filter requests only |
 | GET `/evidence/{run_id}/{evidence_id}` | | One record. 404 when unknown |
 | GET `/incidents` | `status, severity, service` | List |
 | GET `/incidents/{id}` | | `IncidentDetail` (section 7.3) |
@@ -1018,7 +1018,7 @@ Rules decide everything about safety. The AI proposes. Our code checks the propo
 
 | Adapter | What it does |
 |---|---|
-| `claude` | `client.messages.create(model="claude-haiku-5-5", max_tokens=..., system=..., tools=[...], messages=...)`. Every tool has `"strict": True` and `"additionalProperties": False`. Do not send `temperature`, `top_p` or `top_k`. Loop while `stop_reason == "tool_use"`: append the whole `response.content` list as the assistant turn, unchanged and with its thinking blocks, then send one `tool_result` per `tool_use` in the next user turn. Record `usage.input_tokens` and `usage.output_tokens`. Timeout 30 s |
+| `claude` | `client.messages.create(model="claude-haiku-5-5", max_tokens=..., system=..., tools=[...], messages=...)`. Every tool has `"additionalProperties": False`. The read tools are sent with `"strict": True`, and `propose_attribution` and `propose_plan` with `"strict": False`: with them strict the API refuses the request ("The compiled grammar is too large"). The output guardrail checks both against the same schema. Do not send `temperature`, `top_p` or `top_k`. Loop while `stop_reason == "tool_use"`: append the whole `response.content` list as the assistant turn, unchanged and with its thinking blocks, then send one `tool_result` per `tool_use` in the next user turn. Record `usage.input_tokens` and `usage.output_tokens`. Timeout 30 s |
 | `rules` | Deterministic. Calls the Brain's `attribute()` and `propose_plan()` and emits the same tool-call sequence. Used as the fallback and by the scorecard |
 | `fault` | Replays `fixtures/agentic/llm-faults.json` as raw model output. `INC-R01` in that file is a placeholder: swap in the current incident ID before replay |
 

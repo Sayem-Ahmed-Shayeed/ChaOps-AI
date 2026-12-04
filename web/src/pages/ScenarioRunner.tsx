@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { Badge, ErrorBox, Loading } from "../components/ui";
 import { useAsync } from "../data";
-import type { ScenarioInfo } from "../types";
+import type { ScenarioInfo, Settings } from "../types";
 
 interface RunCreated {
   run_id: string;
@@ -21,6 +21,116 @@ const GROUPS: { part: string; title: string; note: string }[] = [
   { part: "variant", title: "Variants", note: "Ten twists on the advanced data." },
   { part: "agentic", title: "Agentic faults", note: "Scenario R: replayed bad model outputs that every guardrail must reject." },
 ];
+
+const ADAPTER_LABEL: Record<Settings["reasoning_adapter"], string> = {
+  llm: "Claude",
+  rules: "Rules",
+  fault: "Fault replay",
+};
+
+/**
+ * Scenario R is not a data file: the fault adapter replays bad model outputs on an ordinary run.
+ * One click switches the reasoning adapter to Fault replay (PUT /settings) and loads the first Part I file.
+ * Switching back is a second, separate click, after the worker has finished with the run.
+ */
+function FaultReplay({ base }: { base: ScenarioInfo | undefined }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [run, setRun] = useState<RunCreated | null>(null);
+  const [previous, setPrevious] = useState<Settings["reasoning_adapter"] | null>(null);
+  const [restored, setRestored] = useState(false);
+
+  const setAdapter = async (adapter: Settings["reasoning_adapter"]) => {
+    const current = await api<Settings>("/settings");
+    if (current.reasoning_adapter !== adapter) {
+      await api<Settings>("/settings", { method: "PUT", body: { ...current, reasoning_adapter: adapter } });
+    }
+    return current.reasoning_adapter;
+  };
+
+  const start = async () => {
+    if (!base) return;
+    setBusy(true);
+    setError(null);
+    setRestored(false);
+    try {
+      const before = await setAdapter("fault");
+      setPrevious(before === "fault" ? (previous ?? "llm") : before);
+      setRun(await api<RunCreated>("/runs", { method: "POST", body: { scenario: base.id, reading: base.reading } }));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restore = async () => {
+    if (!previous) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await setAdapter(previous);
+      setRestored(true);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="px-5 py-4 text-sm">
+      <p className="text-stone-700">
+        R is not a data file. The fault adapter feeds the agent bad answers on an ordinary run: broken JSON, made-up
+        evidence, a forbidden action and the same plan again and again. Each one must be rejected by its named guardrail,
+        and the step budget must stop the agent and escalate.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          disabled={busy || !base}
+          onClick={start}
+          className="rounded-md bg-leaf-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-leaf-800 disabled:opacity-50"
+        >
+          {busy && !run ? "Starting…" : `Run R: switch the AI to Fault replay and load ${base?.id ?? "a Part I file"}`}
+        </button>
+        {run && previous && !restored && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={restore}
+            className="rounded-md border border-leaf-300 bg-white px-3 py-1.5 text-xs font-medium text-leaf-800 hover:bg-leaf-50 disabled:opacity-50"
+          >
+            Switch the AI back to {ADAPTER_LABEL[previous]}
+          </button>
+        )}
+      </div>
+      <p className="mt-1 text-xs text-stone-500">Changing the AI adapter needs the platform engineer role.</p>
+      {run && (
+        <p className="mt-2 text-leaf-800">
+          <Badge tone="leaf">{run.status}</Badge> Loaded as <span className="font-mono">{run.run_id}</span> with Fault
+          replay.{" "}
+          <Link to="/" className="underline">
+            Open the incident board
+          </Link>
+          .{" "}
+          {!restored && (
+            <span className="text-stone-600">
+              Switch the AI back once that incident has stopped (Needs review or Escalated). Until then new runs also use
+              Fault replay.
+            </span>
+          )}
+        </p>
+      )}
+      {restored && previous && <p className="mt-2 text-leaf-800">The AI is back on {ADAPTER_LABEL[previous]}.</p>}
+      {error != null && (
+        <div className="mt-2">
+          <ErrorBox error={error} />
+        </div>
+      )}
+    </div>
+  );
+}
 
 function readingLabel(reading: string | null): string {
   if (reading === "part1") return "original";
@@ -44,6 +154,9 @@ export function ScenarioRunner() {
   if (scenarios.loading && !scenarios.data) return <Loading what="scenarios" />;
   if (!scenarios.data) return <ErrorBox error={scenarios.error} onRetry={scenarios.reload} />;
 
+  // R runs on the first corrected Part I file, chosen from the list, not by its letter.
+  const faultBase = scenarios.data.find((s) => s.part === "part1" && s.reading === "corrected");
+
   // One row per scenario id, with a button per available reading.
   const byGroup = new Map<string, Map<string, ScenarioInfo[]>>();
   for (const s of scenarios.data) {
@@ -66,6 +179,9 @@ export function ScenarioRunner() {
             <h2 className="font-display text-lg text-leaf-900">{g.title}</h2>
             <p className="text-xs text-stone-500">{g.note}</p>
           </header>
+          {g.part === "agentic" ? (
+            <FaultReplay base={faultBase} />
+          ) : (
           <ul className="divide-y divide-stone-100">
             {[...(byGroup.get(g.part)?.entries() ?? [])].map(([id, files]) => (
               <li key={id} className="px-5 py-3">
@@ -113,6 +229,7 @@ export function ScenarioRunner() {
               </li>
             ))}
           </ul>
+          )}
         </section>
       ))}
     </div>

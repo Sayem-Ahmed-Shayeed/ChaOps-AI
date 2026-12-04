@@ -368,7 +368,7 @@ export interface AgentStep {
  * `rule: "counted"` asks for the rows no rule removed, which are the rows behind the user-visible rate.
  */
 export interface ObservationQuery {
-  kind: "requests" | "metrics" | "logs" | "spans" | "revisions" | "changes";
+  kind: "requests" | "metrics" | "counters" | "logs" | "spans" | "revisions" | "changes";
   rule?: string;
   outcome?: "success" | "error";
 }
