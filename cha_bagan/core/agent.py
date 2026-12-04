@@ -61,6 +61,7 @@ from .models import (
     PlanAction,
     ProducedBy,
     Reversibility,
+    TraceSpan,
     Verdict,
     Wording,
     to_jsonable,
@@ -323,6 +324,8 @@ def evidence_toolbox(ctx: AgentContext, tools: ToolsConfig, now: Callable[[], da
                     "at": str(a["at"]),
                     "action": a.get("action"),
                     "target": a.get("target"),
+                    "object_kind": str(a.get("target")).split("/", 1)[0],
+                    "object_name": str(a.get("target")).split("/", 1)[1],
                     "applied_value": a.get("applied_value"),
                     "note": g.wrap_untrusted(a["id"], str(a.get("note") or "")),
                 }
@@ -426,6 +429,30 @@ def untrusted_texts(evidence: EvidenceBundle) -> dict[str, str]:
     return texts
 
 
+DETAILED_SPANS = 12  # up to this many spans, each with its attributes; above it, one line per trace
+
+
+def _trace_lines(spans: list[TraceSpan], limit: int) -> list[str]:
+    """A big run's spans, one line per trace. Every span ID is listed; get_trace shows the attributes.
+
+    This keeps the brief small: it goes with every model call, and 44 spans with their attributes
+    cost about 3,500 tokens each time.
+    """
+    traces: dict[str, list[TraceSpan]] = {}
+    for span in spans:
+        traces.setdefault(span.trace_id, []).append(span)
+    lines = [f"Spans: {len(spans)} in {len(traces)} traces, one line per trace (get_trace shows the attributes):"]
+    for trace_id, members in list(traces.items())[:limit]:
+        present = {s.span_id for s in members}
+        orphans = sorted(s.id for s in members if s.parent_span_id and s.parent_span_id not in present)
+        status = "ERROR" if any(s.status_code == "ERROR" for s in members) else "no error"
+        listed = ", ".join(f"{s.id} {s.service} {s.span_kind} {s.status_code}" for s in members)
+        lines.append(
+            f"- trace={trace_id} {status}: {listed}" + (f"; parent missing for {', '.join(orphans)}" if orphans else "")
+        )
+    return lines
+
+
 def evidence_index(ctx: AgentContext, now: datetime, limit: int = 40) -> str:
     """A compact index of the run's evidence: IDs with one-line descriptions. Free text is wrapped as data."""
     ev = ctx.evidence
@@ -440,12 +467,15 @@ def evidence_index(ctx: AgentContext, now: datetime, limit: int = 40) -> str:
         f"{g.wrap_untrusted(log.id, log.message)}"
         for log in ev.logs[:limit]
     ]
-    lines.append("Spans:")
-    lines += [
-        f"- {s.id} trace={s.trace_id} {s.service} {s.span_kind} {s.status_code} parent={s.parent_span_id} "
-        f"{g.wrap_untrusted(s.id, json.dumps(s.attributes, sort_keys=True, default=str))}"
-        for s in ev.spans[:limit]
-    ]
+    if len(ev.spans) <= DETAILED_SPANS:
+        lines.append("Spans:")
+        lines += [
+            f"- {s.id} trace={s.trace_id} {s.service} {s.span_kind} {s.status_code} parent={s.parent_span_id} "
+            f"{g.wrap_untrusted(s.id, json.dumps(s.attributes, sort_keys=True, default=str))}"
+            for s in ev.spans[:limit]
+        ]
+    else:
+        lines += _trace_lines(ev.spans, limit)
     lines.append("Config revisions:")
     for r in ev.revisions[:limit]:
         summary = _revision_summary(r, now)
@@ -528,7 +558,8 @@ def attribution_from_args(
         cited_ids = set(raw_cause.get("revision_ids") or [])
         if raw_cause.get("change_ref"):
             cited_ids.add(raw_cause["change_ref"])
-        action = next((a for a in platform_actions(ctx) if a["id"] == raw_cause.get("change_ref")), None)
+        # our own earlier fix, cited as change_ref (the prompt's way) or among revision_ids
+        action = next((a for a in platform_actions(ctx) if a["id"] in cited_ids), None)
         if action is not None:
             cause, problems = _cause_from_platform_action(raw_cause, action, ctx, now)
         elif cited_ids & set(revisions):
@@ -627,11 +658,26 @@ def _cause_from_revisions(
     ), []
 
 
+def _object_parts(raw_cause: Mapping[str, Any]) -> tuple[str, str]:
+    """The object as (kind, name), forgiving two ways a model writes it.
+
+    "DestinationRule/ledger-service" in object_name (the kind then says something else, such as
+    "platform_action"), and a file path in brackets after the name: "ledger-service (destinationrules/x.yaml)".
+    The parts are still checked against the cited record, so nothing is guessed.
+    """
+    kind, name = str(raw_cause.get("object_kind") or ""), str(raw_cause.get("object_name") or "").strip()
+    if name.endswith(")") and " (" in name:
+        name = name[: name.rindex(" (")].strip()
+    if "/" in name:
+        kind, name = name.split("/", 1)
+    return kind, name
+
+
 def _cause_from_platform_action(
     raw_cause: Mapping[str, Any], action: Mapping[str, Any], ctx: AgentContext, now: datetime
 ) -> tuple[Cause | None, list[str]]:
     """The cause is a fix the platform already applied (scenario H's shape). Checked against the run's record of it."""
-    target = f"{raw_cause['object_kind']}/{raw_cause['object_name']}"
+    target = "/".join(_object_parts(raw_cause))
     if target != str(action.get("target")):
         return None, [f"{action['id']} changed {action.get('target')}, not {target}"]
     applied = action.get("applied_value")
@@ -653,9 +699,10 @@ def _cause_from_platform_action(
     except ValueError:
         return None, [f"{action['id']} has no readable time"]
     note = str(action.get("note") or "")
+    kind, name = target.split("/", 1)
     return Cause(
-        object_kind=raw_cause["object_kind"],
-        object_name=raw_cause["object_name"],
+        object_kind=kind,
+        object_name=name,
         field=raw_cause["field"],
         previous_value=raw_cause.get("previous_value"),
         current_value=applied,
@@ -681,8 +728,9 @@ def _cause_from_changes(
 
     what = f"{raw_cause['object_kind']}/{raw_cause['object_name']} {raw_cause['field']}"
     views = [v for v in change_views(ctx.evidence.changes) if cited_ids & ({*v.ids, v.ref} | set(v.sync_ids))]
+    name = _object_parts(raw_cause)[1]
     for view in views:
-        if view.name != raw_cause["object_name"]:
+        if view.name != name:
             continue
         field = next((f for f in view.fields if f.field == raw_cause["field"]), None)
         if field is None:
@@ -915,12 +963,16 @@ class _Run:
             targets.add(f"{cause.object_kind}/{cause.object_name}")  # checked against its own evidence above
         return targets
 
+    def known_ids(self) -> set[str]:
+        """What an output may cite: the run's evidence, and the platform's own earlier fixes (run context)."""
+        return self.ctx.evidence.ids() | {str(a["id"]) for a in platform_actions(self.ctx)}
+
     # ---- guardrail chains
 
     def check_proposal(self, proposal: Any, raw: str) -> tuple[list[GuardrailDecision], Verdict | None]:
         """Output, tool, policy and budget for one proposed action. Returns the decisions and the first failure."""
         decisions: list[GuardrailDecision] = []
-        evidence_ids = self.ctx.evidence.ids()
+        evidence_ids = self.known_ids()
         chain: list[Callable[[], Verdict]] = [
             lambda: g.check_output(raw, evidence_ids, self.ctx.incident_id, kind="action"),
             lambda: self._tool_check_proposal(proposal),
@@ -1029,7 +1081,7 @@ class _Run:
 
         if call.name == "propose_attribution" and call.arguments is not None:
             verdict = g.check_output(
-                json.dumps(args), self.ctx.evidence.ids(), self.ctx.incident_id, kind="attribution"
+                json.dumps(args), self.known_ids(), self.ctx.incident_id, kind="attribution"
             )
             if not verdict.ok:
                 return reject(verdict)
@@ -1160,7 +1212,7 @@ class _Run:
             )
             return False, "Plan recorded: " + json.dumps(result, default=str) + ". Finish with your JSON summary."
 
-        verdict = g.check_output(raw, self.ctx.evidence.ids(), self.ctx.incident_id, kind="phase_result")
+        verdict = g.check_output(raw, self.known_ids(), self.ctx.incident_id, kind="phase_result")
         decision = GuardrailDecision(verdict.layer, "pass" if verdict.ok else "reject", verdict.reason)
         if not verdict.ok:
             self.record(
