@@ -61,3 +61,27 @@ def reply(store: Store, notification_id: str, text: str, actor: str, role: str) 
                 tx=tx,
             )
     return answered
+
+
+# The incident status each kind of message waits for. Questions to the author wait for their answer instead.
+_WAITS_FOR = {"approval": "AWAITING_APPROVAL", "review": "NEEDS_REVIEW", "escalated": "ESCALATED"}
+
+
+def with_state(store: Store, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each message with `settled`: why it no longer needs anyone, or None while it still does. A message whose
+    incident has moved past what it asked for (approved, reviewed, no longer escalated) is settled."""
+    status: dict[str, str | None] = {}
+    out = []
+    for item in items:
+        settled = None
+        waits = _WAITS_FOR.get(item["kind"])
+        if waits and not item.get("reply"):
+            incident_id = item["incident_id"]
+            if incident_id not in status:
+                stored = store.incident(incident_id)
+                status[incident_id] = stored["status"] if stored else None
+            now = status[incident_id]
+            if now is not None and now != waits:
+                settled = f"No longer waiting: {incident_id} is now {now.replace('_', ' ').lower()}."
+        out.append(item | {"settled": settled})
+    return out

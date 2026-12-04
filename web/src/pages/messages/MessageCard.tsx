@@ -29,6 +29,8 @@ export function MessageCard({ item, onChanged }: { item: Notification; onChanged
           {item.kind === "ask_author" ? "Answer" : "Acknowledged"} by {item.reply.actor} (
           {words(item.reply.role).toLowerCase()}), {bstTime(item.reply.at, true)}: {item.reply.text}
         </p>
+      ) : item.settled ? (
+        <p className="mt-3 rounded-lg border border-line bg-stone-50 px-4 py-3 text-sm text-stone-600">{item.settled}</p>
       ) : needsAnswer(item) ? (
         <ReplyBox item={item} onDone={onChanged} />
       ) : null}

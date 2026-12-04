@@ -50,6 +50,21 @@ def test_a_fix_waiting_for_approval_and_an_escalation_each_notify_once(client, d
     assert [n["id"] for n in client.get("/api/notifications?since=1").json()] == ["NTF-0002"]
 
 
+def test_a_message_is_settled_once_its_incident_moves_on(client, db):
+    a = _load(client, db, "A")
+    [waiting] = client.get("/api/notifications").json()
+    assert waiting["settled"] is None
+
+    action = next(x for x in a["plan"]["actions"] if x["decision"] != "refused")
+    approve = {"plan_id": a["plan"]["id"], "action_id": action["id"], "decision": "approve",
+               "action_hash": action["action_hash"], "rationale": "restore the pool"}
+    assert client.post(f"/api/incidents/{a['id']}/approvals", json=approve, headers=SRE).status_code == 200
+
+    [settled] = client.get("/api/notifications").json()
+    assert settled["settled"] == f"No longer waiting: {a['id']} is now executing."
+    assert settled["reply"] is None  # nobody replied: the incident itself moved on
+
+
 def test_a_rolled_back_event_leaves_no_notification(db):
     store = Store(db)
     with pytest.raises(RuntimeError):

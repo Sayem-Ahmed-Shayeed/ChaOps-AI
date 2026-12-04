@@ -47,7 +47,7 @@ def _call(what: str, function, *args: Any) -> Any:
 def list_notifications(
     since: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500), store: Store = Depends(get_store)
 ) -> list[dict[str, Any]]:
-    return store.notifications(since, limit)
+    return notifications.with_state(store, store.notifications(since, limit))
 
 
 @router.post("/notifications/{notification_id}/reply")
