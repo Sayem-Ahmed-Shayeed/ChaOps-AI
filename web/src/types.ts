@@ -236,6 +236,16 @@ export interface IncidentDetail {
   labels: Record<string, HonestyLabel>;
 }
 
+/**
+ * One row of GET /incidents. PLAN.md 7.1 does not fix its shape yet, so the board assumes a subset of
+ * IncidentDetail: the required fields below, plus indicator, burn and flags when the API sends them.
+ */
+export type IncidentSummary = Pick<
+  IncidentDetail,
+  "id" | "run_id" | "summary" | "service" | "status" | "severity" | "opened_at" | "reading"
+> &
+  Partial<Pick<IncidentDetail, "indicator" | "burn" | "flags">>;
+
 export interface HistoryEvent {
   seq: number;
   event_type: string;
@@ -249,6 +259,75 @@ export interface HistoryEvent {
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   data: Record<string, unknown>;
+}
+
+export type AutonomyLevel = "L0" | "L1" | "L2" | "L3";
+
+/** GET and PUT /settings (PLAN.md 7.1). The web sends the whole object on every change. */
+export interface Settings {
+  reading: Reading;
+  long_window_assumption: "rate_held" | "clean_before";
+  kill_switch: boolean;
+  autonomy_default: AutonomyLevel;
+  autonomy_per_action: Record<string, AutonomyLevel>;
+  reasoning_adapter: "llm" | "rules" | "fault";
+  telemetry_adapter: "fixture" | "live";
+  remediation_adapter: "simulator" | "git";
+  language: "en" | "bn";
+}
+
+/** GET and PUT /slo: config/slo.yaml as JSON (PLAN.md 6.2). */
+export interface SloConfig {
+  reading: Reading;
+  services: Record<
+    string,
+    {
+      edge_path: boolean;
+      measured_at: string;
+      objective: number;
+      window_days: number;
+      budgeting_method: "occurrences" | "timeslices";
+      latency_slo?: { threshold_ms: number; objective: number } | null;
+      min_requests_to_page: number;
+    }
+  >;
+  exclusions: {
+    id: string;
+    enabled: boolean;
+    match: Record<string, unknown>;
+    metric_match?: Record<string, string> | null;
+  }[];
+  burn_rate_ladder: { tier: number; long: string; short: string; factor: number; action: "page" | "ticket" }[];
+  long_window_assumption: "rate_held" | "clean_before";
+  paths_tolerance: number;
+  safety: {
+    human_change_hold_minutes: number;
+    emergency_pattern: string;
+    bot_authors: string[];
+    our_identities: string[];
+    max_remediation_attempts: number;
+  };
+  verify: { window_seconds: number; hold_seconds: number; recovered_max_burn: number };
+  timezone: { store: string; display: string };
+}
+
+export type AgentRole = "triage" | "attribution" | "planner" | "verifier";
+export type GuardrailLayer = "input" | "output" | "tool" | "policy" | "budget";
+
+/** One record of GET /incidents/{id}/trajectory (PLAN.md 8.5, AgentStep in models.py). */
+export interface AgentStep {
+  step_no: number;
+  role: AgentRole;
+  input_digest: string;
+  reasoning_summary: string;
+  tool: string | null;
+  arguments: Record<string, unknown>;
+  result_summary: string;
+  guardrail_decisions: { layer: GuardrailLayer; verdict: "pass" | "reject" | "flag"; reason: string }[];
+  duration_ms: number;
+  tokens_in: number;
+  tokens_out: number;
+  at: string | null;
 }
 
 export interface ScenarioInfo {

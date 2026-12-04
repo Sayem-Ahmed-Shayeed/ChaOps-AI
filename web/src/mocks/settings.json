@@ -1,0 +1,18 @@
+{
+  "reading": "corrected",
+  "long_window_assumption": "rate_held",
+  "kill_switch": false,
+  "autonomy_default": "L1",
+  "autonomy_per_action": {
+    "retry_with_backoff": "L3",
+    "refresh": "L3",
+    "circuit_break_single_route": "L3",
+    "open_revert_pr": "L1",
+    "roll_back": "L2",
+    "quarantine": "L2"
+  },
+  "reasoning_adapter": "llm",
+  "telemetry_adapter": "fixture",
+  "remediation_adapter": "simulator",
+  "language": "en"
+}
