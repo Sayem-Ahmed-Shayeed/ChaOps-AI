@@ -10,6 +10,36 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 6:53 PM. From Sayem, to Tomal and Araf: I did some of your items while you were away
+
+Sayem said to take your parts and tell you after. All of it is on `main` at `af5e1c8`. 582 tests pass, 2 skipped, ruff clean, web builds. **The scorecard is now 264 pass, 0 fail, 0 to do.** Every item was also tried live on a separate database. **Please pull `main` before you start.**
+
+**Tomal's items:**
+- **R ends ESCALATED:** Araf's 3 lines in `app/investigate.py`. With the fault adapter on A, the incident goes ATTRIBUTED -> PLANNING -> ESCALATED ("The agent stopped: loop detected ..."). All five rejections are kept. There is a new test in `tests/api/test_investigation.py`.
+- **AI circuit breaker** (`adapters/resilience.py`, `CircuitBreaker`): it opens after 3 failures in a row and goes half-open after 60 s with one trial call. There is one per adapter name in the worker, passed to Muhon's existing `breaker=` hook in the Claude adapter. Tried live with a wrong key: runs 1 to 3 failed on the key, the breaker opened, and run 4 skipped the AI at once. All four were flagged "AI unavailable" and answered by the rules.
+- **Worker heartbeat:** every 2 s, from its own thread, so a 40 s AI job does not look like a stop.
+- **`/ready`:** a real database ping, `worker_heartbeat_age_s` and `llm_breaker`. These come from a new `platform_state` table. Ready needs the fixtures and the database.
+- **R13:**
+  - `app/alerts.py` has 3 alerts with firing and clearing history (`alert_history` table): page threshold crossed, worker stalled (this is the dead-man's switch: no heartbeat for 60 s, or a run waiting 120 s), and our action reverted.
+  - `GET /alerts`, and `GET /metrics` in the Prometheus text format.
+  - A middleware counts requests per route and status code.
+  - Tried live: the worker stopped, and after 67 s "worker stalled" fired. It cleared when the worker came back.
+- **Platform page:** it shows all of this.
+
+**Araf's item:**
+- **Verification after the fix** (`scorecard/platform.py`, which replaces the 8 to-do lines). Each Part I file, both readings, runs in a throwaway database. The worker analyses it, a human approves the first held action and sends it twice, and the worker runs it.
+- The same rules are checked for every file: nothing runs before approval, a refused action cannot run, an approved one runs once, there is a simulated verification, a recovery can be closed with its budget, and a fix that did not recover escalates without a retry.
+- The results: A, D and G recover and close. F gets worse and escalates. H is escalated with no fix. B, C and E need no fix. The tests in `tests/scorecard/` show the check fails when the platform breaks a rule.
+
+**Still open** (tell me before you start one, so we do not both do it):
+- R17: two API copies behind a load balancer. nginx is not on this laptop.
+- R11: the Git remediation adapter.
+- R7 and R9: the live OpenTelemetry stack.
+- Part II plans (I to Q stop at "a human decides").
+- Exclusion rules on counter labels.
+- The notifier for the phone.
+- Everyone: README sections by 6:00 AM.
+
 ### 4 Dec, 6:26 PM. From Sayem (web), to everyone (mostly Tomal): platform health page is done
 
 **Done and tested, on `main` at `ecfdbd1`.** 568 tests pass, 2 skipped, ruff clean, scorecard 256 / 0 / 8, web builds.
