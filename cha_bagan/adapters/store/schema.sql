@@ -86,3 +86,16 @@ CREATE TABLE IF NOT EXISTS incidents (
 
 -- Values changed through the API. They win over the config files.
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+-- Actions waiting for the worker. The unique key is the idempotency guarantee, shared by every API copy.
+CREATE TABLE IF NOT EXISTS outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    idempotency_key TEXT NOT NULL UNIQUE,
+    body_hash TEXT NOT NULL,
+    incident_id TEXT NOT NULL,
+    plan_id TEXT NOT NULL,
+    action_id TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    role TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending'
+);

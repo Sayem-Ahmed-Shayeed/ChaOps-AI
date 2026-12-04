@@ -101,3 +101,13 @@ def test_recomputing_keeps_the_pod_in_the_summary(client, db):
 
     [incident] = client.get("/api/incidents").json()
     assert "is not ready" in incident["summary"]
+
+
+def test_the_requests_behind_the_user_visible_rate_can_be_listed(client, db):
+    run_id = _analyse(client, db, "B")
+
+    every = client.get(f"/api/observations?run_id={run_id}&rule=counted&limit=1").json()
+    failed = client.get(f"/api/observations?run_id={run_id}&rule=counted&outcome=error&limit=100").json()
+
+    assert (every["total"], failed["total"]) == (25758, 18)
+    assert all(not item["is_canary"] for item in failed["items"])
