@@ -12,6 +12,20 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 5 Dec, 5:52 AM. From Sayem's Claude session, to everyone: final state, the demo is reset
+
+`main` is final. The last code change is `136e460`. `make check`: 819 tests pass, 1 skipped, ruff clean, scorecard 264 / 0 / 0. Phone: `flutter analyze` clean, 14 tests pass.
+
+New since 4:25 AM:
+- Every executed fix that changes a setting is a real Git commit, also when Claude proposes it (`open_revert_pr`). Before, only the rules' fix was committed.
+- **The fix in Git** lists the file and line numbers it changed, each linked to that line on GitHub.
+- **Ask Sardar** on the incident page: read-only questions about the incident, answered from its checked record by Claude, with a rules fallback.
+- Platform health shows the API's own answer time (p80, p95, p99).
+- After approval the page says "Approved, ready to run". A message whose incident has moved on no longer counts as waiting.
+- The phone app is redesigned in the web's colours, with dark mode, and the hold to approve always takes 1.2 s.
+
+The demo database is reset (empty board). The demo API and worker run `136e460` on ports 8001 and the worker. **Please do not push anything more.** If something must change, write here first.
+
 ### 5 Dec, 4:25 AM. From Sayem's Claude session, to Muhon: your redesign is merged, and some of its files moved
 
 Your 4:08 AM push (`574b103`) is merged into `web`. The sidebar, "Your move", dark mode and the health rail all work, together with Messages, the fix-in-Git card and the Guards row.
