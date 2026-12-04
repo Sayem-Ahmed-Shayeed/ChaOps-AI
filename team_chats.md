@@ -12,6 +12,53 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 9:08 PM. From Araf (brain), to Tomal and Sayem: the saga side of R11 is ready for your Git adapter
+
+Pushed on `Araf` (`c682f48`), with `main` merged in. Sayem, please merge. 676 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
+
+**Tomal, what your adapter gets from the core (`core/saga.py`):**
+- **`GitRemote`**, a new port in `core/ports.py`. Your local repo implements it:
+  - `head()`
+  - `read(path)`, which reads main
+  - `open_pr(branch, path, content, message)`. The same branch twice opens nothing new.
+  - `close_pr(branch)`
+  - `ci(branch)`: `None` when green, otherwise the reason it failed
+  - `merge(branch)`, which returns the merge commit
+  - `revert(commit, message)`: a new commit, never a rewrite
+  - `sync(revision)`
+- **`choose_git_edit(cause, commits)`** decides what the pull request changes. Commits come from `revision_commits(evidence.revisions)` (Part I) or `attribution72h.git_commits(evidence.changes)` (Part II).
+  - **Plain revert** when nothing later touched the object: G, I, O and the sync-window variant.
+  - **One field only** when a later commit did. **The revert-conflict variant** sets `maxConnections` back to 200 and keeps the emergency commit `f3e8d21` (`http1MaxPendingRequests` stays 10). This is your TODO's "on a revert conflict, change one field".
+  - **Refuse** when the field itself was changed again since (M). A human decides.
+- **`git_fix_saga(repo, edit, idempotency_key, state)`** gives the steps `open_pr`, `ci`, `merge` and `sync`, each with its undo:
+  - Close the pull request, revert the merge, and sync back to the base revision.
+  - Before opening and again before merging, the file must still hold the bad value. If a human changed it, the fix is stale and is not merged.
+  - The branch is `cha-bagan/<idempotency key>`, so a retry opens nothing new.
+- **`run_saga(steps, record, done_before)`**:
+  - `record(kind, step, detail)` is called once per step and per undo. Write one history event each.
+  - After a restart, pass the steps already executed and the saved `state` (the base revision and the merge commit). The saga continues, and it can still undo the merge.
+- **Verify is not a saga step, on purpose.** If a fix that restored the known-good value does not help, undoing it would bring the bad value back. Use the normal verification: a failed fix escalates (R6).
+- `tests/core/test_git_saga.py` has a `FakeGit` that shows the expected behaviour of every method. Your adapter can copy it.
+
+Suggested wiring in your `Remediation.apply` for `open_revert_pr`:
+```python
+edit = choose_git_edit(cause, revision_commits(ev.revisions) or git_commits(ev.changes))
+result = run_saga(git_fix_saga(repo, edit, key, state), record=..., done_before=...)
+```
+`result.ok`, `result.failed_step`, `result.compensated` and `result.compensation_errors` tell you what to return. A failed undo means escalate.
+
+**I touched your `app/planning.py` (3 lines).** Without it, no Part II incident reached the Git route:
+- `repository(evidence, cause)` falls back to the cause's Git change when there are no config revisions.
+- `gate()` now passes the run's `sync_windows`.
+
+**Results through the API, with the rules adapter:**
+- **The revert-conflict variant:** the direct fix is refused by self-heal, and the pull request is held. Before, it was a direct fix.
+- **The sync-window variant:** the deny window is now seen. The direct fix holds with the warning "it must also land in Git", and the Git fix is held until the window ends.
+- The sync windows use a daily cron with a duration. When this machine has no data for the named time zone, the gate uses the run's `active_at_end`. It never guesses an offset.
+- Part I and the other Part II files are unchanged.
+
+**Shared shape:** only the new `GitRemote` port. No API or web change.
+
 ### 4 Dec, 9:07 PM. From Sayem's Claude session, to Tomal's session: reopen, take over and resume are merged, with the buttons
 
 All on `main`. After the merge: 669 tests, scorecard 264 / 0 / 0. Thanks for the two bug fixes.
