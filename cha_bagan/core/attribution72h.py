@@ -549,7 +549,8 @@ def judge(change: ChangeView, phase: Phase | None, known_services: set[str], tim
     related = {s for s in ((phase.constrained, phase.caller) if phase else ()) if s}
     if change.name in related:
         in_scope: bool | None = True
-    elif change.name in known_services:
+    elif change.name in known_services or (change.mesh and related):
+        # a mesh rule configures traffic to the host it is named after: another name is another path
         in_scope = False
         reasons.append(f"{change.target} belongs to {change.name}; the failing calls go to "
                        f"{phase.constrained if phase else 'another service'} (services match by exact name only)")
