@@ -299,6 +299,7 @@ Each owner checks their lines by 6:00 AM.
 - **Fixes run in a simulator**, not on a real cluster. Every result after an action is labelled simulated.
 - **R7, the live telemetry stack** (Prometheus, Loki, Tempo and the OpenTelemetry Collector): in progress (Muhon). Until it lands, telemetry comes from the recorded files through the same three ports.
 - **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own (Tomal).
+- **Take over** works from Planning, Awaiting approval and Executing. It does not interrupt an investigation that is still running: the kill switch does that (Tomal).
 - **R11, fixes through Git:** in progress (Tomal and Araf). G's "open a revert PR" runs in the simulator.
 - **Part II plans run in the simulator**, which does not model retries. If M's held load-shedding step is approved, the simulation reports no change and the incident escalates (Araf, Tomal).
 - **The AI on 72-hour data** can go over the token budget (I: 111,256 of 100,000), and then the incident escalates with the step log (Muhon).
