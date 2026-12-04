@@ -133,7 +133,8 @@ def propose_plan(incident_id: str, attribution: Attribution, blast: BlastRadius 
 
     `world` keys (all optional): `controllers` (the run's GitOps controllers), `metrics` (the run's
     metric series), `repository` (where the causal object is declared), `remediation_attempts`
-    (actions already tried on this incident), `max_remediation_attempts`, `canary_routes`.
+    (actions already tried on this incident), `max_remediation_attempts`, `canary_routes`,
+    `cause_removed` (`{change, by, at}`: the cause is already undone but the symptom persists).
     """
     mode = attribution.failure_mode
     cause = attribution.cause
@@ -145,6 +146,14 @@ def propose_plan(incident_id: str, attribution: Attribution, blast: BlastRadius 
     if attribution.status is not AttributionStatus.ATTRIBUTED or cause is None:
         considered.append(_considered(LadderLevel.ROLL_BACK, "no supported cause, so there is nothing to roll back"))
         plan.state = "escalated"
+        return plan
+
+    removal = world.get("cause_removed")
+    if isinstance(removal, Mapping) and removal.get("change"):
+        _shed_retries(build, considered, attribution, removal)
+        plan.actions = build.actions
+        if not plan.actions:
+            plan.state = "escalated"
         return plan
 
     attempts = int(world.get("remediation_attempts", 0) or 0)
@@ -243,6 +252,57 @@ def propose_plan(incident_id: str, attribution: Attribution, blast: BlastRadius 
         considered.append(_considered(LadderLevel.ESCALATE, "no safe action on the ladder"))
         plan.state = "escalated"
     return plan
+
+
+# Envoy's default retry budget: retries in flight may be at most 20% of the requests in flight.
+RETRY_BUDGET_SHARE = 0.2
+RETRY_FIELD = "trafficPolicy.connectionPool.http.maxRetries"
+
+
+def _shed_retries(build: _Builder, considered: list[ConsideredLevel], attribution: Attribution,
+                  removal: Mapping[str, Any]) -> None:
+    """The cause is gone but retries keep the callee saturated (metastable, R12). Never revert twice.
+
+    The one step is a retry budget on the object the cause changed: it sheds the retries that
+    sustain the overload while first attempts still go through. It is held for a human, because
+    the fix that removed the cause did not end the incident (autonomy key `retry_budget`).
+    """
+    cause = attribution.cause
+    assert cause is not None
+    caller = attribution.victim_service or "the caller"
+    callee = attribution.constrained_service or cause.object_name
+    who = removal.get("by") or "unknown"
+    when = f" at {removal['at']}" if removal.get("at") else ""
+    considered.append(_considered(
+        LadderLevel.ROLL_BACK,
+        f"{cause.change_event} was already undone by {removal['change']} ({who}){when} and the symptom persists: "
+        "a second revert changes nothing and starts a loop",
+    ))
+    considered.append(_considered(LadderLevel.RETRY_WITH_BACKOFF, f"retries are what keeps {callee} saturated now"))
+    considered.append(_considered(LadderLevel.REFRESH, "nothing stale to refresh: the configuration is already back"))
+    fields = cause.fields or [CauseField(cause.field, cause.previous_value, cause.current_value, None)]
+    restored = next((_number(f.previous_value) for f in fields if _number(f.previous_value)), None)
+    if restored is None:
+        considered.append(_considered(
+            LadderLevel.CIRCUIT_BREAK, "no restored limit to size a retry budget from: a human sizes the load shedding"))
+        considered.append(_considered(LadderLevel.ESCALATE, "escalate to a human with the full evidence bundle"))
+        return
+    budget = max(1, round(restored * RETRY_BUDGET_SHARE))
+    build.add(
+        LadderLevel.CIRCUIT_BREAK, "apply_simulated_action", f"{cause.object_kind}/{cause.object_name}",
+        ActionParams(set=[FieldSet(RETRY_FIELD, str(budget))]),
+        reversibility=Reversibility(True, f"remove {RETRY_FIELD.split('.')[-1]} again"),
+        blast=(f"retries from {caller} to {callee} only, at most {budget} in flight "
+               f"({RETRY_BUDGET_SHARE:.0%} of the restored limit {restored:g}). First attempts still go through"),
+    )
+
+
+def _number(value: str | None) -> float | None:
+    try:
+        number = float(value) if value is not None else None
+    except ValueError:
+        return None
+    return number if number and number > 0 else None
 
 
 def plan_decision(plan: Plan) -> ActionDecision:

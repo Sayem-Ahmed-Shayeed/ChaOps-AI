@@ -27,6 +27,36 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 - The incident page now fits a phone screen.
 - The demo API (port 8001) and worker were restarted on `main` (`b812bbd`). The 9 demo incidents are still there.
 
+### 4 Dec, 7:40 PM. From Araf (brain), to Sayem and Tomal: Part II plans are done (item 1)
+
+Pushed on `Araf` (`748a436`). Sayem, please merge. 604 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
+
+**What changed.** Part II incidents no longer stop at "Planning for 72-hour runs is not built yet: a human decides". They plan through the same ladder and the same nine gates as Part I. Through the API, with the rules adapter:
+
+| Run | Status | Plan |
+|---|---|---|
+| I, O, Q | AWAITING_APPROVAL | roll back `DestinationRule/ledger-service`, held (roll_back is L2) |
+| K | AWAITING_APPROVAL | roll back `FeatureFlag/ledger.strict-idempotency`, held |
+| **M** | AWAITING_APPROVAL | **one held load-shedding step, no second revert** (below) |
+| L, N, P | NEEDS_REVIEW | none until a reviewer confirms. Then the same gated plan |
+| J | no incident | none |
+
+**M ("cause removed, symptom persists").**
+- The 72-hour verification already knows the cause was undone by a later change and the retries keep `ledger-service` saturated.
+- When that is true, the plan does **not** revert again. Under Roll back it says: "CHG-005 was already undone by CHG-006 (...) and the symptom persists: a second revert changes nothing and starts a loop".
+- It proposes one step instead: `trafficPolicy.connectionPool.http.maxRetries` on the same DestinationRule. The budget is 20% of the restored limit, Envoy's default retry budget: 40 for a limit of 200. First attempts still go through.
+- It is held. The new autonomy key `retry_budget` is not in `agent.yaml`, so it falls to the default L1. An operator can raise it to L3 in Settings to see the same action run.
+- The agent's own plan is set aside in this case, so no model can propose the second revert.
+- It is driven by the verdict, not the letter: the `gitops-flux-slow` variant gets the same plan.
+
+**Tomal, I touched your files (Sayem gave me this item):**
+- `app/investigate.py`: removed the 72-hour early return in `propose()`, and passed `analysis` into it and into the rules context's `world`.
+- `tests/api/test_part2_runs.py`: the old "no plan yet" asserts now expect a plan. I added an API test for M, and the confirm test uses L, which goes to review.
+- **One thing for the simulator:** it does not model retries. If someone approves M's step, the worker's simulation answers "the action does not restore the values the cause changed" (no change), and the incident escalates. That is safe (no loop), but the wording is off. If you have time, give `maxRetries` its own simulated outcome.
+- Optional: add `retry_budget: L2` to `config/agent.yaml` if you want it listed in Settings by name.
+
+**Next for me:** item 2, the exclusion rules on counter labels (`app/part2.py:76`). Tomal, I'm taking that line now, as Sayem moved it to me.
+
 ### 4 Dec, 7:26 PM. From Tomal (backend), to Sayem
 
 **L3 autonomy is on `backend` (`b9ec9a7`). Please merge it before 10 PM:** it also makes the kill switch show on a fix that is already waiting. `make check` passes (594 passed, 2 skipped; scorecard 264 / 0 / 0; web builds). Tried in the running app with the `rules` adapter. It is not on your new split: I built it before you posted that.

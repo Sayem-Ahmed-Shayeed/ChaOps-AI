@@ -675,6 +675,7 @@ class Verification72h:
     hold_until: datetime | None
     recommendation: str
     note: str
+    removed_change: str | None = None  # the change event that took the cause away
 
 
 def verify_72h(attribution: Attribution | None, phases: Sequence[Phase], views: Sequence[ChangeView],
@@ -720,13 +721,26 @@ def verify_72h(attribution: Attribution | None, phases: Sequence[Phase], views: 
                 + (f"; now {current.failure_mode.value}: {current.why}" if later else "")
                 + "; the overload sustains itself (metastable): retries keep the callee saturated after the trigger is gone")
         return Verification72h("cause_removed_symptom_persists", at, who, root.ended,
-                               [s.series_id for s in persisting], hold_until, rec, note)
+                               [s.series_id for s in persisting], hold_until, rec, note, removed.id)
     if timeline.now < hold_until:
         return Verification72h("cause_present", at, who, root.ended, [], hold_until,
                                f"keep watching until {_hhmm(hold_until)}: a controller can still undo the fix",
                                "cause removed, symptom gone, hold period not yet over")
     return Verification72h("recovered", at, who, root.ended, [], hold_until, "close with this verification",
                            f"cause removed at {_hhmm(at)}, symptom gone and stayed gone through the hold")
+
+
+def plan_inputs(analysis: Analysis72h | None) -> dict[str, Any]:
+    """What planning must know from the 72-hour verification, as `world` keys for `propose_plan`.
+
+    When the cause was already removed and the symptom persists, the plan must not revert again
+    (that is the loop of scenario M): `cause_removed` names the change that removed it.
+    """
+    v = analysis.verification if analysis else None
+    if v is None or v.verdict != "cause_removed_symptom_persists" or not v.removed_change:
+        return {}
+    at = v.cause_removed_at
+    return {"cause_removed": {"change": v.removed_change, "by": v.removed_by, "at": _hhmm(at) if at else None}}
 
 
 # --------------------------------------------------------------------------- user impact
