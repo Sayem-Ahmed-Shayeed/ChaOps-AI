@@ -170,3 +170,33 @@ def replay_status(events: list[HistoryEvent]) -> S | None:
         if event.event_type is EventType.STATUS_CHANGED and event.after:
             status = S(event.after["status"])
     return status
+
+
+def severity_event(
+    previous: Severity | None,
+    current: Severity,
+    *,
+    incident_id: str,
+    actor: str,
+    role: str,
+    at: datetime,
+    because: str,
+) -> HistoryEvent | None:
+    """A severity_changed event with the old and new level and both reasons, or None when nothing changed.
+
+    `because` says what triggered the reassessment (a cause found, an objective changed). Every
+    change of level or reason is recorded; the earlier value is never overwritten.
+    """
+    if previous is not None and previous.level == current.level and previous.reason == current.reason:
+        return None
+
+    def shape(sev: Severity) -> dict:
+        return {"level": sev.level.value, "reason": sev.reason, "threshold_shown": sev.threshold_shown}
+
+    moved = "set" if previous is None else (
+        "unchanged level, new reason" if previous.level == current.level else f"{previous.level.value} -> {current.level.value}")
+    return HistoryEvent(
+        event_type=EventType.SEVERITY_CHANGED, entity_type="incident", entity_id=incident_id, incident_id=incident_id,
+        actor=actor, role=role, at=at, note=f"severity {moved}: {because}. {current.reason}",
+        before=None if previous is None else shape(previous), after=shape(current), data={"because": because},
+    )
