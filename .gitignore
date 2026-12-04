@@ -1,0 +1,49 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Local data (the SQLite database is rebuilt with `make reset`)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+build/
+
+# Flutter
+.dart_tool/
+phone/build/
+phone/android/.gradle/
+phone/android/local.properties
+
+# Generated fixtures
+fixtures/verbose/
+*.om
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# Skills without a licence file stay local (see .claude/skills/SOURCES.md)
+.claude/skills/senior-architect/
+.claude/skills/senior-fullstack/
+.claude/skills/senior-prompt-engineer/
+.claude/skills/rag-architect/
+.claude/skills/agent-regression-evals/
+.claude/skills/demo-video/
