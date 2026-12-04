@@ -45,8 +45,8 @@ def create_run(
     info = find_scenario(body.scenario, reading.value)
     if info is None:
         raise not_found("scenario", body.scenario)
-    if info.part != "part1":
-        raise validation_error("scenario", f"{body.scenario!r} cannot be loaded yet. Only A to H can")
+    if info.part == "agentic":
+        raise validation_error("scenario", f"{body.scenario!r} is a model fault test, not a telemetry run")
     check_role(identity, OPERATORS)
     return {"run_id": start_run(store, info), "status": "queued"}
 

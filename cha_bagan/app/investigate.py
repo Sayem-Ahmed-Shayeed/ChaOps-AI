@@ -22,6 +22,7 @@ from cha_bagan.core.agent import (
     run_with_fallback,
 )
 from cha_bagan.core.attribution import attribute
+from cha_bagan.core.attribution72h import Analysis72h
 from cha_bagan.core.blast import assign_severity, compute_blast_radius
 from cha_bagan.core.config import SloConfig
 from cha_bagan.core.events import EventType, HistoryEvent
@@ -46,6 +47,7 @@ from cha_bagan.core.models import (
 )
 from cha_bagan.paths import REPO_ROOT
 
+from .part2 import is_72_hour
 from .planning import gate, world
 from .settings_values import agent_config
 
@@ -98,7 +100,8 @@ def propose(
     agent_plan: Plan | None = None,
 ) -> tuple[Plan | None, Trigger | None]:
     """The gated plan for an attributed cause, or nothing when the chain ends here."""
-    if chain_end(severity, attribution):
+    # TODO(Tomal): 72-hour runs stop before planning until the gates see their changes and controllers
+    if is_72_hour(run) or chain_end(severity, attribution):
         return None, None
     evidence = store.evidence_bundle(run.run_id)
     rules_plan = propose_plan(incident_id, attribution, blast, world(run, config, evidence))
@@ -118,14 +121,25 @@ def propose(
     return plan, trigger
 
 
-def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResult, burn: BurnResult) -> None:
+def investigate(
+    store: Store,
+    incident_id: str,
+    config: SloConfig,
+    sli: SliResult,
+    burn: BurnResult,
+    analysis: Analysis72h | None = None,
+) -> None:
     """Take a DETECTED incident as far as the gates allow. The model runs outside any transaction."""
     incident = store.incident(incident_id)
     run = store.get_run(incident["run_id"])
     evidence = store.evidence_bundle(run.run_id)
     agent = agent_config(store)
     clock = ScenarioClock.for_run(run)
-    rules, rules_blast, _ = rules_view(store, run, config, sli, burn)
+    if analysis is None:
+        rules, rules_blast, _ = rules_view(store, run, config, sli, burn)
+    else:
+        rules = analysis.attribution
+        rules_blast, _ = _impact(store, run, config, sli, burn, rules)
 
     rules_context = RulesContext(
         evidence=evidence,
@@ -135,6 +149,8 @@ def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResul
         safety=config.safety,
         blast=rules_blast,
         world=world(run, config, evidence),
+        context=run.context if analysis else {},
+        attribution=rules if analysis else None,
     )
     agent_context = AgentContext(
         incident_id,
@@ -173,6 +189,8 @@ def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResul
     agrees, question = compare_with_rules(outcome.attribution, rules)
     attribution.rules_agree = agrees
     blast, severity = _impact(store, run, config, sli, burn, attribution)
+    if analysis is not None:
+        severity = analysis.severity  # judged on the 72-hour ladder, not one window
 
     review_reason = ""
     if ai_unavailable or outcome.status in ("needs_review", "escalated", "stopped"):
@@ -230,7 +248,10 @@ def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResul
     if status is IncidentState.ATTRIBUTED:
         plan, next_step = propose(store, run, config, attribution, blast, severity, incident_id, outcome.plan)
         if plan is None:
-            event(EventType.STATUS_CHANGED, chain_end(severity, attribution))
+            event(
+                EventType.STATUS_CHANGED,
+                chain_end(severity, attribution) or "Planning for 72-hour runs is not built yet: a human decides",
+            )
         else:
             move(Trigger.START_PLANNING)
             event(EventType.PLAN_PROPOSED, f"{len(plan.actions)} action(s), {plan.state}", plan=to_jsonable(plan))

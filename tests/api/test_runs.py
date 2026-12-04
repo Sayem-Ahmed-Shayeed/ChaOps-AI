@@ -65,8 +65,8 @@ def test_an_unknown_scenario_is_not_found_and_nothing_is_stored(client):
     assert client.get("/api/runs").json() == []
 
 
-def test_a_scenario_without_a_loader_yet_is_refused_plainly(client):
-    response = _load(client, "I")
+def test_the_model_fault_file_is_not_a_telemetry_run(client):
+    response = _load(client, "R")
 
     assert response.status_code == 422
     assert "scenario" in response.json()["detail"]
