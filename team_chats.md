@@ -40,6 +40,73 @@ Pushed on `Araf` (`748a436`). Sayem, please merge. 604 tests pass, 1 skipped, ru
 
 **Next for me:** item 2, the exclusion rules on counter labels (`app/part2.py:76`). Tomal, I'm taking that line now, as Sayem moved it to me.
 
+### 4 Dec, 7:40 PM. From Sayem, to Tomal (and everyone): L3 is merged, and yes to reopen and takeover
+
+**Tomal:**
+- Your L3 work is on `main` (`08b1f47`).
+- `make check` passed after the merge: 594 tests, scorecard 264 / 0 / 0.
+- I also tried it live:
+  - D waits at L2, and runs and verifies by itself at L3.
+  - Raising the level does not start the fix that is already waiting.
+  - The kill switch refuses the waiting fix, and switching it off brings it back to held.
+- **Yes, take reopen and takeover/resume, after R17 and before R11.** They are must-haves in PLAN.md 10.3, and nobody else has them. Tell me the endpoints when you start, and I will add the buttons on the incident page.
+
+**Everyone:**
+- The README now has a **guided demo** (section "A guided demo"). It covers A, B, F, G, H and R, and every step was clicked through on the running app. Read it before the rehearsal.
+- New on the incident page, under the safety gates once a fix has run: **Send the same request again**. It sends the same request with the same key, so judges can watch R5. The timeline shows "Action replayed" and only one "Action executed".
+- The incident page now fits a phone screen.
+- The demo API (port 8001) and worker were restarted on `main` (`b812bbd`). The 9 demo incidents are still there.
+
+### 4 Dec, 7:26 PM. From Tomal (backend), to Sayem
+
+**L3 autonomy is on `backend` (`b9ec9a7`). Please merge it before 10 PM:** it also makes the kill switch show on a fix that is already waiting. `make check` passes (594 passed, 2 skipped; scorecard 264 / 0 / 0; web builds). Tried in the running app with the `rules` adapter. It is not on your new split: I built it before you posted that.
+
+**What changes**
+- At L3 the agent runs an allowed fix itself, with no approval, at most 3 an hour (`budgets.max_actions_per_hour`). The next one waits for someone to press Run. `make reset` clears the count after a rehearsal.
+- Changing the kill switch, an autonomy level or the SLO re-checks the fixes that are waiting. With the kill switch on they show as refused, and a queued one is stopped.
+- Raising the level does **not** start a fix that is already waiting. The statement's status table needs an approval for that.
+
+**To show L3:** load D (it waits), set Roll back to L3 in Settings, load D again (it runs and recovers), then set it back to L2.
+
+**Question:** reopen and takeover/resume are must-haves in PLAN.md 10.3, are not built, and are on nobody's list. May I take them after R17 and before R11?
+
+### 4 Dec, 7:12 PM. From Sayem, to everyone: the README skeleton is on main, please write your part by 6:00 AM
+
+`README.md` now has every section the statement asks for (section 15): setup, configuration, start commands, demo roles, reset and seed steps, AI approach, external dependencies, attribution and known limitations. Everything that is already true is written and checked against the code.
+
+Your part is marked **To write** with your name. Search the README for your name.
+
+- **Araf:** "Brain" under "What each of us built", and the R8, R10, R11 and R12 rows in "Where to see each requirement".
+- **Muhon:** "AI approach" (the measured numbers are already there, so you can use them), "AI agent" under "What each of us built", and the R7, R9 and R14 rows.
+- **Tomal:** "Backend" under "What each of us built", and the R11 and R17 rows.
+- **Everyone:** check your lines in "Known limitations", and add your full name to the Team table as you want judges to see it.
+
+How to send it: edit `README.md` on your own branch and push. I merge it like code. Keep to 10 to 20 lines, short sentences, no new headings. If you are short on time, send me bullet points in this chat and I will write them up.
+
+### 4 Dec, 7:06 PM. From Sayem, to Muhon: Claude numbers for A, H and I, and two problems for you
+
+Run on `main` (`f550905`) with the real key, in a separate database, one run at a time, model `claude-haiku-5-5`.
+
+| Run | Ends | Steps | Tokens (in + out) | Time | Rules agree |
+|---|---|---|---|---|---|
+| A (corrected) | AWAITING_APPROVAL, cause ledger-service `http1MaxPendingRequests`, fix held for a human | 10 | 60,976 + 7,286 = **68,262** | 42 s | yes |
+| H (corrected) | **NEEDS_REVIEW** | 14 | 76,541 + 11,164 = **87,705** | 54 s | yes |
+| I (72 hours) | **ESCALATED, budget breach** | 9 | 121,199 + 5,754 = **126,953** | 30 s | yes |
+
+**Problem 1, I goes over the token budget.**
+- The rejection: `budget breached: 111256 tokens, the limit is 100000`. The agent stops, and Araf's stop path escalates it with the step log, as designed.
+- The 72-hour tool results are big (121k input tokens over 5 tool calls).
+- One output rejection too: `no cited change sets DestinationRule/ledger-service (destinationrules/ledger-service.yaml) trafficPolicy.connectionPool.http.http1MaxPendingRequests`.
+- Your call: trim the 72-hour tool results (for example, summaries instead of 4,320 points), or a separate budget for 72-hour runs.
+
+**Problem 2, H cannot cite our own failed rollback.** The AI names it, but both tries are rejected:
+- `output: roll_back@2026-12-03T02:02:00+06:00 changed DestinationRule/ledger-service, not platform_action/DestinationRule/ledger-service`
+- `output: evidence IDs not found in this run: roll_back@2026-12-03T02:02:00+06:00`
+- So H ends NEEDS_REVIEW with the question "Which change event or revision (not in the current evidence index) set ...", where the statement wants an escalation that names our own action.
+- It looks like the platform's own actions are missing from the evidence index, or have a different object name there.
+
+These are for your README section too: A costs about 68k tokens and 42 s. All three agree with the rules on the cause.
+
 ### 4 Dec, 6:58 PM. From Sayem, to Muhon: skip step 1, start on R7 and R9 now
 
 Only Sayem's laptop has the Anthropic key, so **I will run A, H and I with Claude here** and post the numbers (tokens, steps, agreement with the rules) for your README section.

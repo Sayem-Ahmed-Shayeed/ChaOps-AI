@@ -4,10 +4,12 @@ import { api, getIdentity, setIdentity, type Role } from "./api";
 import { Empty } from "./components/ui";
 import { type DataSource, initialSource, saveSource, SourceContext } from "./data";
 import { bstTime } from "./format";
+import { type Lang, LanguageContext, saveLang, savedLang } from "./language";
 import { IncidentBoard } from "./pages/IncidentBoard";
 import { IncidentPage } from "./pages/IncidentPage";
 import { JudgePage } from "./pages/JudgePage";
 import { PlatformPage } from "./pages/PlatformPage";
+import { ReportPage } from "./pages/ReportPage";
 import { ScenarioRunner } from "./pages/ScenarioRunner";
 import { ScorecardPage } from "./pages/ScorecardPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -77,6 +79,18 @@ export default function App() {
   const now = useNow(15000);
   const [role, setRole] = useState<Role>(getIdentity().role);
   const [source, setSource] = useState<DataSource>(initialSource);
+  const [lang, setLangState] = useState<Lang>(() => savedLang() ?? "en");
+  const setLang = (next: Lang) => {
+    saveLang(next);
+    setLangState(next);
+  };
+  // Until this browser picks a language, the platform's language setting decides.
+  useEffect(() => {
+    if (savedLang() || source !== "live") return;
+    api<{ language?: Lang }>("/settings")
+      .then((s) => s.language === "bn" && setLangState("bn"))
+      .catch(() => {});
+  }, [source]);
 
   const changeRole = (next: Role) => {
     setIdentity(`demo.${next}`, next);
@@ -89,8 +103,9 @@ export default function App() {
 
   return (
     <SourceContext.Provider value={source}>
+    <LanguageContext.Provider value={{ lang, setLang }}>
       <div className="min-h-screen text-stone-900">
-        <header className="bg-leaf-900 text-leaf-50">
+        <header className="bg-leaf-900 text-leaf-50 print:hidden">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
             <div className="flex items-center gap-2">
               <TeaLeaf />
@@ -121,6 +136,19 @@ export default function App() {
                 />
                 API {apiUp === null ? "checking" : apiUp ? "up" : "down"}
               </span>
+              <div className="flex overflow-hidden rounded-md ring-1 ring-leaf-700" role="group" aria-label="Language">
+                {(["en", "bn"] as Lang[]).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => setLang(l)}
+                    title="The language of Sardar's explanation and report"
+                    className={`px-2 py-1 ${lang === l ? "bg-chai-500 text-white" : "text-leaf-200 hover:bg-leaf-800"}`}
+                  >
+                    {l === "en" ? "EN" : "বাংলা"}
+                  </button>
+                ))}
+              </div>
               <div className="flex overflow-hidden rounded-md ring-1 ring-leaf-700" role="group" aria-label="Data source">
                 {(["mock", "live"] as DataSource[]).map((s) => (
                   <button
@@ -150,10 +178,11 @@ export default function App() {
             </div>
           </div>
         </header>
-        <main className="mx-auto max-w-7xl px-6 py-8">
+        <main className="mx-auto max-w-7xl px-6 py-8 print:max-w-none print:p-0">
           <Routes>
             <Route path="/" element={<IncidentBoard />} />
             <Route path="/incidents/:id" element={<IncidentPage />} />
+            <Route path="/incidents/:id/report" element={<ReportPage />} />
             <Route path="/scenarios" element={<ScenarioRunner />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/platform" element={<PlatformPage />} />
@@ -163,6 +192,7 @@ export default function App() {
           </Routes>
         </main>
       </div>
+    </LanguageContext.Provider>
     </SourceContext.Provider>
   );
 }
