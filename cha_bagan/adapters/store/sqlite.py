@@ -239,7 +239,7 @@ class Store:
         service: str | None = None,
         contains: str | None = None,
         trace_id: str | None = None,
-        limit: int = 20,
+        limit: int | None = 20,
     ) -> list[LogLine]:
         found = [
             line for line in self._evidence(run_id, "logs")
@@ -387,3 +387,22 @@ class Store:
             return _record(_RECORDS[rows[0]["kind"]], rows[0]["data"])
         rows = self._rows("SELECT * FROM requests WHERE run_id = ? AND id = ? LIMIT 1", (run_id, evidence_id))
         return self._request(rows[0]) if rows else None
+
+    def update_incident(self, incident: dict[str, Any], tx: sqlite3.Connection) -> None:
+        tx.execute(
+            "UPDATE incidents SET status = ?, severity = ?, service = ?, version = ?, data = ? WHERE id = ?",
+            (incident["status"], incident["severity"]["level"], incident["service"], incident["version"],
+             json.dumps(incident, ensure_ascii=False), incident["id"]),
+        )
+
+    # ------------------------------------------------------------------- settings changed through the API
+
+    def get_setting(self, key: str) -> dict[str, Any] | None:
+        rows = self._rows("SELECT value FROM settings WHERE key = ?", (key,))
+        return json.loads(rows[0]["value"]) if rows else None
+
+    def put_setting(self, key: str, value: dict[str, Any], tx: sqlite3.Connection) -> None:
+        tx.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+            (key, json.dumps(value, ensure_ascii=False)),
+        )

@@ -81,7 +81,10 @@ def test_analysing_a_run_again_opens_no_second_incident(client, db):
 
 
 def test_a_run_within_its_objective_says_why_there_is_no_incident(client, db):
-    run_id = _analyse(client, db, "E")
+    slo = client.get("/api/slo").json()
+    slo["services"]["payments-api"]["objective"] = 0.5
+    client.put("/api/slo", json=slo, headers={"X-Role": "platform_engineer"})
+    run_id = _analyse(client, db, "A")
 
     run = client.get(f"/api/runs/{run_id}").json()
 
