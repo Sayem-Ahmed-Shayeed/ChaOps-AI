@@ -74,7 +74,9 @@ def ask(
     )
     if not text:
         return _rules(detail, question, lang, "Claude gave no answer, so this comes from the rules.")
-    note = None
+    notes = []
     if dropped:
-        note = f"Removed {dropped} evidence reference(s) that this incident's record does not have."
-    return {"answer": text, "source": "claude", "evidence_ids": evidence_ids, "note": note}
+        notes.append(f"Removed {dropped} evidence reference(s) that this incident's record does not have.")
+    if reply.stop_reason == "max_tokens":
+        notes.append("The answer was cut short.")
+    return {"answer": text, "source": "claude", "evidence_ids": evidence_ids, "note": " ".join(notes) or None}

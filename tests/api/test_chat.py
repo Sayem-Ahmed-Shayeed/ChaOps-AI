@@ -270,6 +270,17 @@ def test_an_invented_evidence_id_never_reaches_the_page(incident, monkeypatch):
     assert "Removed 1 evidence reference" in body["note"]
 
 
+def test_an_answer_cut_at_the_token_cap_says_so(incident, monkeypatch):
+    client, inc = incident
+    fake = _FakeReasoning("payments-api users see errors because")
+    fake.complete = lambda request: ReasoningReply(text=fake.text, stop_reason="max_tokens")
+    _use_claude(client, monkeypatch, fake)
+
+    body = _ask(client, inc["id"], "Who is hurt?", lang="en")
+
+    assert body["source"] == "claude" and body["note"] == "The answer was cut short."
+
+
 def test_an_id_of_the_run_that_the_incident_does_not_list_is_kept(incident, db):
     _client, inc = incident
     store = Store(db)
