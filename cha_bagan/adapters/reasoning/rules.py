@@ -41,6 +41,12 @@ class RulesContext:
     safety: SafetyConfig
     blast: BlastRadius | None = None
     world: dict[str, Any] = dfield(default_factory=dict)
+    context: dict[str, Any] = dfield(
+        default_factory=dict
+    )  # run extras: declared emergency pattern, principals, attempts
+    attribution: Attribution | None = (
+        None  # already computed by the Brain (Part II: analyse_72h). Else attribute() runs
+    )
 
 
 def attribution_to_args(attribution: Attribution, incident_id: str, evidence: EvidenceBundle) -> dict[str, Any]:
@@ -53,6 +59,8 @@ def attribution_to_args(attribution: Attribution, incident_id: str, evidence: Ev
             revision_ids = [
                 r.id for r in evidence.revisions if r.commit_sha == cause.change_event and r.field == cause.field
             ]
+        if not revision_ids and cause.change_event:
+            revision_ids = [cause.change_event]  # Part II: the change event is the record
         raw_cause = {
             "object_kind": cause.object_kind,
             "object_name": cause.object_name,
@@ -131,7 +139,9 @@ class RulesReasoning:
 
         ctx = self.context_for(incident_id)
         try:
-            attribution = attribute(ctx.evidence, ctx.directory, ctx.now, ctx.reading, ctx.safety)
+            attribution = ctx.attribution or attribute(
+                ctx.evidence, ctx.directory, ctx.now, ctx.reading, ctx.safety, context=ctx.context
+            )
             plan = None
             if attribution.cause is not None:
                 plan = propose_plan(incident_id, attribution, ctx.blast, ctx.world)
@@ -139,6 +149,10 @@ class RulesReasoning:
             raise ReasoningUnavailable(f"rules brain not available yet: {exc}") from None
         self._cache[incident_id] = (attribution, plan, sorted(ctx.evidence.ids()))
         return self._cache[incident_id]
+
+    def attribution_for(self, incident_id: str) -> Attribution:
+        """The rules answer on its own, to compare with the AI's (PLAN.md 12.7)."""
+        return self._brain(incident_id)[0]
 
     def complete(self, request: ReasoningRequest) -> ReasoningReply:
         incident_id = request.incident_id or ""
