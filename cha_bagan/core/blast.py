@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from .budget import page_tier
-from .config import ExclusionRule
+from .budget import compute_burn, page_tier
+from .config import ExclusionRule, ServiceSlo, SloConfig
 from .models import (
     Amplification,
     Attribution,
@@ -205,3 +205,22 @@ def assign_severity(
                         threshold)
     return Severity(SeverityLevel.SEV3, f"a config or health anomaly with no measured user-visible impact; {burn_text}",
                     threshold)
+
+
+def reassess(
+    sli: SliResult,
+    slo: ServiceSlo,
+    config: SloConfig,
+    blast: BlastRadius | None,
+    attribution: Attribution | None,
+    *,
+    data_seconds: int,
+    requests_per_second: float | None,
+) -> tuple[BurnResult, Severity]:
+    """Burn and severity again from the stored indicator, under the settings now in force.
+
+    Used when an operator changes the objective or the ladder while incidents are open (a judging
+    trap: 99.9% to 99% live). Nothing is loaded again; only the arithmetic is redone.
+    """
+    burn = compute_burn(sli, slo, config, data_seconds=data_seconds, requests_per_second=requests_per_second)
+    return burn, assign_severity(burn, blast, attribution, sli=sli)
