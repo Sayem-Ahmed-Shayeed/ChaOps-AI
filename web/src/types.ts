@@ -420,6 +420,7 @@ export interface PlatformStatus {
   at: string;
   api: { pid: number; version: string; started_at: string; uptime_s: number };
   db: { ok: boolean; ping_ms: number; size_bytes: number | null };
+  http: { requests: number; server_errors: number };
   queue: { queued: number; running: number; done: number; failed: number; oldest_queued_age_s: number | null };
 }
 
@@ -433,4 +434,18 @@ export interface ReadyStatus {
     llm_breaker?: string;
     telemetry?: string;
   };
+}
+
+/** GET /alerts: the platform's own three alerts, and their newest changes first. */
+export interface PlatformAlert {
+  name: string;
+  title: string;
+  firing: boolean;
+  detail: string;
+  since: string | null;
+}
+
+export interface AlertsResponse {
+  alerts: PlatformAlert[];
+  history: { alert: string; state: "firing" | "cleared"; at: string; detail: string }[];
 }

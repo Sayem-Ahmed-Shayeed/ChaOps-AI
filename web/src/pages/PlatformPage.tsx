@@ -8,7 +8,7 @@ import { api } from "../api";
 import { Badge, type Tone } from "../components/ui";
 import { useAsync } from "../data";
 import { bstTime, count, sentence } from "../format";
-import type { IncidentSummary, PlatformStatus, ReadyStatus, Settings } from "../types";
+import type { AlertsResponse, IncidentSummary, PlatformStatus, ReadyStatus, Settings } from "../types";
 
 const POLL_MS = 5000;
 const QUEUE_SLOW_S = 30;
@@ -27,6 +27,7 @@ interface Snapshot {
   platform: Result<PlatformStatus>;
   settings: Result<Settings>;
   incidents: Result<IncidentSummary[]>;
+  alerts: Result<AlertsResponse>;
 }
 
 function settle<T>(p: PromiseSettledResult<T>): Result<T> {
@@ -46,12 +47,13 @@ async function readReady(): Promise<ReadyStatus> {
 async function loadSnapshot(): Promise<Snapshot> {
   const started = performance.now();
   const timedHealth = api<unknown>("/health").then((v) => ({ v, ms: performance.now() - started }));
-  const [health, ready, platform, settings, incidents] = await Promise.allSettled([
+  const [health, ready, platform, settings, incidents, alerts] = await Promise.allSettled([
     timedHealth,
     readReady(),
     api<PlatformStatus>("/platform"),
     api<Settings>("/settings"),
     api<IncidentSummary[]>("/incidents"),
+    api<AlertsResponse>("/alerts"),
   ]);
   return {
     at: new Date().toISOString(),
@@ -61,6 +63,7 @@ async function loadSnapshot(): Promise<Snapshot> {
     platform: settle(platform),
     settings: settle(settings),
     incidents: settle(incidents),
+    alerts: settle(alerts),
   };
 }
 
@@ -128,6 +131,70 @@ const ADAPTER: Record<Settings["reasoning_adapter"], string> = {
   rules: "Rules only",
   fault: "Fault replay (test)",
 };
+
+const ALERT_NAME: Record<string, string> = {
+  page_threshold_crossed: "Page threshold",
+  worker_stalled: "Worker stalled",
+  our_action_reverted: "Our action reverted",
+};
+
+function AlertsCard({ result }: { result: Result<AlertsResponse> }) {
+  const firing = result.ok ? result.value.alerts.filter((a) => a.firing).length : 0;
+  return (
+    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
+        <h2 className="font-display text-lg text-leaf-900">Alerts on the platform itself</h2>
+        <span className="flex items-center gap-2 text-xs text-stone-500">
+          <a href="/api/metrics" target="_blank" rel="noreferrer" className="text-leaf-800 underline">
+            All of it in the Prometheus format
+          </a>
+          {result.ok && <Badge tone={firing ? "red" : "leaf"}>{firing ? `${firing} firing` : "None firing"}</Badge>}
+        </span>
+      </header>
+      <div className="px-5 py-4 text-sm text-stone-700">
+        {!result.ok && <Failed what="/alerts" error={result.error} />}
+        {result.ok && (
+          <>
+            <ul className="space-y-2">
+              {result.value.alerts.map((a) => (
+                <li key={a.name} className="flex flex-wrap items-start gap-3">
+                  <span className="w-16 shrink-0">
+                    <Badge tone={a.firing ? "red" : "leaf"}>{a.firing ? "Firing" : "OK"}</Badge>
+                  </span>
+                  <span className="min-w-0 flex-1 break-words">
+                    <span className="font-medium text-stone-800">{a.title}</span>
+                    <span className="block text-xs text-stone-600">
+                      {a.detail}
+                      {a.since && ` · since ${bstTime(a.since, true)}`}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-xs font-medium text-stone-600">Firing and clearing, newest first</p>
+            {result.value.history.length === 0 ? (
+              <p className="text-xs text-stone-500">Nothing has fired yet.</p>
+            ) : (
+              <ol className="tabular mt-1 space-y-0.5 text-xs text-stone-600">
+                {result.value.history.slice(0, 10).map((h, i) => (
+                  <li key={`${h.alert}-${h.at}-${i}`} className="break-words">
+                    {bstTime(h.at, true)} · {ALERT_NAME[h.alert] ?? h.alert}{" "}
+                    <span className={h.state === "firing" ? "font-medium text-red-700" : "text-leaf-800"}>{h.state}</span>
+                    : {h.detail}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p className="mt-3 text-xs text-stone-500">
+              The worker checks these every 6 s, and this page checks them on every refresh. A stopped worker cannot
+              report itself, so the API notices its old heartbeat: that is the dead-man's switch.
+            </p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
 
 export function PlatformPage() {
   const snap = useAsync(loadSnapshot, "platform-health", POLL_MS);
@@ -222,6 +289,12 @@ export function PlatformPage() {
               ["This copy", platform ? `process ${platform.api.pid}, version ${platform.api.version}` : "–"],
               ["Up for", platform ? duration(platform.api.uptime_s) : "–"],
               ["Copies seen", `${pids.current.size} (${[...pids.current].join(", ") || "none yet"})`],
+              [
+                "Own error rate",
+                platform && platform.http.requests
+                  ? `${count(platform.http.server_errors)} server errors in ${count(platform.http.requests)} requests since it started`
+                  : "–",
+              ],
             ]}
           />
         </Tile>
@@ -347,6 +420,8 @@ export function PlatformPage() {
           </p>
         </Tile>
       </div>
+
+      <AlertsCard result={s.alerts} />
 
       <section className="rounded-xl border border-stone-200 bg-white px-5 py-4 text-sm text-stone-700 shadow-sm">
         <h2 className="font-display text-lg text-leaf-900">Break it and watch this page</h2>

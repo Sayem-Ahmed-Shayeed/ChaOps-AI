@@ -768,7 +768,9 @@ Demo identity comes from two headers: `X-Actor` (a name) and `X-Role`.
 |---|---|---|
 | GET `/health` | | `{status}`. Process is alive |
 | GET `/ready` | | `{ready, checks: {fixtures, db, worker_heartbeat_age_s, llm_breaker, telemetry}}`. 503 when the fixtures or the database are missing. `db`: ok or unreachable. `worker_heartbeat_age_s`: seconds since the worker's last heartbeat (one every 2 s), null before any worker started. `llm_breaker`: closed, open or half_open (3 failures in a row open it for 60 s). Both come from the `platform_state` table |
-| GET `/platform` | | `{at, api: {pid, version, started_at, uptime_s}, db: {ok, ping_ms, size_bytes}, queue: {queued, running, done, failed, oldest_queued_age_s}}`. The web's platform health page adds `/ready` (heartbeat, breaker), `/settings` and `/incidents`. Alerts and the dead-man's switch still to add (Tomal) |
+| GET `/platform` | | `{at, api: {pid, version, started_at, uptime_s}, db: {ok, ping_ms, size_bytes}, http: {requests, server_errors}, queue: {queued, running, done, failed, oldest_queued_age_s}}` |
+| GET `/alerts` | | `{alerts: [{name, title, firing, detail, since}], history: [{alert, state, at, detail}]}`. Three alerts (page threshold crossed, worker stalled = the dead-man's switch, our action reverted), checked by the worker every 6 s and on every read |
+| GET `/metrics` | | The Prometheus text format: up, uptime, database, requests per route and code, jobs, oldest wait, heartbeat age, breaker state, incidents by status, alerts firing |
 | GET `/services` | `run_id` | `[{id, owner, edge_path}]` |
 | GET `/slo`, PUT `/slo` | the SLO config as JSON | The config. PUT recomputes open incidents |
 | GET `/settings`, PUT `/settings` | `{reading, long_window_assumption, kill_switch, autonomy_default, autonomy_per_action, reasoning_adapter, telemetry_adapter, remediation_adapter, language}` | The settings. A change re-runs the gates on every held action |
