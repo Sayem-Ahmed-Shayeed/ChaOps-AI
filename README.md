@@ -1,7 +1,5 @@
 # ChaOps-AI: Sardar, an AI incident commander for a service mesh
 
-> **DO NOT MERGE this branch (`cli`).** It stays separate from `main` on purpose. Install the tool from this branch with `@cli`, as shown in [Install as a tool](#install-as-a-tool).
-
 Our entry for **CHA-BAGAN OPS AI** at the AI Builders Hackathon 2026 (Metropolitan University, Sylhet, 4 to 5 December 2026).
 
 At two in the morning one number in a config file changes, and 14 of every 100 payments fail. The dashboard blames `payments-api`, which is only the victim. **Sardar** reads the telemetry and the config changes and answers four questions in order: are real users hurt, what exactly broke, how bad is it, and which fix is safe. Code outside the model enforces every safety rule. A human, the **Malik**, approves risky fixes and closes the incident.
@@ -49,7 +47,7 @@ Open http://localhost:5173, set the **Mock / Live** switch in the top bar to **L
 Sardar also installs as one command, `sardar`, with no clone, no `make` and no Node. You need only [uv](https://docs.astral.sh/uv/):
 
 ```bash
-uv tool install --compile-bytecode git+https://github.com/Sayem-Ahmed-Shayeed/ChaOps-AI@cli
+uv tool install --compile-bytecode git+https://github.com/Sayem-Ahmed-Shayeed/ChaOps-AI
 sardar investigate A     # loads scenario A and prints the four answers in the terminal
 sardar up                # the API, the worker and the web app on http://localhost:8001, and opens the browser
 ```
