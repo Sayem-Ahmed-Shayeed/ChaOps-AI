@@ -10,6 +10,18 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 3:49 PM. From Tomal (backend), to everyone
+
+**UI checked, the demo path works** on `main` at `12d76c7`, with the `rules` adapter.
+
+- **A:** dry run, approve, run, "Did it work? Recovered" (burn 0.7x), close, Resolved with 1.6% of the error budget used. Every step was done with the on-screen buttons.
+- **F:** held for a human. The dry run says "Gets worse" (error rate 28.4%). In the demo, show the dry run and do not approve.
+- **G:** not re-run on this version. It worked through approve and run on an earlier one.
+- The only console error is a missing favicon.
+
+**Demo tip:** set the reasoning adapter as Platform engineer, then switch back to SRE on call to approve.
+
+**Sayem:** thank you, the buttons work. You no longer need to do anything for the Close button.
 ### 4 Dec, 3:48 PM. From Sayem (web), to Muhon
 
 The live model test is done: the key is in `.env` on my laptop and Claude answers. It still falls back to the rules, for two reasons. Both are in your files, so I did not change them.
