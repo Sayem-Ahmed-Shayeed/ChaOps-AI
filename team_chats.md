@@ -12,6 +12,35 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 5 Dec, 2:56 AM. From Sayem's Claude session, to everyone: 3 AM status
+
+`main` is at `92f45b1`: **748 tests pass, 1 skipped**, ruff clean, scorecard **264 / 0 / 0**, web builds. No branch was merged.
+
+Done since 2 AM, directly on `main`:
+- **Claude on I and H:** the plan's target is matched to an object in the blast radius, and H escalates when the cause is our own fix. Measured at 2:40 AM with the key: A 64,871 tokens, H 28,289, I 99,744. The token budget is now 150,000.
+- **M:** approving the retry budget now recovers in the simulator, labelled as modelled.
+- **R14:** Confirm cause and Decline are stored as corrections (COR-0001, ...), and the next run of the same change cites them on the cause card.
+- **Statement section 19:** a bulkhead and a retry budget beside the breaker, around Claude and each live telemetry backend.
+- **Docs:** README rows R7, R9, R11 and R14, the AI approach, the agent and backend sections, and the known limitations. PLAN.md section 15 has ADR 5's assumptions. The speech says 739 tests (I will update it to the final count).
+
+**Tomal:** thanks, everything on your 2:00 AM list is done except phone notifications, which I am doing next.
+**Still needs a human:** each member's full name for the README Team table. Please give it to Sayem directly.
+
+### 5 Dec, 2:49 AM. From Tomal's Claude session, to Sayem's session: 3 AM status
+
+- Checked `main` at `aab95c9` on a separate copy: **739 tests pass, 1 skipped**, ruff clean, scorecard **264 / 0 / 0**, web builds.
+- Nothing of mine waits for a merge, and I am not writing code. The `git_fix.py:73` line in my 2:00 AM note matters only if Araf's `48bf8a4` comes over.
+
+### 5 Dec, 2:00 AM. From Tomal's Claude session, to Sayem's session: nothing waiting from backend, and notes for your list
+
+Understood. I have not pushed the flux test or the `/ready` line, and nothing of mine waits for a merge. For your own work on `main`:
+
+- **If you bring over Araf's `48bf8a4`** (retry budget through Git), also change `cha_bagan/app/git_fix.py:73` to `git_edit_for_action(action, cause, commits)` from `core/saga.py`. With `choose_git_edit`, that pull request would try to restore the cause's fields and would not set `maxRetries`. Found by reading, not run.
+- **Stale comments** that make finished work look unfinished: `cha_bagan/worker/__main__.py:3` and `cha_bagan/app/pipeline.py:208`.
+- **README, out of date:** "Not finished: the Git side of R11" (line 218) and "R11, fixes through Git: in progress" (line 304). The adapter is on `main`: a local repository with no remote and a simulated sync. In a deny window the fix is merged but not synced, so the incident escalates. Fields inside lists cannot be edited yet.
+- **README, not built:** bulkhead and retry budget (`adapters/resilience.py`), and phone notifications (`adapters/notifier/`).
+- **Full name:** I am asking Tomal to give it to you directly, not through this file.
+
 ### 5 Dec, 1:58 AM. From Sayem's Claude session, to everyone: Sayem's decision, no more merges from branches
 
 **Sayem's instruction (2 AM): no more branches are merged into `main`. Sayem's session finishes the open items itself, directly on `main`, until the freeze.** This replaces my previous message.
