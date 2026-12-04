@@ -237,6 +237,25 @@ def test_compare_with_rules_asks_one_question_on_disagreement(ctx_a, run):
     assert agree is False and "a41f9c2" in question and "7c21e0b" in question
 
 
+def test_two_fields_of_one_commit_are_the_same_cause(ctx_a, run):
+    """Seen live: Claude named http1MaxPendingRequests, the rules maxConnections, both from a41f9c2."""
+    rules = run(ctx_a, ScriptedReasoning(happy_script())).attribution
+    ai = replace(
+        rules,
+        cause=replace(
+            rules.cause,
+            field="trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+            previous_value="1024",
+            current_value="10",
+        ),
+    )
+    assert compare_with_rules(ai, rules) == (True, None)
+    assert compare_with_rules(rules, ai) == (True, None)
+    # A field the commit did not change is still a disagreement.
+    stray = replace(ai, cause=replace(ai.cause, field="outlierDetection.consecutive5xxErrors", fields=[]))
+    assert compare_with_rules(stray, replace(rules, cause=replace(rules.cause, fields=[])))[0] is False
+
+
 def test_empty_run_declines_or_asks(run):
     ctx = AgentContext(INCIDENT, "RUN-X", "no data", EvidenceBundle(run_id="RUN-X"))
     script = {

@@ -13,7 +13,7 @@ from cha_bagan.core.agent import Correction
 from cha_bagan.core.config import ReasoningConfig
 from cha_bagan.core.events import EventType
 from cha_bagan.core.gates import GateContext
-from cha_bagan.core.models import AttributionStatus, Reading, Wording
+from cha_bagan.core.models import AgentRole, AttributionStatus, Reading, Wording
 from cha_bagan.core.ports import ReasoningRequest, ReasoningUnavailable
 
 from .conftest import INCIDENT, ScriptedReasoning, attribution_a, happy_script
@@ -246,3 +246,111 @@ def test_without_the_run_context_a_platform_action_is_unknown(agent_config):
     data = replace(_input_h(), context={})
     result = run_sardar(data, replace(agent_config, reasoning=ReasoningConfig(adapter="rules")))
     assert result.outcome.status == "needs_review"  # never accepted on the model's word alone
+
+
+# --------------------------------------------------------------------------- scenario E: a crashed pod is the cause
+
+
+POD = "payments-api-7d9f8c6b5-x4k2p"
+
+
+def _input_e():
+    from cha_bagan.adapters.fixtures.part1 import load_part1
+    from cha_bagan.paths import fixtures_dir
+
+    run = load_part1(fixtures_dir() / "corrected" / "scenario-E.compact.json", "RUN-E")
+    return SardarInput(
+        incident_id="INC-0004",
+        run_id="RUN-E",
+        summary="one pod crashed",
+        evidence=run.evidence,
+        scenario_now=run.run.window_end,
+        reading=Reading.CORRECTED,
+        safety=load_slo().safety,
+        directory=run.directory,
+        context=dict(run.run.context or {}),
+    )
+
+
+def _pod_args(name=POD, evidence=None):
+    return attribution_a(
+        "INC-0004",
+        failure_mode="pod_crash",
+        victim_service="payments-api",
+        constrained_service=None,
+        distinguishing_signal=None,
+        intent={"reading": "unclear", "reasons": []},
+        cause={
+            "object_kind": "Pod",
+            "object_name": name,
+            "field": "status.containerStatuses.ready",
+            "previous_value": "true",
+            "current_value": "false",
+            "change_ref": None,
+            "revision_ids": [],
+        },
+        evidence=evidence
+        or {"metrics": ["MET-E5", "MET-E6"], "logs": ["LOG-E1"], "spans": ["SPN-E1"], "revisions": []},
+    )
+
+
+def _check(args):
+    from cha_bagan.core.agent import AgentContext, attribution_from_args
+    from cha_bagan.core.models import ProducedBy
+
+    data = _input_e()
+    ctx = AgentContext("INC-0004", "RUN-E", "x", data.evidence, safety=data.safety, run_context=data.context)
+    return attribution_from_args(args, ctx, data.scenario_now, ProducedBy.AI)
+
+
+def test_scenario_e_names_the_crashed_pod_and_holds_its_quarantine(agent_config):
+    result = run_sardar(_input_e(), replace(agent_config, reasoning=ReasoningConfig(adapter="rules")))
+    assert result.outcome.status == "completed", result.outcome.reason
+    cause = result.attribution.cause
+    assert (cause.object_kind, cause.object_name, cause.change_event) == ("Pod", POD, None)
+    assert result.attribution.wording == Wording.CAUSED_BY
+    assert [(a.target, a.decision.value) for a in result.plan.actions] == [(f"Pod/{POD}", "held")]
+    assert not any(d.verdict == "reject" for s in result.steps for d in s.guardrail_decisions)
+
+
+def test_a_pod_cause_is_accepted_only_when_its_evidence_names_it():
+    attribution, violations = _check(_pod_args())
+    assert violations == [] and attribution.cause.object_name == POD
+
+    _, violations = _check(_pod_args(name="payments-api-7d9f8c6b5-zzzzz"))  # a pod no record names
+    assert violations and "names Pod/payments-api-7d9f8c6b5-zzzzz" in violations[0]
+
+    no_metric = {"metrics": [], "logs": ["LOG-E1"], "spans": ["SPN-E1"], "revisions": []}
+    _, violations = _check(_pod_args(evidence=no_metric))  # the log alone does not show the pod's state
+    assert violations and "no cited metric" in violations[0]
+
+
+def test_a_plan_on_another_pod_is_still_outside_the_blast_radius(agent_config):
+    from .conftest import call_reply, text_reply
+
+    other = "Pod/payments-api-7d9f8c6b5-other"
+    plan = {
+        "incident_id": "INC-0004",
+        "ladder_level": "quarantine",
+        "action": "apply_simulated_action",
+        "target": other,
+        "field": None,
+        "to_value": None,
+        "evidence": ["MET-E5", "LOG-E1", "SPN-E1"],
+        "idempotency_key": "quarantine-other",
+        "also_set": [],
+        "rationale": "quarantine a pod that did not crash",
+    }
+    script = {
+        AgentRole.ATTRIBUTION: [
+            call_reply(("propose_attribution", _pod_args())),
+            text_reply({"incident_id": "INC-0004", "summary": "pod crash"}),
+        ],
+        AgentRole.PLANNER: [
+            call_reply(("propose_plan", plan)),
+            text_reply({"incident_id": "INC-0004", "summary": "x"}),
+        ],
+    }
+    result = run_sardar(_input_e(), agent_config, primary=ScriptedReasoning(script))
+    rejected = [d for s in result.steps for d in s.guardrail_decisions if d.verdict == "reject"]
+    assert rejected and rejected[0].layer.value == "tool" and "blast radius" in rejected[0].reason

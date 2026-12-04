@@ -540,6 +540,8 @@ def attribution_from_args(
         elif not cited_ids and raw_cause.get("object_kind") == "Dependency":
             cause, problems = _dependency_cause(raw_cause), []
             dependency_only = True
+        elif not cited_ids and raw_cause.get("object_kind") in STATE_KINDS:
+            cause, problems = _state_cause(raw_cause, args.get("evidence") or {}, ctx)
         else:
             problems = [
                 f"no cited revision changes {raw_cause['object_kind']}/{raw_cause['object_name']} {raw_cause['field']}"
@@ -707,6 +709,59 @@ def _cause_from_changes(
     return None, [f"no cited change sets {what}"]
 
 
+STATE_KINDS = ("Pod",)  # objects that break by their own state (a crash loop), not by a config change
+
+
+def _names_object(record: Any, name: str) -> bool:
+    """Does this evidence record name the object? Exact match in a label, an attribute or the log text."""
+    for attr in ("labels", "attributes"):
+        values = getattr(record, attr, None)
+        if isinstance(values, Mapping) and any(str(v) == name for v in values.values()):
+            return True
+    message = getattr(record, "message", None)
+    return isinstance(message, str) and name in message
+
+
+def _state_cause(
+    raw_cause: Mapping[str, Any], cited: Mapping[str, Any], ctx: AgentContext
+) -> tuple[Cause | None, list[str]]:
+    """A crashed pod (scenario E's shape). No change event exists, so the cited evidence must name the pod itself:
+    its own metrics (restarts, readiness), its log line or a span that ran on it."""
+    name = str(raw_cause["object_name"])
+    what = f"{raw_cause['object_kind']}/{name}"
+    records = {r.id: r for group in (ctx.evidence.metrics, ctx.evidence.logs, ctx.evidence.spans) for r in group}
+    cited_ids = [i for kind in ("metrics", "logs", "spans") for i in cited.get(kind) or []]
+    naming = [i for i in cited_ids if i in records and _names_object(records[i], name)]
+    if not naming:
+        return None, [f"no cited metric, log line or span names {what}; a state cause must rest on its own evidence"]
+    if not any(i in naming for i in cited.get("metrics") or []):
+        return None, [f"no cited metric of {what} shows its state (restarts or readiness)"]
+    return Cause(
+        object_kind=str(raw_cause["object_kind"]),
+        object_name=name,
+        field=str(raw_cause["field"]),
+        previous_value=raw_cause.get("previous_value"),
+        current_value=raw_cause.get("current_value"),
+        change_event=None,
+        author=None,
+        author_kind=AuthorKind.UNKNOWN,
+        changed_at=None,
+        synced_at=None,
+        age_minutes=None,
+        message=None,
+        is_emergency=False,
+        fields=[
+            CauseField(
+                str(raw_cause["field"]),
+                raw_cause.get("previous_value"),
+                raw_cause.get("current_value"),
+                None,
+                "named by " + ", ".join(naming),
+            )
+        ],
+    ), []
+
+
 def _dependency_cause(raw_cause: Mapping[str, Any]) -> Cause:
     """An upstream dependency outside the mesh and outside the change log (scenario L's shape)."""
     return Cause(
@@ -855,6 +910,9 @@ class _Run:
 
             targets |= {f"{v.kind}/{v.name}" for v in change_views(self.ctx.evidence.changes) if v.writes}
         targets |= {str(a["target"]) for a in platform_actions(self.ctx)}
+        cause = self.attribution.cause if self.attribution is not None else None
+        if cause is not None and cause.object_kind in STATE_KINDS:
+            targets.add(f"{cause.object_kind}/{cause.object_name}")  # checked against its own evidence above
         return targets
 
     # ---- guardrail chains
@@ -1320,6 +1378,16 @@ def run_with_fallback(
     return first, False
 
 
+def _same_change(a: Cause, r: Cause) -> bool:
+    """One change named twice. A commit that changed several fields is the same cause whichever of its
+    fields each side calls the main one, as long as that field is among the other side's cause fields."""
+    if (a.object_kind, a.object_name, a.change_event) != (r.object_kind, r.object_name, r.change_event):
+        return False
+    if a.field == r.field:
+        return True
+    return r.field in {f.field for f in a.fields} or a.field in {f.field for f in r.fields}
+
+
 def compare_with_rules(ai: Attribution | None, rules: Attribution | None) -> tuple[bool | None, str | None]:
     """Do the AI and the rules agree? When they do not, show both and ask one question (PLAN.md 12.7)."""
     if ai is None or rules is None:
@@ -1329,11 +1397,7 @@ def compare_with_rules(ai: Attribution | None, rules: Attribution | None) -> tup
         ai.status == rules.status
         and ai.failure_mode == rules.failure_mode
         and (a is None) == (r is None)
-        and (
-            a is None
-            or (a.object_kind, a.object_name, a.field, a.change_event)
-            == (r.object_kind, r.object_name, r.field, r.change_event)
-        )
+        and (a is None or _same_change(a, r))
     )
     if same:
         return True, None
