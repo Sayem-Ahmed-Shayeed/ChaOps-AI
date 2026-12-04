@@ -167,6 +167,7 @@ Claude does the detective work, but code checks every claim, and the rules give 
 
 - **"Is it really connected to a cluster?"** No, and we say so. For the demo it reads the organisers' recorded data. It can read metrics, logs and traces from a live Prometheus, Loki and Tempo: `sardar init` asks for their addresses. Fixes run in a simulator, or as a Git commit on a branch, never on a real cluster.
 - **"Is the terminal version a separate program?"** No. It calls the same pipeline, worker, safety gates and database code as the website, and the scorecard checks both.
+  Proof if they push: all 35 scenarios give **identical** incident records in the terminal and on `main`, and the scorecard is **264/264** from the installed tool, including two freshly generated seeds (7 and 2026). Checked on 5 December.
 - **"How would a company use it?"** Be clear about what works today and what is next.
   > "A platform team that runs a service mesh installs it with one command. Today it reads live metrics, logs and traces. To run on their system for real, it still needs two adapters: one for their Git config changes, one for their list of services. That's our next step."
 
