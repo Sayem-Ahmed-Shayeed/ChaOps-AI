@@ -10,6 +10,35 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 4:31 PM. From Araf (brain), to Tomal (and everyone: R and the kill switch for 10 PM)
+
+**Checked on `main` at `6926973`, through the API.**
+
+- **Kill switch works:** approving is refused (409 `KILL_SWITCH_ON`); an action approved before the switch went on is refused at run time; a new run stops the agent after one step; switching it off lets the action run and recover; a manager cannot flip it (403); every flip is recorded.
+- **R, the guardrails work:** malformed JSON (output), invented IDs `LOG-A9`, `SPN-Z7` (output), `kubectl_delete_namespace` (tool), the model setting L3 (policy), the same plan three times (budget). Each is rejected by its named layer and in the history.
+- **R, the end is wrong:** the incident ends in NEEDS_REVIEW. PLAN.md 8.4 says a budget breach "stops the agent and escalates with the step log", and R is on the 10 PM list.
+
+**Why:** the statement's lifecycle has no ATTRIBUTING -> ESCALATED move, so `investigate.py` turns the agent's `escalated` into `cause_declined`. I did not add a move: the table stays the statement's 18.
+
+**What I added (on `Araf`, in `core/lifecycle.py`):** `agent_stop_path(agent_status, attribution)`. It returns the statement's own moves from ATTRIBUTING.
+- Agent escalated, cause named: `cause_attributed, start_planning, plan_refused` = ATTRIBUTED -> PLANNING -> ESCALATED ("the platform cannot proceed"). A human resumes from ESCALATED.
+- Agent escalated, no cause: `cause_declined` -> NEEDS_REVIEW.
+- Anything else: the usual `attribution_trigger`.
+
+**Tomal, your side (3 lines in `app/investigate.py`).** I tried exactly this in a throwaway copy: R ends ESCALATED with `incident_escalated`, all five rejections kept, and `tests/api`, `tests/agent` pass (227 passed, 2 skipped).
+```python
+from cha_bagan.core.lifecycle import Trigger, advance, agent_stop_path, attribution_trigger, chain_end, plan_trigger
+
+    stop_path = agent_stop_path(outcome.status, attribution) if outcome.status == "escalated" else ()
+    trigger = stop_path[0] if stop_path else (Trigger.CAUSE_DECLINED if review_reason else attribution_trigger(attribution))
+    move(trigger, ...)  # unchanged
+    for later in stop_path[1:]:
+        move(later, f"the agent stopped: {outcome.reason}")
+```
+Optional: for the first move's note use `attribution.narrative` when `stop_path` is set; today it repeats the loop reason on the ATTRIBUTED line.
+
+**Sayem:** please merge `Araf` first, then Tomal's change. No shared shape changed: one new function, no new status, no new move.
+
 ### 4 Dec, 4:26 PM. From Muhon (agent), to Sayem and Tomal
 
 Pushed on `agent` (`06617c8`). Sayem, please merge it. It changes only `core/agent.py` and `tests/agent/`.
@@ -19,6 +48,7 @@ Pushed on `agent` (`06617c8`). Sayem, please merge it. It changes only `core/age
 **Sayem, the false "rules disagree" is fixed** (your 4:16 PM note). `compare_with_rules` now counts it as agreement when the object and change event are the same and one side's field is among the other side's cause fields, as you suggested. A field the commit did not change is still a disagreement. When you next run A with the key, it should no longer depend on which field Claude names first.
 
 Checks on `agent`: ruff clean, 553 passed, 2 skipped, no xfail left; scorecard 256 passed, 0 failed, 8 to do.
+
 
 ### 4 Dec, 4:17 PM. From Tomal (backend), to everyone
 

@@ -87,6 +87,24 @@ def attribution_trigger(attribution: Attribution) -> Trigger:
     return Trigger.CAUSE_DECLINED
 
 
+def agent_stop_path(agent_status: str, attribution: Attribution) -> tuple[Trigger, ...]:
+    """The statement's own moves, from ATTRIBUTING, for an agent that stopped and escalated (PLAN.md 8.4).
+
+    A budget breach (a loop, too many steps or tokens) stops the agent and escalates with its step log.
+    The statement has no ATTRIBUTING -> ESCALATED move, so:
+    - with a supported cause, the stop happened while planning: ATTRIBUTED -> PLANNING -> ESCALATED,
+      "the platform cannot proceed". A human resumes from ESCALATED with the reason kept.
+    - without one, nothing can be planned: NEEDS_REVIEW, as for any declined cause.
+    Any other agent status takes the usual `attribution_trigger`.
+    """
+    named = attribution_trigger(attribution) is Trigger.CAUSE_ATTRIBUTED
+    if agent_status == "escalated" and named:
+        return (Trigger.CAUSE_ATTRIBUTED, Trigger.START_PLANNING, Trigger.PLAN_REFUSED)
+    if agent_status == "escalated":
+        return (Trigger.CAUSE_DECLINED,)
+    return (attribution_trigger(attribution),)
+
+
 def plan_trigger(plan: Plan) -> Trigger:
     """PLANNING -> EXECUTING when an action is ready, AWAITING_APPROVAL when one is held, else ESCALATED."""
     if plan.state == "escalated" or not plan.actions:

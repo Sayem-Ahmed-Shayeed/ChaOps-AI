@@ -150,3 +150,38 @@ def test_the_saga_undoes_in_reverse_and_records_every_step() -> None:
     assert result.compensated == ["ci", "open_pr"] and done == []
     assert log == [("executed", "open_pr"), ("executed", "ci"), ("failed", "merge"),
                    ("compensated", "ci"), ("compensated", "open_pr")]
+
+
+# --------------------------------------------------------------------------- an agent that stopped and escalated (R)
+
+
+import dataclasses  # noqa: E402
+
+from cha_bagan.core.lifecycle import agent_stop_path  # noqa: E402
+from cha_bagan.core.models import AttributionStatus  # noqa: E402
+
+
+def _end(triggers: tuple[Trigger, ...]) -> S:
+    return walk(S.ATTRIBUTING, *triggers)
+
+
+def test_a_budget_breach_with_a_named_cause_escalates_through_the_statements_own_moves() -> None:
+    path = agent_stop_path("escalated", run("A").attribution)
+    assert path == (Trigger.CAUSE_ATTRIBUTED, Trigger.START_PLANNING, Trigger.PLAN_REFUSED)
+    assert _end(path) is S.ESCALATED
+    assert transition(S.ESCALATED, Trigger.HUMAN_RESUMED) is S.PLANNING  # a human picks it up
+
+
+def test_a_budget_breach_without_a_cause_goes_to_review() -> None:
+    declined = dataclasses.replace(run("A").attribution, status=AttributionStatus.DECLINED)
+    assert _end(agent_stop_path("escalated", declined)) is S.NEEDS_REVIEW
+
+
+@pytest.mark.parametrize("status", ["attributed", "needs_review", "stopped", "done"])
+def test_any_other_agent_status_takes_the_usual_attribution_move(status: str) -> None:
+    attribution = run("A").attribution
+    assert agent_stop_path(status, attribution) == (attribution_trigger(attribution),)
+
+
+def test_still_only_the_statements_moves() -> None:
+    assert len(TRANSITIONS) == 18 and (S.ATTRIBUTING, Trigger.PLAN_REFUSED) not in TRANSITIONS
