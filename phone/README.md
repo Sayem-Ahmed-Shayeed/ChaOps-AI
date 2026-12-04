@@ -41,6 +41,16 @@ Open it with the browser's phone view (DevTools, device toolbar) for the phone s
 cd phone && flutter run
 ```
 
+**On a real phone over USB** (no Wi-Fi needed): build with the address set, forward the port over the cable, and install.
+
+```bash
+cd phone && flutter build apk --debug --dart-define=CHA_API=http://127.0.0.1:8001
+adb reverse tcp:8001 tcp:8001          # the phone's 127.0.0.1:8001 is now the laptop's API
+adb install -r build/app/outputs/flutter-apk/app-debug.apk
+```
+
+Run `adb reverse` again after the cable is unplugged.
+
 **On a real phone** on the same Wi-Fi, start the API on every interface (`uv run uvicorn cha_bagan.api.main:app --port 8001 --host 0.0.0.0`). Then set the laptop's address in the app's Settings, for example `http://192.168.0.10:8001`. The demo has no login: the role header is the demo identity (PLAN.md section 7), so do this only on a network you trust.
 
 Build an APK with `flutter build apk --debug`. The Android project uses NDK `30.0.16248370` (`android/app/build.gradle.kts`).
