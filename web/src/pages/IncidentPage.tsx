@@ -1,0 +1,80 @@
+// The incident page (PLAN.md section 3.2): the four questions in order, then the timeline.
+
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { EvidenceDrawer } from "../components/EvidenceDrawer";
+import { Badge, ErrorBox, Loading, MockBanner, SeverityBadge, StatusPill } from "../components/ui";
+import { loadHistory, loadIncident, useAsync, useSource } from "../data";
+import { bstDateTime, bstTime, words } from "../format";
+import { BurnCard } from "./incident/BurnCard";
+import { CauseCard } from "./incident/CauseCard";
+import { IndicatorCard } from "./incident/IndicatorCard";
+import { StatusFlow } from "./incident/StatusFlow";
+import { Timeline } from "./incident/Timeline";
+
+const POLL_MS = 4000;
+
+export function IncidentPage() {
+  const { id = "" } = useParams();
+  const source = useSource();
+  const poll = source === "live" ? POLL_MS : undefined;
+  const incident = useAsync(() => loadIncident(source, id), `${source}|${id}`, poll);
+  const history = useAsync(() => loadHistory(source, id), `${source}|${id}`, poll);
+  const [evidenceId, setEvidenceId] = useState<string | null>(null);
+
+  if (incident.loading && !incident.data) return <Loading what={`incident ${id}`} />;
+  if (!incident.data) return <ErrorBox error={incident.error} onRetry={incident.reload} />;
+
+  const inc = incident.data;
+  const flags = Object.entries(inc.flags).filter(([, on]) => on);
+
+  return (
+    <div className="space-y-6">
+      {source === "mock" && <MockBanner />}
+      <div>
+        <Link to="/" className="text-sm text-leaf-700 hover:underline">
+          ← All incidents
+        </Link>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <SeverityBadge level={inc.severity.level} reason={inc.severity.reason} />
+          <StatusPill status={inc.status} />
+          <span className="font-mono text-xs text-stone-500">{inc.id}</span>
+          {flags.map(([name]) => (
+            <Badge key={name} tone="red">
+              {words(name)}
+            </Badge>
+          ))}
+        </div>
+        <h1 className="mt-2 font-display text-3xl text-leaf-950">{inc.summary}</h1>
+        <p className="mt-1 text-sm text-stone-600">{inc.severity.reason}</p>
+        <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-stone-500">
+          <span>Service: {inc.service}</span>
+          <span>Opened: {bstDateTime(inc.opened_at)}</span>
+          <span>Scenario clock: {bstTime(inc.scenario_now)}</span>
+          <span>Reading: {inc.reading}</span>
+          <span>Run: {inc.run_id}</span>
+        </p>
+      </div>
+
+      <StatusFlow status={inc.status} />
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <IndicatorCard indicator={inc.indicator} label={inc.labels.indicator} onEvidence={setEvidenceId} />
+          <BurnCard burn={inc.burn} />
+          <CauseCard
+            attribution={inc.attribution}
+            status={inc.status}
+            label={inc.labels.attribution}
+            onEvidence={setEvidenceId}
+          />
+        </div>
+        <aside className="space-y-6">
+          <Timeline events={history.data} error={history.error} loading={history.loading} onRetry={history.reload} />
+        </aside>
+      </div>
+
+      {evidenceId && <EvidenceDrawer runId={inc.run_id} evidenceId={evidenceId} onClose={() => setEvidenceId(null)} />}
+    </div>
+  );
+}

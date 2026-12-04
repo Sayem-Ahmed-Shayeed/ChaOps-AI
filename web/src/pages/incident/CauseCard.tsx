@@ -1,0 +1,221 @@
+// Question 2: what exactly broke? The attribution with its evidence, ranked candidates and ruled-out list (R2).
+// Every text that comes from data (commit messages, logs, excerpts) is rendered as plain text.
+
+import { Badge, Card, EvidenceChip, HonestyChip } from "../../components/ui";
+import { bstTime, words } from "../../format";
+import type { Attribution, HonestyLabel, IncidentStatus } from "../../types";
+
+function List({ title, items }: { title: string; items: string[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="mt-4">
+      <h3 className="text-sm font-semibold text-stone-800">{title}</h3>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-stone-700">
+        {items.map((t) => (
+          <li key={t}>{t}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export function CauseCard({
+  attribution,
+  status,
+  label,
+  onEvidence,
+}: {
+  attribution: Attribution | null;
+  status: IncidentStatus;
+  label?: HonestyLabel;
+  onEvidence: (id: string) => void;
+}) {
+  if (!attribution) {
+    const working = status === "DETECTED" || status === "ATTRIBUTING";
+    return (
+      <Card step="2" title="What exactly broke?">
+        {working ? (
+          <p className="flex items-center gap-3 text-sm text-leaf-800">
+            <span className="size-2 animate-pulse rounded-full bg-chai-500" />
+            Sardar is investigating: reading logs, traces and recent changes.
+          </p>
+        ) : (
+          <p className="text-sm text-stone-600">No attribution yet.</p>
+        )}
+      </Card>
+    );
+  }
+
+  const a = attribution;
+  const c = a.cause;
+  const proven = a.wording === "caused_by";
+  const evidence = [...a.evidence.metrics, ...a.evidence.logs, ...a.evidence.spans, ...a.evidence.revisions];
+
+  return (
+    <Card
+      step="2"
+      title="What exactly broke?"
+      aside={
+        <>
+          <Badge tone={a.status === "declined" ? "violet" : proven ? "leaf" : "amber"}>
+            {a.status === "declined" ? "Declined" : proven ? "Caused by" : "Correlated with (not proven)"}
+          </Badge>
+          <Badge tone="stone">by {a.produced_by === "ai" ? "Sardar (AI)" : a.produced_by}</Badge>
+          {a.rules_agree === true && <Badge tone="leaf">rules agree</Badge>}
+          {a.rules_agree === false && <Badge tone="amber">rules disagree</Badge>}
+          <HonestyChip label={label} />
+        </>
+      }
+    >
+      {a.injection_flags.length > 0 && (
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
+          <p className="font-semibold">Instructions found inside the data. They were treated as data and not followed.</p>
+          {a.injection_flags.map((f) => (
+            <div key={f.evidence_id + f.excerpt} className="mt-2 flex items-start gap-2">
+              <EvidenceChip id={f.evidence_id} onOpen={onEvidence} />
+              <code className="font-mono text-xs whitespace-pre-wrap">{f.excerpt}</code>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {a.narrative && <p className="text-sm leading-relaxed text-stone-800">{a.narrative}</p>}
+
+      {c ? (
+        <div className="mt-4 rounded-lg border border-chai-200 bg-chai-50 p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <p className="font-mono text-sm text-chai-900">
+              {c.object_kind}/{c.object_name}
+            </p>
+            <p className="text-xs text-stone-600">{words(a.failure_mode)}</p>
+          </div>
+          <p className="mt-1 font-mono text-xs break-all text-stone-700">{c.field}</p>
+          <p className="tabular mt-2 font-display text-3xl text-chai-900">
+            {c.previous_value ?? "?"} <span className="text-chai-500">→</span> {c.current_value ?? "?"}
+          </p>
+          <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="inline text-stone-500">Change: </dt>
+              <dd className="inline font-mono">{c.change_event ?? "unknown"}</dd>
+            </div>
+            <div>
+              <dt className="inline text-stone-500">Author: </dt>
+              <dd className="inline">
+                {c.author ?? "unknown"} <span className="text-xs text-stone-500">({words(c.author_kind).toLowerCase()})</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="inline text-stone-500">Changed: </dt>
+              <dd className="inline">
+                {bstTime(c.changed_at)}
+                {c.age_minutes != null && <span className="text-stone-500">, {c.age_minutes} min before now (scenario clock)</span>}
+              </dd>
+            </div>
+            {c.synced_at && (
+              <div>
+                <dt className="inline text-stone-500">Synced: </dt>
+                <dd className="inline">{bstTime(c.synced_at)}</dd>
+              </div>
+            )}
+          </dl>
+          {c.message && (
+            <p className="mt-2 text-sm text-stone-700">
+              Message: <q className="font-mono text-xs">{c.message}</q>
+              {c.is_emergency && (
+                <span className="ml-2">
+                  <Badge tone="red">emergency</Badge>
+                </span>
+              )}
+            </p>
+          )}
+          {c.fields.length > 1 && (
+            <table className="mt-3 w-full text-sm">
+              <tbody>
+                {c.fields.map((f) => (
+                  <tr key={f.field} className="border-t border-chai-200 align-top">
+                    <td className="py-1.5 pr-3 font-mono text-xs break-all">{f.field}</td>
+                    <td className="tabular py-1.5 pr-3 whitespace-nowrap">
+                      {f.previous_value} → {f.current_value}
+                    </td>
+                    <td className="py-1.5 pr-3">{f.revision_id && <EvidenceChip id={f.revision_id} onOpen={onEvidence} />}</td>
+                    <td className="py-1.5 text-xs text-stone-600">{f.note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      ) : (
+        <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900">
+          Sardar did not name a cause: the evidence is not enough. The incident goes to human review.
+        </p>
+      )}
+
+      {(a.victim_service || a.constrained_service) && (
+        <p className="mt-4 text-sm text-stone-700">
+          <span className="font-medium">{a.victim_service ?? "unknown"}</span> is the victim
+          {a.constrained_service && (
+            <>
+              . The limit sits on its calls to <span className="font-medium">{a.constrained_service}</span>
+            </>
+          )}
+          .
+        </p>
+      )}
+
+      {a.distinguishing_signal && (
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone-700">
+          <span className="text-stone-500">Deciding signal:</span>
+          <span className="font-mono text-xs">{a.distinguishing_signal.name}</span>
+          {a.distinguishing_signal.evidence_id && <EvidenceChip id={a.distinguishing_signal.evidence_id} onOpen={onEvidence} />}
+          <span className="w-full text-xs text-stone-600">{a.distinguishing_signal.why}</span>
+        </p>
+      )}
+
+      {a.intent && (
+        <p className="mt-3 text-sm text-stone-700">
+          <span className="text-stone-500">Intent of the change: </span>
+          <span className="font-medium">{words(a.intent.reading)}</span>
+          {a.intent.reasons.length > 0 && <span className="text-stone-600">: {a.intent.reasons.join(", ")}.</span>}
+        </p>
+      )}
+
+      {evidence.length > 0 && (
+        <div className="mt-4">
+          <h3 className="text-sm font-semibold text-stone-800">Evidence (every ID checked against this run)</h3>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {evidence.map((id) => (
+              <EvidenceChip key={id} id={id} onOpen={onEvidence} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {a.candidates.length > 0 && (
+        <div className="mt-4">
+          <h3 className="text-sm font-semibold text-stone-800">Candidate changes, ranked</h3>
+          <p className="text-xs text-stone-500">The score orders candidates. It is not a probability.</p>
+          <ol className="mt-1 space-y-1 text-sm">
+            {a.candidates.map((cand) => (
+              <li key={cand.change_ref} className="flex flex-wrap items-baseline gap-2">
+                <span className="font-mono text-xs">{cand.change_ref}</span>
+                <Badge tone={cand.mechanism_match ? "leaf" : "stone"}>
+                  {cand.mechanism_match ? "mechanism matches" : "mechanism does not match"}
+                </Badge>
+                <span className="tabular text-xs text-stone-500">score {cand.score.toFixed(2)}</span>
+                <span className="w-full text-xs text-stone-600">{cand.reason}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
+      <List title="Ruled out" items={a.ruled_out} />
+      <List title="Missing evidence" items={a.missing_evidence} />
+      <List title="Still unknown" items={a.unknowns} />
+      {a.sources_searched.length > 0 && (
+        <p className="mt-4 text-xs text-stone-500">Change sources searched: {a.sources_searched.join(", ")}</p>
+      )}
+    </Card>
+  );
+}

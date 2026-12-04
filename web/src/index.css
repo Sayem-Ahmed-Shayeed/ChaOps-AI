@@ -1,1 +1,40 @@
 @import "tailwindcss";
+
+/* Tea-garden palette: leaf greens for the garden, chai browns for the brew. */
+@theme {
+  --color-leaf-50: #f1f7f1;
+  --color-leaf-100: #dcebdc;
+  --color-leaf-200: #b9d7bb;
+  --color-leaf-300: #8dbd92;
+  --color-leaf-400: #5f9e67;
+  --color-leaf-500: #3f8048;
+  --color-leaf-600: #2f6738;
+  --color-leaf-700: #26532e;
+  --color-leaf-800: #1f4226;
+  --color-leaf-900: #15301b;
+  --color-leaf-950: #0d1f11;
+
+  --color-chai-50: #fbf6ee;
+  --color-chai-100: #f4e7d2;
+  --color-chai-200: #e9cda3;
+  --color-chai-300: #dcae6d;
+  --color-chai-400: #cf9144;
+  --color-chai-500: #b8762c;
+  --color-chai-600: #985c22;
+  --color-chai-700: #79461e;
+  --color-chai-800: #5f371c;
+  --color-chai-900: #4a2c18;
+
+  --color-paper: #f8f5ee;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+body {
+  background: var(--color-paper);
+}
+
+/* Numbers line up in tables and cards. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

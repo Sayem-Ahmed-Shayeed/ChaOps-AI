@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
 import { api, getIdentity, setIdentity, type Role } from "./api";
-import mockIncident from "./mocks/incident-a.json";
-import type { IncidentDetail, ScenarioInfo } from "./types";
+import { Empty, ErrorBox, Loading } from "./components/ui";
+import { type DataSource, initialSource, saveSource, SourceContext } from "./data";
+import { bstTime } from "./format";
+import { IncidentBoard } from "./pages/IncidentBoard";
+import { IncidentPage } from "./pages/IncidentPage";
+import type { ScenarioInfo } from "./types";
 
-// Skeleton shell. The real screens are listed in PLAN.md section 3.2.
+// The app shell: brand, navigation, data source, API status, BST clock and the role switcher.
 
 const ROLES: { id: Role; label: string }[] = [
   { id: "sre", label: "SRE on call" },
@@ -29,12 +33,8 @@ function useApiHealth(): boolean | null {
     let alive = true;
     const check = () => {
       api<{ status: string }>("/health")
-        .then(() => {
-          if (alive) setUp(true);
-        })
-        .catch(() => {
-          if (alive) setUp(false);
-        });
+        .then(() => alive && setUp(true))
+        .catch(() => alive && setUp(false));
     };
     check();
     const timer = setInterval(check, 5000);
@@ -46,70 +46,39 @@ function useApiHealth(): boolean | null {
   return up;
 }
 
-function percent(rate: number | null | undefined): string {
-  if (rate === null || rate === undefined) return "no data";
-  return `${(rate * 100).toFixed(rate < 0.001 ? 3 : 2)}%`;
+function useNow(ms: number): string {
+  const [now, setNow] = useState(() => new Date().toISOString());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date().toISOString()), ms);
+    return () => clearInterval(timer);
+  }, [ms]);
+  return now;
+}
+
+function TeaLeaf() {
+  return (
+    <svg viewBox="0 0 32 32" className="size-8" aria-hidden>
+      <path d="M6 26C6 13 14 5 27 5c0 13-8 21-21 21z" fill="#5f9e67" />
+      <path d="M6 26C11 19 16 14 23 9" stroke="#dcebdc" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 function Placeholder({ title, note }: { title: string; note: string }) {
-  return (
-    <section className="rounded-lg border border-dashed border-stone-300 bg-white p-8">
-      <h2 className="text-lg font-semibold text-stone-900">{title}</h2>
-      <p className="mt-2 text-sm text-stone-600">{note}</p>
-    </section>
-  );
-}
-
-function IncidentPreview() {
-  // Mock from PLAN.md section 7.3 until GET /api/incidents/{id} is live.
-  const incident = mockIncident as unknown as IncidentDetail;
-  const cause = incident.attribution?.cause;
-  return (
-    <section className="rounded-lg border border-stone-200 bg-white p-6">
-      <p className="text-xs font-medium uppercase tracking-wide text-amber-700">Mock data (PLAN.md 7.3)</p>
-      <h2 className="mt-1 text-xl font-semibold text-stone-900">{incident.summary}</h2>
-      <dl className="mt-4 grid grid-cols-2 gap-4 text-sm md:grid-cols-4">
-        <div>
-          <dt className="text-stone-500">Severity</dt>
-          <dd className="font-medium">{incident.severity.level}</dd>
-        </div>
-        <div>
-          <dt className="text-stone-500">Status</dt>
-          <dd className="font-medium">{incident.status}</dd>
-        </div>
-        <div>
-          <dt className="text-stone-500">User-visible error rate</dt>
-          <dd className="font-medium">{percent(incident.indicator?.user_visible.error_rate)}</dd>
-        </div>
-        <div>
-          <dt className="text-stone-500">Burn rate</dt>
-          <dd className="font-medium">{incident.burn?.single_window.burn ?? "n/a"}x</dd>
-        </div>
-      </dl>
-      {cause && (
-        <p className="mt-4 text-sm text-stone-700">
-          Cause: <span className="font-mono">{cause.object_kind}/{cause.object_name}</span>, field{" "}
-          <span className="font-mono">{cause.field}</span> changed {cause.previous_value} to {cause.current_value} in
-          commit <span className="font-mono">{cause.change_event}</span>.
-        </p>
-      )}
-    </section>
-  );
+  return <Empty title={title}>{note}</Empty>;
 }
 
 function ScenarioList() {
   const [items, setItems] = useState<ScenarioInfo[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   useEffect(() => {
-    api<ScenarioInfo[]>("/scenarios")
-      .then(setItems)
-      .catch((e: Error) => setError(e.message));
+    api<ScenarioInfo[]>("/scenarios").then(setItems).catch(setError);
   }, []);
-  if (error) return <Placeholder title="Scenarios" note={`The API is not reachable: ${error}. Start it with "make api".`} />;
-  if (!items) return <Placeholder title="Scenarios" note="Loading" />;
+  if (error) return <ErrorBox error={error} />;
+  if (!items) return <Loading what="scenarios" />;
   return (
-    <section className="rounded-lg border border-stone-200 bg-white p-6">
-      <h2 className="text-lg font-semibold text-stone-900">Scenarios found in fixtures/</h2>
+    <section className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
+      <h1 className="font-display text-2xl text-leaf-950">Scenarios found in fixtures/</h1>
       <ul className="mt-3 divide-y divide-stone-100 text-sm">
         {items.map((s) => (
           <li key={s.path} className="flex justify-between gap-4 py-2">
@@ -125,64 +94,95 @@ function ScenarioList() {
 
 export default function App() {
   const apiUp = useApiHealth();
+  const now = useNow(15000);
   const [role, setRole] = useState<Role>(getIdentity().role);
+  const [source, setSource] = useState<DataSource>(initialSource);
 
   const changeRole = (next: Role) => {
     setIdentity(`demo.${next}`, next);
     setRole(next);
   };
+  const changeSource = (next: DataSource) => {
+    saveSource(next);
+    setSource(next);
+  };
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900">
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-3">
-          <div>
-            <p className="text-lg font-semibold text-emerald-800">Sardar</p>
-            <p className="text-xs text-stone-500">CHA-BAGAN OPS AI</p>
-          </div>
-          <nav className="flex flex-1 gap-4 text-sm">
-            {PAGES.map((p) => (
-              <NavLink
-                key={p.path}
-                to={p.path}
-                end={p.path === "/"}
-                className={({ isActive }) => (isActive ? "font-semibold text-emerald-800" : "text-stone-600")}
-              >
-                {p.label}
-              </NavLink>
-            ))}
-          </nav>
-          <span className="text-xs text-stone-500">
-            API: {apiUp === null ? "checking" : apiUp ? "up" : "down"}
-          </span>
-          <label className="text-xs text-stone-500">
-            Role{" "}
-            <select
-              className="rounded border border-stone-300 bg-white px-2 py-1 text-sm text-stone-900"
-              value={role}
-              onChange={(e) => changeRole(e.target.value as Role)}
-            >
-              {ROLES.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.label}
-                </option>
+    <SourceContext.Provider value={source}>
+      <div className="min-h-screen text-stone-900">
+        <header className="bg-leaf-900 text-leaf-50">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
+            <div className="flex items-center gap-2">
+              <TeaLeaf />
+              <div>
+                <p className="font-display text-xl leading-none text-white">Sardar</p>
+                <p className="text-[11px] tracking-wide text-leaf-300">CHA-BAGAN OPS AI</p>
+              </div>
+            </div>
+            <nav className="flex flex-1 flex-wrap gap-0.5 text-sm">
+              {PAGES.map((p) => (
+                <NavLink
+                  key={p.path}
+                  to={p.path}
+                  end={p.path === "/"}
+                  className={({ isActive }) =>
+                    `rounded-md px-2 py-1.5 whitespace-nowrap ${isActive ? "bg-leaf-700 font-medium text-white" : "text-leaf-200 hover:bg-leaf-800"}`
+                  }
+                >
+                  {p.label}
+                </NavLink>
               ))}
-            </select>
-          </label>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-8">
-        <Routes>
-          <Route path="/" element={<IncidentPreview />} />
-          <Route path="/incidents/:id" element={<Placeholder title="Incident page" note="PLAN.md section 3.2" />} />
-          <Route path="/scenarios" element={<ScenarioList />} />
-          <Route path="/settings" element={<Placeholder title="Settings" note="SLO, exclusions, ladder, reading, autonomy, kill switch" />} />
-          <Route path="/platform" element={<Placeholder title="Platform health" note="API copies, worker, queue, AI breaker, alerts" />} />
-          <Route path="/judge" element={<Placeholder title="Judge mode" note="New seed, edit a commit, inject text, advance the clock" />} />
-          <Route path="/scorecard" element={<Placeholder title="Scorecard" note="Every scenario against the expected answers" />} />
-          <Route path="*" element={<Placeholder title="Not found" note="This page does not exist." />} />
-        </Routes>
-      </main>
-    </div>
+            </nav>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <span className="tabular text-leaf-200">{bstTime(now)}</span>
+              <span className="flex items-center gap-1.5 text-leaf-200">
+                <span
+                  className={`size-2 rounded-full ${apiUp === null ? "bg-stone-400" : apiUp ? "bg-leaf-400" : "bg-red-400"}`}
+                />
+                API {apiUp === null ? "checking" : apiUp ? "up" : "down"}
+              </span>
+              <div className="flex overflow-hidden rounded-md ring-1 ring-leaf-700" role="group" aria-label="Data source">
+                {(["mock", "live"] as DataSource[]).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => changeSource(s)}
+                    className={`px-2 py-1 ${source === s ? "bg-chai-500 text-white" : "text-leaf-200 hover:bg-leaf-800"}`}
+                  >
+                    {s === "mock" ? "Mock" : "Live"}
+                  </button>
+                ))}
+              </div>
+              <label className="flex items-center gap-1.5 text-leaf-200">
+                Acting as
+                <select
+                  className="rounded-md bg-leaf-800 px-2 py-1 text-sm text-white ring-1 ring-leaf-700"
+                  value={role}
+                  onChange={(e) => changeRole(e.target.value as Role)}
+                >
+                  {ROLES.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+        </header>
+        <main className="mx-auto max-w-7xl px-6 py-8">
+          <Routes>
+            <Route path="/" element={<IncidentBoard />} />
+            <Route path="/incidents/:id" element={<IncidentPage />} />
+            <Route path="/scenarios" element={<ScenarioList />} />
+            <Route path="/settings" element={<Placeholder title="Settings" note="SLO, exclusions, ladder, reading, autonomy, kill switch" />} />
+            <Route path="/platform" element={<Placeholder title="Platform health" note="API copies, worker, queue, AI breaker, alerts" />} />
+            <Route path="/judge" element={<Placeholder title="Judge mode" note="New seed, edit a commit, inject text, advance the clock" />} />
+            <Route path="/scorecard" element={<Placeholder title="Scorecard" note="Every scenario against the expected answers" />} />
+            <Route path="*" element={<Placeholder title="Not found" note="This page does not exist." />} />
+          </Routes>
+        </main>
+      </div>
+    </SourceContext.Provider>
   );
 }

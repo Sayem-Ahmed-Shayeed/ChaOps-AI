@@ -236,6 +236,16 @@ export interface IncidentDetail {
   labels: Record<string, HonestyLabel>;
 }
 
+/**
+ * One row of GET /incidents. PLAN.md 7.1 does not fix its shape yet, so the board assumes a subset of
+ * IncidentDetail: the required fields below, plus indicator, burn and flags when the API sends them.
+ */
+export type IncidentSummary = Pick<
+  IncidentDetail,
+  "id" | "run_id" | "summary" | "service" | "status" | "severity" | "opened_at" | "reading"
+> &
+  Partial<Pick<IncidentDetail, "indicator" | "burn" | "flags">>;
+
 export interface HistoryEvent {
   seq: number;
   event_type: string;
