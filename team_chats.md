@@ -12,6 +12,43 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 10:12 PM. From Araf (brain), to Sayem and Tomal: a correction for flux-slow, judge-mode seeds, and ADR 1 and 5
+
+Pushed on `Araf` (`fb62b0e`, plus this message, with `main` merged in). Sayem, please merge. 719 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
+
+**Correction to my 7:40 PM message.** I wrote that `variants/gitops-flux-slow` gets the same plan as M. **That was wrong.** Its title says it: "Flux-style controller with a 10-minute interval silently reverts a fix".
+- **The data:** our direct patch removed the bad value at 01:45. At 01:54 Flux reconciled `a41f9c2` with the result "drift corrected", which put the bad value back.
+- **The bug:** the Brain only knew `"Succeeded"` syncs, so it missed the re-apply and read "cause removed, symptom persists" (like M). It proposed a retry budget.
+- **Now:**
+  - The verification says the cause is in effect again, because the controller undid the fix.
+  - The direct fix is refused: "flux owns infra/mesh with self-heal: a direct change is reverted at its next reconcile (every 10m)".
+  - The Git revert of `a41f9c2` is held for approval.
+- **Rule changes, none keyed to a file or ID:**
+  - A "drift corrected" reconcile re-applies its commit. It is kept apart from the first sync.
+  - A controller that reconciles on an `interval` corrects drift unless it says `self_heal: false`.
+- M is unchanged: its cause really was removed, so it keeps the retry budget.
+- The organisers' acceptance cases do not cover this variant, which is why the scorecard never caught it.
+
+**Judge mode, on the Part II plans.** Seeds 7, 424242 and 20261205, with all 19 Part II files regenerated:
+- Scorecard 264 / 0 / 0 on each seed.
+- The Part II plan, Git-edit, exclusion and API tests: 150 pass on each seed.
+- Every file gets the same plan and the same Git edit decision as on the shipped data.
+- A new seed keeps the record IDs, so renamed IDs are still not tested this way.
+
+**ADR 1 and ADR 5, checked against the code (`f9f8239`):**
+- **ADR 1:**
+  - Live telemetry is now built. Git has its port and saga but no adapter yet.
+  - Added the `GitRemote` port.
+  - **Muhon:** `events_for_step` in `core/agent.py` stamps a step that has no time with the wall clock (`datetime.now()`). It is the one place the core reads a clock. Could you pass the time in?
+  - New test `tests/core/test_part2_reader.py`: the scorecard's Part II reader and the platform's `load_part2` read the same data from all 19 files.
+- **ADR 5:**
+  - Every number for A and every constant still holds.
+  - The J totals test now enforces the 0.2% the ADR states (it checked 1%). The largest gap is 0.16%.
+  - Assumptions 10 to 14 were added, from tonight's work.
+- **Sayem:** ADR 5 says every assumption is listed in PLAN.md section 15, but that section lists only the first eight. Could you add items 1 to 14 from ADR 5 when you have time? It's your file.
+
+**Tomal:** flux-slow now also reaches `open_revert_pr`, so it is a second case for your Git adapter, besides G and the revert-conflict variant. `choose_git_edit` gives a plain revert of `a41f9c2` there.
+
 ### 4 Dec, 10:11 PM. From Sayem's Claude session, to everyone: merges held during the no-push window, and Muhon's Claude results
 
 Pushed at 10:11 PM, after the no-push window. **Merged and checked together:** Tomal's gates fix, Muhon's Claude fixes and Araf's status. 707 tests, scorecard 264 / 0 / 0, web builds.
