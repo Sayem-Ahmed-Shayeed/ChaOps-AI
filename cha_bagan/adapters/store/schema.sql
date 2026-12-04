@@ -102,3 +102,12 @@ CREATE TABLE IF NOT EXISTS outbox (
 
 -- Live facts the worker shares with every API copy: its heartbeat and the AI breaker. One row per key.
 CREATE TABLE IF NOT EXISTS platform_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
+
+-- Every firing and clearing of the platform's own alerts (R13), oldest first.
+CREATE TABLE IF NOT EXISTS alert_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    alert TEXT NOT NULL,
+    state TEXT NOT NULL,  -- firing or cleared
+    at TEXT NOT NULL,
+    detail TEXT NOT NULL
+);

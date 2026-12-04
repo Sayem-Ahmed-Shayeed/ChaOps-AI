@@ -355,6 +355,33 @@ class Store:
             return None
         return json.loads(rows[0]["value"]), datetime.fromisoformat(rows[0]["at"])
 
+    def record_alert(self, alert: str, firing: bool, detail: str, at: datetime) -> bool:
+        """Store a firing or a clearing when the state changed. True when it changed. One writer at a time."""
+        state = "firing" if firing else "cleared"
+        with self.transaction() as db:
+            row = db.execute(
+                "SELECT state FROM alert_history WHERE alert = ? ORDER BY id DESC LIMIT 1", (alert,)
+            ).fetchone()
+            if (row["state"] if row else "cleared") == state:
+                return False
+            db.execute(
+                "INSERT INTO alert_history (alert, state, at, detail) VALUES (?, ?, ?, ?)",
+                (alert, state, at.isoformat(), detail),
+            )
+            return True
+
+    def alert_history(self, limit: int = 50) -> list[dict[str, Any]]:
+        """Newest first."""
+        rows = self._rows("SELECT alert, state, at, detail FROM alert_history ORDER BY id DESC LIMIT ?", (limit,))
+        return [dict(row) for row in rows]
+
+    def events_since(self, event_type: str, since: datetime) -> list[dict[str, Any]]:
+        rows = self._rows(
+            "SELECT incident_id, at, note, data FROM events WHERE event_type = ? AND at >= ? ORDER BY seq",
+            (event_type, since.isoformat()),
+        )
+        return [{"incident_id": r["incident_id"], "at": r["at"], "note": r["note"], "data": json.loads(r["data"])} for r in rows]
+
     def job_summary(self) -> dict[str, dict[str, Any]]:
         """Jobs by status, with when the oldest of each was queued. Read by GET /platform."""
         rows = self._rows("SELECT status, COUNT(*) AS n, MIN(created_at) AS oldest FROM jobs GROUP BY status")

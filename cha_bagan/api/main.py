@@ -12,6 +12,7 @@ from fastapi import FastAPI
 
 from cha_bagan import __version__
 
+from . import telemetry
 from .errors import install_error_handlers
 from .routes import (
     commands,
@@ -38,6 +39,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     app.state.db_path = db_path
     app.state.store = None  # opened on first use, see store.py
     install_error_handlers(app)
+    telemetry.install(app)
     for module in (platform, platform_status, scenarios, runs, incidents, settings, observations, commands, scorecard, judge):
         app.include_router(module.router, prefix="/api")
     return app

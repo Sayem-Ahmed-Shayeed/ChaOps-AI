@@ -18,12 +18,14 @@ from datetime import UTC, datetime
 from cha_bagan.adapters.config_files import database_path
 from cha_bagan.adapters.resilience import breaker_for
 from cha_bagan.adapters.store.sqlite import Store
+from cha_bagan.app import alerts
 from cha_bagan.app.live_state import HEARTBEAT_KEY, LLM_BREAKER_KEY
 
 from .jobs import run_once
 
 POLL_SECONDS = 1
 HEARTBEAT_SECONDS = 2
+ALERT_EVERY_BEATS = 3  # the alerts are checked every 6 s here, and on every API read of them
 
 log = logging.getLogger("cha_bagan.worker")
 
@@ -34,11 +36,15 @@ def beat(store: Store) -> None:
 
 
 def _heartbeat_forever(store: Store, stop: threading.Event) -> None:
+    beats = 0
     while not stop.wait(HEARTBEAT_SECONDS):
+        beats += 1
         try:
             beat(store)
+            if beats % ALERT_EVERY_BEATS == 0:
+                alerts.evaluate(store)
         except Exception:  # a busy or missing database: the next beat tries again
-            log.warning("heartbeat not written", exc_info=True)
+            log.warning("heartbeat or alert check not written", exc_info=True)
 
 
 def main() -> None:
