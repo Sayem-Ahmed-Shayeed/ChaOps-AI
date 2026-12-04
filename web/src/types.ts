@@ -414,3 +414,23 @@ export interface JudgeSeedResult {
   failed: ScorecardCheck[];
   seconds: { generate: number; total: number };
 }
+
+/** GET /platform: this API copy, the database and the job queue. */
+export interface PlatformStatus {
+  at: string;
+  api: { pid: number; version: string; started_at: string; uptime_s: number };
+  db: { ok: boolean; ping_ms: number; size_bytes: number | null };
+  queue: { queued: number; running: number; done: number; failed: number; oldest_queued_age_s: number | null };
+}
+
+/** GET /ready. 503 when this copy cannot do useful work. null or "not_configured" means not measured yet. */
+export interface ReadyStatus {
+  ready: boolean;
+  checks: {
+    fixtures?: string;
+    db?: string;
+    worker_heartbeat_age_s?: number | null;
+    llm_breaker?: string;
+    telemetry?: string;
+  };
+}

@@ -7,6 +7,7 @@ import { bstTime } from "./format";
 import { IncidentBoard } from "./pages/IncidentBoard";
 import { IncidentPage } from "./pages/IncidentPage";
 import { JudgePage } from "./pages/JudgePage";
+import { PlatformPage } from "./pages/PlatformPage";
 import { ScenarioRunner } from "./pages/ScenarioRunner";
 import { ScorecardPage } from "./pages/ScorecardPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -155,7 +156,7 @@ export default function App() {
             <Route path="/incidents/:id" element={<IncidentPage />} />
             <Route path="/scenarios" element={<ScenarioRunner />} />
             <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/platform" element={<Placeholder title="Platform health" note="API copies, worker, queue, AI breaker, alerts" />} />
+            <Route path="/platform" element={<PlatformPage />} />
             <Route path="/judge" element={<JudgePage />} />
             <Route path="/scorecard" element={<ScorecardPage />} />
             <Route path="*" element={<Placeholder title="Not found" note="This page does not exist." />} />

@@ -768,6 +768,7 @@ Demo identity comes from two headers: `X-Actor` (a name) and `X-Role`.
 |---|---|---|
 | GET `/health` | | `{status}`. Process is alive |
 | GET `/ready` | | `{ready, checks: {db, worker_heartbeat_age_s, llm_breaker, telemetry}}`. 503 when not ready |
+| GET `/platform` | | `{at, api: {pid, version, started_at, uptime_s}, db: {ok, ping_ms, size_bytes}, queue: {queued, running, done, failed, oldest_queued_age_s}}`. The web's platform health page adds `/ready` (heartbeat, breaker), `/settings` and `/incidents`. Alerts and the dead-man's switch still to add (Tomal) |
 | GET `/services` | `run_id` | `[{id, owner, edge_path}]` |
 | GET `/slo`, PUT `/slo` | the SLO config as JSON | The config. PUT recomputes open incidents |
 | GET `/settings`, PUT `/settings` | `{reading, long_window_assumption, kill_switch, autonomy_default, autonomy_per_action, reasoning_adapter, telemetry_adapter, remediation_adapter, language}` | The settings. A change re-runs the gates on every held action |
