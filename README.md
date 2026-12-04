@@ -87,7 +87,7 @@ The role switcher at the top right of the web app ("Acting as") sends the role i
 
 | Role | May |
 |---|---|
-| SRE on call (`sre`) | Load scenarios, confirm or decline a cause, approve or reject a fix, run an approved fix, close an incident, flip the kill switch and autonomy levels |
+| SRE on call (`sre`) | Load scenarios, confirm or decline a cause, approve or reject a fix, run an approved fix, close and reopen an incident, take over from Sardar and hand it back (resume), flip the kill switch and autonomy levels |
 | Platform engineer (`platform_engineer`) | Everything an SRE may, plus every other setting: the objective, exclusion rules, reading, adapters and language |
 | Service owner (`service_owner`) | Read everything. Changes are refused with 403 |
 | Engineering manager (`manager`) | Read everything. Changes are refused with 403 |
