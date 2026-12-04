@@ -165,39 +165,44 @@ def cmd_investigate(args: argparse.Namespace) -> int:
     from cha_bagan.app.settings import current_settings, save_settings
     from cha_bagan.worker.jobs import run_once
 
-    s = show.style_for()
+    # With --json, stdout carries one JSON document (a list of incidents) and the progress lines go to stderr
+    s = show.style_for(sys.stderr if args.json else sys.stdout)
+
+    def note(text: str) -> None:
+        print(text, file=sys.stderr if args.json else sys.stdout)
+
     store = open_store()
     if args.ai:
         save_settings(store, {"reasoning_adapter": args.ai}, ACTOR, "platform_engineer")
     info = find_scenario(args.scenario, args.reading)
     if info is None or info.part == "agentic":
-        print(s.red(f"No scenario {args.scenario!r} with reading {args.reading!r}. See: sardar scenarios"))
+        note(s.red(f"No scenario {args.scenario!r} with reading {args.reading!r}. See: sardar scenarios"))
         return 1
     adapter = current_settings(store).get("reasoning_adapter")
     using = "Claude, checked by the rules" if adapter == "llm" and _key_is_set() else "the rules engine"
-    print(s.dim(f"Loading {info.path} as a new run. Reasoning: {using}."))
+    note(s.dim(f"Loading {info.path} as a new run. Reasoning: {using}."))
     started = time.monotonic()
     run_id = start_run(store, info)
     while store.job_status(run_id) in ("queued", "running"):
         if not run_once(store):  # a running `sardar up` worker may take the job instead
             time.sleep(0.3)
         if time.monotonic() - started > args.timeout:
-            print(s.red(f"Still analysing after {args.timeout} s. It goes on in the background."))
+            note(s.red(f"Still analysing after {args.timeout} s. It goes on in the background."))
             return 1
     took = time.monotonic() - started
     if store.job_status(run_id) == "failed":
-        print(s.red(f"The analysis failed: {store.job_reason(run_id)}"))
+        note(s.red(f"The analysis failed: {store.job_reason(run_id)}"))
         return 1
     incident_ids = store.incident_ids(run_id)
-    print(s.dim(f"{run_id} analysed in {took:.1f} s."))
+    note(s.dim(f"{run_id} analysed in {took:.1f} s."))
+    if args.json:
+        print(json.dumps([store.incident(i) for i in incident_ids], indent=2, default=str))
+        return 0
     if not incident_ids:
         print(s.green("No incident: ") + (store.job_reason(run_id) or "the objective holds."))
         return 0
     for incident_id in incident_ids:
         data = store.incident(incident_id)
-        if args.json:
-            print(json.dumps(data, indent=2, default=str))
-            continue
         show.incident(s, data)
         attribution = data.get("attribution") or {}
         confirmable = attribution.get("status") != "declined" and attribution.get("cause")
@@ -324,7 +329,7 @@ def parser() -> argparse.ArgumentParser:
     inv.add_argument("--ai", choices=("llm", "rules"), help="switch the reasoning adapter first (same as Settings)")
     inv.add_argument("--confirm", action="store_true", help="confirm the proposed cause without asking")
     inv.add_argument("--no-input", action="store_true", help="never ask a question")
-    inv.add_argument("--json", action="store_true", help="print the incident as JSON")
+    inv.add_argument("--json", action="store_true", help="print the incidents as one JSON list (progress goes to stderr)")
     inv.add_argument("--timeout", type=int, default=300, help="seconds to wait for the analysis (default 300)")
     inv.set_defaults(run=cmd_investigate)
 

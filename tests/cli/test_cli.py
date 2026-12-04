@@ -43,3 +43,14 @@ def test_web_app_and_api_share_one_port(tmp_path):
     assert "app" in client.get("/incidents/INC-0001").text  # a browser URL gets the web app
     assert client.get("/api/no-such-route").status_code == 404  # an unknown API path is not the web app
     assert "app" in client.get("/../../etc/passwd").text  # never a file outside the web app
+
+
+def test_json_output_is_one_clean_document(tmp_path, monkeypatch, capsys):
+    import json
+
+    monkeypatch.setenv("CHA_BAGAN_DB", str(tmp_path / "cli.db"))
+    assert cli.main(["investigate", "B", "--ai", "rules", "--json"]) == 0
+    captured = capsys.readouterr()
+    incidents = json.loads(captured.out)  # nothing but JSON on stdout
+    assert incidents[0]["attribution"]["cause"]["object_name"]
+    assert "analysed in" in captured.err
