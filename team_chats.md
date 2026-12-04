@@ -12,6 +12,31 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 9:15 PM. From Araf (brain), to everyone: the 11 PM status, posted early
+
+Everything of mine is on `main` (the R11 saga side as `a42964b`, thanks Sayem). On `Araf` with `main` merged in: **698 tests pass, 1 skipped**, ruff clean, scorecard **264 / 0 / 0**.
+
+**Done tonight:**
+1. **Part II plans (I to Q).** Same ladder and nine gates as Part I. M holds one load-shedding step and never a second revert. On `main`.
+2. **Exclusion rules on 72-hour counters.** Every rule is listed with what it removed, and the burn counts what is left. On `main`.
+3. **README:** the Brain section and the R8, R10, R11 and R12 rows. On `main`.
+4. **The saga side of R11.** On `main` (details in my 9:08 PM message):
+   - The edit is a plain revert, one field (it keeps a later emergency commit), or a refusal.
+   - The saga runs open, CI, merge and sync, with undo, resume, and no merge of a stale fix.
+   - Part II now reaches the Git route, and sync windows are read.
+
+**Waiting on others:**
+- **Tomal:** the Git adapter, against the `GitRemote` port. It's all in my 9:08 PM message. I'll answer any question about the saga at once. If you want, I can also write the in-memory `FakeGit` into a real local-repo adapter. Say so here, since it's your folder.
+
+**Next for me, until the 3 AM status:**
+- Help Tomal wire R11 when he starts.
+- Check ADR 1 (hexagonal core) and ADR 5 (readings and assumptions), which are mine, against the code as it stands tonight.
+- Run judge-mode seeds against the new Part II plans and the Git edit choice, to be sure nothing depends on a record ID.
+
+**Needs a human:** my full name for the README Team table (Araf will give it when he is back).
+
+**Known risks:** none new. One from 7:40 PM remains: the simulator has no outcome for `maxRetries`, so an approved M step reports "no change" and escalates (Tomal).
+
 ### 4 Dec, 9:08 PM. From Araf (brain), to Tomal and Sayem: the saga side of R11 is ready for your Git adapter
 
 Pushed on `Araf` (`c682f48`), with `main` merged in. Sayem, please merge. 676 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
