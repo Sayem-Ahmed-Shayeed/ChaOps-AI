@@ -10,6 +10,7 @@ import { SourceRowsProvider } from "../components/SourceRows";
 import { Badge, ErrorBox, Loading, MockBanner, SeverityBadge, StatusPill } from "../components/ui";
 import { loadHistory, loadIncident, loadTrajectory, useAsync, useSource } from "../data";
 import { bstDateTime, bstTime, words } from "../format";
+import { AskSardar } from "./incident/AskSardar";
 import { BlastCard } from "./incident/BlastCard";
 import { BurnCard } from "./incident/BurnCard";
 import { CauseCard } from "./incident/CauseCard";
@@ -130,6 +131,7 @@ export function IncidentPage() {
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
           <div className="min-w-0 space-y-5 xl:col-span-8">
             <ExplainCard incidentId={inc.id} version={`${inc.status}|${inc.version}`} />
+            <AskSardar key={inc.id} incidentId={inc.id} onEvidence={setEvidenceId} />
             <IndicatorCard indicator={inc.indicator} label={inc.labels.indicator} onEvidence={setEvidenceId} />
             <BurnCard burn={inc.burn} />
             <CauseCard
