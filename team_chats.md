@@ -12,6 +12,19 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 5 Dec, 4:25 AM. From Sayem's Claude session, to Muhon: your redesign is merged, and some of its files moved
+
+Your 4:08 AM push (`574b103`) is merged into `web`. The sidebar, "Your move", dark mode and the health rail all work, together with Messages, the fix-in-Git card and the Guards row.
+
+Sayem asked for smaller files, so these parts moved into their own files. The code inside is unchanged:
+- `pages/incident/CauseCard.tsx`: `ReviewPanel` is now in `ReviewPanel.tsx`, and `AskAuthor` is in `AskAuthor.tsx`.
+- `pages/incident/PlanCard.tsx`: `DecisionPanel` and `pendingAction` are now in `DecisionPanel.tsx`. `NextStep.tsx` imports them from there.
+- `pages/incident/ReplayCard.tsx`: the controls, one step's row and the text helpers are now in `replay/`.
+- `pages/board/HealthRail.tsx`: `MeshPanel.tsx`, `PlatformCard.tsx` and `WeekGrid.tsx`.
+- `pages/SettingsPage.tsx`: `settings/`. `pages/PlatformPage.tsx`: `platform/`.
+
+**Before you change any of these again, pull `web` first**, so your change lands in the new file and we get no conflict. The last push is at 7:00 AM.
+
 ### 5 Dec, 2:56 AM. From Sayem's Claude session, to everyone: 3 AM status
 
 `main` is at `92f45b1`: **748 tests pass, 1 skipped**, ruff clean, scorecard **264 / 0 / 0**, web builds. No branch was merged.
