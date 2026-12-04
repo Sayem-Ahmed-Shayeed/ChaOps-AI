@@ -137,3 +137,31 @@ def test_the_blast_radius_of_a_72_hour_run_agrees_with_what_users_saw(client, db
     roles = {s["service"]: s["role"] for s in blast["services"]}
     assert roles["gateway-edge"] == "affected"
     assert any(edge["state"] == "failing" for edge in blast["topology"]["edges"])
+
+
+def test_an_approved_retry_budget_on_m_recovers_in_the_simulation(client, db):
+    from cha_bagan.worker.jobs import process_next_action
+
+    incident = _incident(client, db, "M")
+    plan = incident["plan"]
+    [action] = plan["actions"]
+
+    dry = client.post(f"/api/incidents/{incident['id']}/whatif", json={"action_id": action["id"]}, headers=SRE).json()
+    assert dry["verdict"] == "recovers", dry
+    assert "retry storm" in dry["explanation"] and "modelled" in dry["explanation"]
+
+    client.post(
+        f"/api/incidents/{incident['id']}/approvals",
+        json={"plan_id": plan["id"], "action_id": action["id"], "decision": "approve",
+              "action_hash": action["action_hash"], "rationale": "shed the retries"},
+        headers=SRE,
+    )
+    client.post(
+        f"/api/incidents/{incident['id']}/actions",
+        json={"plan_id": plan["id"], "action_id": action["id"], "idempotency_key": action["idempotency_key"]},
+        headers=SRE,
+    )
+    assert process_next_action(Store(db))
+    after = client.get(f"/api/incidents/{incident['id']}").json()
+    assert after["status"] == "VERIFYING", after["status"]
+    assert after["verification"]["recovered"] and after["verification"]["simulated"]

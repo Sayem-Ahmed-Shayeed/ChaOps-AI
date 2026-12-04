@@ -7,7 +7,8 @@ the attributed cause and the run's own context, never from a scenario letter.
 Done: invalid value, healthy value restored, self-heal revert with the controller's backoff
 list (an interval controller such as Flux reverts on its next turn), deny windows, a Git change
 the controller does not fight, undoing a deliberate mitigation while a trace shows the protected
-resource near its limit ("worse").
+resource near its limit ("worse"), and a retry budget that sheds a retry storm after the cause
+was already removed (scenario M's shape, "recovers", a modelled assumption).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from cha_bagan.core.ladder import is_known_invalid, owned_by_self_heal
+from cha_bagan.core.ladder import RETRY_FIELD, is_known_invalid, owned_by_self_heal
 from cha_bagan.core.models import (
     Cause,
     Intent,
@@ -58,6 +59,18 @@ def simulate(
         return SimResult(
             [start, SimPoint(10, 1.0, "no healthy upstream")], 1.0, None, SimVerdict.WORSE,
             f"{invalid[0].to_value} is not a valid value for {invalid[0].field}",
+        )
+
+    if cause is not None and [s.field for s in action.params.set] == [RETRY_FIELD]:
+        # The ladder offers a lone retry budget only when the cause is already undone and retries keep the
+        # callee saturated (core/ladder.py, _shed_retries). Modelled assumption: capping the retries ends
+        # the overload they sustain, and first attempts succeed at the healthy rate again.
+        budget = action.params.set[0].to_value
+        return SimResult(
+            [start, SimPoint(10, healthy_rate, f"retries capped at {budget} in flight")], healthy_rate, None,
+            SimVerdict.RECOVERS,
+            f"retries are capped at {budget} in flight, so the retry storm that kept {cause.object_name} saturated "
+            "stops and first attempts go through (modelled)",
         )
 
     healthy = {}
