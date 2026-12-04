@@ -6,13 +6,14 @@ keeps the last good settings and shows the message.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from cha_bagan.core.config import AgentConfig, AppConfig, ConfigError, SloConfig
-from cha_bagan.paths import CONFIG_DIR
+from cha_bagan.paths import CONFIG_DIR, REPO_ROOT
 
 
 def read_yaml(path: Path) -> dict[str, Any]:
@@ -37,3 +38,12 @@ def load_agent(path: Path | None = None) -> AgentConfig:
 
 def load_app(path: Path | None = None) -> AppConfig:
     return AppConfig.from_dict(read_yaml(path or CONFIG_DIR / "app.yaml"))
+
+
+def database_path() -> Path:
+    """CHA_BAGAN_DB when set, otherwise `database_url` from config/app.yaml."""
+    override = os.environ.get("CHA_BAGAN_DB")
+    if override:
+        return Path(override)
+    # A relative path is relative to the repo root; an absolute one replaces it
+    return REPO_ROOT / load_app().database_url.removeprefix("sqlite:///")
