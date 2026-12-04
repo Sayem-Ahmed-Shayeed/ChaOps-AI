@@ -10,7 +10,7 @@ What the agent now gives you:
 |---|---|
 | `core/agent.py` | The loop. Now also checks Part II causes (`CHG-…` change events) and dependency causes (scenario L). Corrections: `Correction`, `correction_from_decision`, `AgentContext(prior_corrections=...)` |
 | `adapters/reasoning/claude.py` | With no API key it now raises `ReasoningUnavailable` at once, with no network call, so the rules take over straight away |
-| `adapters/reasoning/texts.py` | `incident_narrative`, `notification_text`, `ask_author_draft`, `incident_report`, in `en` or `bn` |
+| `adapters/reasoning/texts/` | `incident_narrative`, `notification_text`, `ask_author_draft`, `incident_report`, in `en` or `bn` |
 | `adapters/reasoning/calibration.py` | `load_expected`, `calibrate`, `calibration_markdown` |
 | `adapters/reasoning/agent_checks.py` | `scenario_r_checks()` for the scorecard |
 | `adapters/reasoning/sardar.py` | `run_sardar()`, the whole Attribute step in one call. Optional: `investigate.py` already does the same work |

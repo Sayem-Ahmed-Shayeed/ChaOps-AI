@@ -10,7 +10,7 @@ from typing import Any, Union, get_args, get_origin, get_type_hints
 
 
 def from_json(kind: Any, value: Any) -> Any:
-    """The reverse of `to_jsonable` for the types in core/models.py."""
+    """The reverse of `to_jsonable` for the types in core/models/."""
     if value is None:
         return None
     origin = get_origin(kind)

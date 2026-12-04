@@ -239,7 +239,7 @@ Sardar, the agent, is `cha_bagan/core/agent.py`. It plays four roles in turn, ea
 
 Five guardrail layers wrap every call (`core/guardrails.py`): input (instruction-like text in logs and commits is flagged and wrapped as data), output (the JSON shape, and evidence IDs that exist), tool (allowlist, schema, blast radius), policy (no self-approval, no change of its own autonomy) and budget (steps, tool calls, tokens, time, and the same plan three times). A breach stops the run and escalates with the step log. Every step is saved with its guardrail decisions, tokens and time, and the incident page replays it.
 
-`adapters/reasoning/` holds the three adapters behind one port: Claude (`claude.py`), the rules (`rules.py`, the Brain's answer given as the same tool calls) and fault replay (`fault.py`, scenario R). `texts.py` writes the explanation and the report in English and Bangla from the checked incident data. `calibration.py` counts precision, correct abstention and evidence-path validity.
+`adapters/reasoning/` holds the three adapters behind one port: Claude (`claude.py`), the rules (`rules.py`, the Brain's answer given as the same tool calls) and fault replay (`fault.py`, scenario R). `texts/` writes the explanation, the phone messages and the report in English and Bangla from the checked incident data. `calibration.py` counts precision, correct abstention and evidence-path validity.
 
 _This section was written by Sayem's Claude session from the code, on 5 Dec at 2 AM. The same session fixed the plan target on I and the escalation on H in this area._
 
