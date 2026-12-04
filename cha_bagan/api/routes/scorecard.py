@@ -2,7 +2,7 @@
 
 It runs the same checks as `make scorecard`. They read only the fixtures, the acceptance cases and
 config/slo.yaml, so the result is kept in memory until `refresh=true` runs them again. One run takes
-about 10 s, and a lock stops two runs at once. Owner: Tomal (written by Sayem while the team was on hold).
+about 20 s, and a lock stops two runs at once. Owner: Tomal (written by Sayem while the team was on hold).
 """
 
 from __future__ import annotations

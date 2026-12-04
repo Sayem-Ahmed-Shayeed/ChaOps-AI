@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from cha_bagan.adapters.config_files import load_slo
+from cha_bagan.adapters.fixtures.catalog import list_scenarios
 from cha_bagan.adapters.fixtures.part1 import load_part1
 from cha_bagan.app.pipeline import observe
 from cha_bagan.core.attribution72h import analyse_72h
@@ -33,6 +34,7 @@ from cha_bagan.paths import ACCEPTANCE_DIR, fixtures_dir
 
 from .brain import Brain, run_file
 from .part2_reader import read_part2
+from .platform import verify_after_fix
 
 PART1_TODO = "verification after the fix (simulator, backend)"
 
@@ -345,6 +347,19 @@ def calibration(root: Path | None = None) -> str | None:
     return f"{calibration_markdown(report)}\n\n{details}"
 
 
+def check_part1_platform(case: dict[str, Any], root: Path) -> Check:
+    """Both readings of one Part I file through the platform: approve, run once, verify, close or escalate."""
+    infos = [s for s in list_scenarios(root) if s.part == "part1" and Path(s.path).name == case["fixture"]]
+    if not infos:
+        return Check(case["id"], "both", PART1_TODO, "todo", "file not found")
+    results = [(info.reading, *verify_after_fix(info)) for info in sorted(infos, key=lambda s: s.reading or "")]
+    detail = " | ".join(f"{READING_WORD.get(reading, reading)}: {text}" for reading, _, text in results)
+    return Check(case["id"], "both", PART1_TODO, "pass" if all(ok for _, ok, _ in results) else "fail", detail)
+
+
+READING_WORD = {"part1": "original", "corrected": "corrected"}
+
+
 def run_checks() -> list[Check]:
     config = load_slo()
     root = fixtures_dir()
@@ -356,7 +371,7 @@ def run_checks() -> list[Check]:
         for reading in ("part1", "corrected"):
             checks.extend(check_part1_case(case, reading, root, config, objective))
             checks.extend(check_part1_behaviour(case, reading, root))
-        checks.append(Check(case["id"], "both", PART1_TODO, "todo", "; ".join(case.get("expected_behaviour", []))))
+        checks.append(check_part1_platform(case, root))
 
     part2 = json.loads((ACCEPTANCE_DIR / "cases-part2.json").read_text(encoding="utf-8"))
     first = part1["cases"][0]["fixture"]
