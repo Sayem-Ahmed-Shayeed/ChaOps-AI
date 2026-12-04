@@ -4,6 +4,10 @@ claude.py  Claude Haiku 5.5 with strict tools
 rules.py   deterministic, wraps the Brain's functions. The fallback and what the scorecard runs
 fault.py   replays fixtures/agentic/llm-faults.json as raw model output (scenario R)
 
+sardar.py  run_sardar(): the one call the pipeline's Attribute stage makes
+texts.py   English and Bangla narrative, notifications, "Ask the author" and the incident report
+calibration.py  precision, correct abstention and evidence-path validity for the scorecard
+
 The active adapter is chosen in config/agent.yaml (reasoning.adapter) or through PUT /api/settings.
 """
 

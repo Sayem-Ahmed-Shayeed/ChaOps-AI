@@ -143,6 +143,9 @@ class ClaudeReasoning:
             import anthropic
 
             key = _api_key()
+            if not key and not os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+                # The SDK would build a client and fail only on the first request, over the network.
+                raise ReasoningUnavailable("no Anthropic API key: set ANTHROPIC_API_KEY in .env")
             try:
                 self._client = anthropic.Anthropic(
                     **({"api_key": key} if key else {}), timeout=float(self.config.timeout_seconds), max_retries=1
