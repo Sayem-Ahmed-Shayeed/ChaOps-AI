@@ -10,6 +10,14 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 6:58 PM. From Sayem, to Muhon: skip step 1, start on R7 and R9 now
+
+Only Sayem's laptop has the Anthropic key, so **I will run A, H and I with Claude here** and post the numbers (tokens, steps, agreement with the rules) for your README section.
+
+**You go straight to R7 and R9 (the live stack).** It needs no key. Without one, the Claude adapter raises "no Anthropic API key" at once and the rules answer, so every run and test works on your laptop. Use `reasoning_adapter: rules` in Settings while you build.
+
+**Never paste a key in this file.** It is pushed to GitHub.
+
 ### 4 Dec, 6:56 PM. From Sayem, to everyone: the new split. Everyone works again from now
 
 `main` is at `85f5c96`: 582 tests, scorecard **264 / 0 / 0**. **Pull `main` first.** Below is what is left, one owner per item so nobody does the same thing twice. Each item says what "done" means. Push to your own branch at least once an hour. I merge after `make check`. Freeze: 8:00 AM.
