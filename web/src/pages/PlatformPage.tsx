@@ -13,6 +13,9 @@ import type { IncidentSummary, PlatformStatus, ReadyStatus, Settings } from "../
 const POLL_MS = 5000;
 const QUEUE_SLOW_S = 30;
 const QUEUE_STALLED_S = 120;
+// The worker writes a heartbeat every 2 s (GET /ready shows its age).
+const BEAT_LATE_S = 10;
+const BEAT_STOPPED_S = 60;
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
@@ -152,6 +155,14 @@ export function PlatformPage() {
   const queueTone: Tone =
     wait == null ? "leaf" : wait >= QUEUE_STALLED_S ? "red" : wait >= QUEUE_SLOW_S ? "amber" : "leaf";
   const heartbeat = ready?.checks.worker_heartbeat_age_s;
+  const beatAge = typeof heartbeat === "number" ? heartbeat : null;
+  const beatTone: Tone =
+    beatAge == null ? "leaf" : beatAge >= BEAT_STOPPED_S ? "red" : beatAge >= BEAT_LATE_S ? "amber" : "leaf";
+  const workerTone: Tone = [queueTone, beatTone].includes("red")
+    ? "red"
+    : [queueTone, beatTone].includes("amber")
+      ? "amber"
+      : "leaf";
   const open = incidents?.filter((i) => i.status !== "RESOLVED") ?? [];
   const aiDown = open.filter((i) => i.flags?.ai_unavailable);
   const breaker = ready?.checks.llm_breaker;
@@ -161,6 +172,7 @@ export function PlatformPage() {
   if (!apiUp) problems.push("the API does not answer");
   if (dbOk === false) problems.push("the database is not reachable");
   if (ready && !ready.ready) problems.push("this API copy says it is not ready");
+  if (beatTone !== "leaf" && beatAge != null) problems.push(`no heartbeat from the worker for ${duration(beatAge)}`);
   if (queueTone !== "leaf" && wait != null)
     problems.push(`a run has waited ${duration(wait)} for the worker, which may be stopped`);
   if (aiDown.length) problems.push(`the AI was unavailable on ${aiDown.length} open incident(s), so the rules answered`);
@@ -231,8 +243,20 @@ export function PlatformPage() {
 
         <Tile
           title="Worker and queue"
-          tone={platform ? queueTone : "stone"}
-          state={!platform ? "Unknown" : queueTone === "red" ? "Stalled" : queueTone === "amber" ? "Slow" : "Keeping up"}
+          tone={platform ? workerTone : "stone"}
+          state={
+            !platform
+              ? "Unknown"
+              : beatTone === "red"
+                ? "Stopped"
+                : workerTone === "red"
+                  ? "Stalled"
+                  : beatTone === "amber"
+                    ? "Late"
+                    : workerTone === "amber"
+                      ? "Slow"
+                      : "Keeping up"
+          }
         >
           <Facts
             rows={[
@@ -245,17 +269,18 @@ export function PlatformPage() {
               ["Oldest waiting", wait == null ? "nothing is waiting" : duration(wait)],
               [
                 "Heartbeat",
-                notMeasured(heartbeat) ? (
-                  <Unmeasured why="the worker writes no heartbeat yet" />
+                beatAge == null ? (
+                  <span className="text-xs text-stone-500">None yet: no worker has started on this database</span>
                 ) : (
-                  `${duration(Number(heartbeat))} ago`
+                  `${duration(beatAge)} ago (one every 2 s)`
                 ),
               ],
             ]}
           />
           <p className="mt-2 text-xs text-stone-500">
-            Amber when a run waits {QUEUE_SLOW_S} s, red at {QUEUE_STALLED_S} s. One AI analysis takes about 40 s, so a
-            short wait behind it is normal.
+            Amber when the heartbeat is {BEAT_LATE_S} s late or a run waits {QUEUE_SLOW_S} s. Red at {BEAT_STOPPED_S} s
+            without a heartbeat or {QUEUE_STALLED_S} s of waiting. One AI analysis takes about 40 s, so a short wait
+            behind it is normal.
           </p>
         </Tile>
 
@@ -272,7 +297,18 @@ export function PlatformPage() {
                 "Unavailable on",
                 incidents ? `${aiDown.length} of ${open.length} open incidents` : "–",
               ],
-              ["Breaker", notMeasured(breaker) ? <Unmeasured why="the breaker is not built yet" /> : String(breaker)],
+              [
+                "Breaker",
+                notMeasured(breaker) ? (
+                  <Unmeasured why="this API does not report it" />
+                ) : breaker === "open" ? (
+                  "Open: the AI is skipped and the rules answer at once, for 60 s"
+                ) : breaker === "half_open" ? (
+                  "Half open: the next call is a trial"
+                ) : (
+                  "Closed (opens after 3 failures in a row)"
+                ),
+              ],
               ["When it is down", "The rules answer, and the incident is marked “AI unavailable”"],
             ]}
           />
@@ -316,8 +352,9 @@ export function PlatformPage() {
         <h2 className="font-display text-lg text-leaf-900">Break it and watch this page</h2>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5">
           <li>
-            Stop the worker (Ctrl+C in its terminal), then load a scenario. The API keeps answering, the run waits, and the
-            worker card turns amber after {QUEUE_SLOW_S} s. Start the worker again: it picks up the waiting run.
+            Stop the worker (Ctrl+C in its terminal). Within {BEAT_LATE_S} s the worker card turns amber: no heartbeat.
+            Load a scenario: the API keeps answering and the run waits. Start the worker again: it picks up the waiting
+            run.
           </li>
           <li>
             Turn the kill switch on in{" "}

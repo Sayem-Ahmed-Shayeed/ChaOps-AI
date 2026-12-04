@@ -767,7 +767,7 @@ Demo identity comes from two headers: `X-Actor` (a name) and `X-Role`.
 | Method and path | Body or query | Returns |
 |---|---|---|
 | GET `/health` | | `{status}`. Process is alive |
-| GET `/ready` | | `{ready, checks: {db, worker_heartbeat_age_s, llm_breaker, telemetry}}`. 503 when not ready |
+| GET `/ready` | | `{ready, checks: {fixtures, db, worker_heartbeat_age_s, llm_breaker, telemetry}}`. 503 when the fixtures or the database are missing. `db`: ok or unreachable. `worker_heartbeat_age_s`: seconds since the worker's last heartbeat (one every 2 s), null before any worker started. `llm_breaker`: closed, open or half_open (3 failures in a row open it for 60 s). Both come from the `platform_state` table |
 | GET `/platform` | | `{at, api: {pid, version, started_at, uptime_s}, db: {ok, ping_ms, size_bytes}, queue: {queued, running, done, failed, oldest_queued_age_s}}`. The web's platform health page adds `/ready` (heartbeat, breaker), `/settings` and `/incidents`. Alerts and the dead-man's switch still to add (Tomal) |
 | GET `/services` | `run_id` | `[{id, owner, edge_path}]` |
 | GET `/slo`, PUT `/slo` | the SLO config as JSON | The config. PUT recomputes open incidents |
