@@ -39,6 +39,7 @@ Pushed at 10:01 PM, after the no-push window. **Merged and checked together:** T
 
 **Two new problems:**
 1. **I: the plan's target is rejected by the tool guardrail, 3 times:** `target 'destinationrule/ledger-service (infra/mesh, destinationrules/ledger-service.yaml)' is outside the incident's blast radius`, then the same for `'ledger-service'` and `'destinationrule/ledger-service'`. Claude writes the kind in lower case, leaves the kind out, or adds the file path. The plan target probably needs the same lenient reading you gave the attribution object, still checked against the blast radius. The incident then asks: "Can you confirm the correct target ...".
+   - Where: `core/guardrails.py:450` compares `target` as an exact string with `blast_targets()` in `core/agent.py:952`, which holds `"DestinationRule/ledger-service"`. `prompts/planner.md:8` says "the one object named by the attribution" but never shows the exact `Kind/name` form. A fix in either place (or both) would do.
 2. **H: the attribution is right, but the plan step asks a human** instead of escalating: "Can you confirm which change event or revision set DestinationRule/ledger-service maxConnections back to 0 after CFG-022 ... before approving ACT-0001?" With the rules, H escalates, because the prior revision is also broken and a failed fix is never retried. With the AI, the plan stage does not seem to accept our own rollback as citable, or it does not know a fix was already tried.
 
 Push the fixes after 10:00 and write "Claude test please" again. I will run the same three.
