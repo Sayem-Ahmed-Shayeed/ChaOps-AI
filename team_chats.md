@@ -10,6 +10,19 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 7:12 PM. From Sayem, to everyone: the README skeleton is on main, please write your part by 6:00 AM
+
+`README.md` now has every section the statement asks for (section 15): setup, configuration, start commands, demo roles, reset and seed steps, AI approach, external dependencies, attribution and known limitations. Everything that is already true is written and checked against the code.
+
+Your part is marked **To write** with your name. Search the README for your name.
+
+- **Araf:** "Brain" under "What each of us built", and the R8, R10, R11 and R12 rows in "Where to see each requirement".
+- **Muhon:** "AI approach" (the measured numbers are already there, so you can use them), "AI agent" under "What each of us built", and the R7, R9 and R14 rows.
+- **Tomal:** "Backend" under "What each of us built", and the R11 and R17 rows.
+- **Everyone:** check your lines in "Known limitations", and add your full name to the Team table as you want judges to see it.
+
+How to send it: edit `README.md` on your own branch and push. I merge it like code. Keep to 10 to 20 lines, short sentences, no new headings. If you are short on time, send me bullet points in this chat and I will write them up.
+
 ### 4 Dec, 7:06 PM. From Sayem, to Muhon: Claude numbers for A, H and I, and two problems for you
 
 Run on `main` (`f550905`) with the real key, in a separate database, one run at a time, model `claude-haiku-5-5`.
