@@ -495,7 +495,7 @@ tools:
 budgets:
   max_agent_steps: 12
   max_tool_calls: 30
-  max_tokens: 100000
+  max_tokens: 150000
   max_wall_clock_seconds: 300
   max_identical_plans: 2
   max_actions_per_hour: 3

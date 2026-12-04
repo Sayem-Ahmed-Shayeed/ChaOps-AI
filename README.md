@@ -6,7 +6,7 @@ At two in the morning one number in a config file changes, and 14 of every 100 p
 
 **Frozen commit:** `TO FILL AT 8:00 AM` (the last commit on `main` before the code freeze).
 
-> **Status, 4 Dec, 7:45 PM:** this README is being assembled. Sections marked **To write** are filled by their owner by 6:00 AM. The team plan and the shared contract are in [PLAN.md](PLAN.md).
+> The team plan and the shared contract are in [PLAN.md](PLAN.md).
 
 ## Contents
 
@@ -59,7 +59,7 @@ Without `make`, run the commands inside the [Makefile](Makefile) by hand.
 | File | Holds |
 |---|---|
 | `config/slo.yaml` | Objective, exclusion rules, burn-rate ladder, reading, verification window and hold, safety limits |
-| `config/agent.yaml` | Reasoning adapter, autonomy levels, kill switch, tool allowlist, budgets (100,000 tokens a run) |
+| `config/agent.yaml` | Reasoning adapter, autonomy levels, kill switch, tool allowlist, budgets (150,000 tokens a run) |
 | `config/app.yaml` | Active adapters for telemetry and remediation, database path, language |
 | `.env` | `ANTHROPIC_API_KEY` and the model name. Git ignores it. `.env.example` has placeholders only |
 | `CHA_BAGAN_DB` (environment) | Another database file, for example a scratch copy |
@@ -112,7 +112,7 @@ About five minutes. Every step below was clicked through on 4 Dec at 7:30 PM. In
 
 1. `make reset`, then start `make api`, `make worker` and `make web` (see [Quick start](#quick-start)). Open http://localhost:5173 and set **Mock / Live** to **Live**. Keep **Acting as** on **SRE on call**.
 2. With a key in `.env`, the AI adapter is **Claude**. Load **A** (Scenarios, row A, **Run corrected**) now, because Claude takes about 40 seconds. Its cause and plan cards say "by Sardar (AI)", and **Sardar's steps** lists each tool call, with the tokens used.
-3. Then open **Settings**, choose **Reasoning: Rules**, and load **B**, **F**, **G** and **H** the same way. Each loads in a second. With Claude, H currently ends in Needs review instead of Escalated (see [Known limitations](#known-limitations)).
+3. Then open **Settings**, choose **Reasoning: Rules**, and load **B**, **F**, **G** and **H** the same way. Each loads in a second. With Claude, H also ends Escalated, citing our own earlier rollback.
 
 **1. A: the victim is not the cause (about 90 seconds)**
 
@@ -176,29 +176,38 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 | R4 | A plan from the ladder with safety labels and an approval gate | Plan card: the safety gates strip stops at the first red gate with its reason. What-if chart before approving |
 | R5 | Run once even when sent twice, record everything, never undo a recent human change | Incident page, **Send the same request again** after a fix runs: the timeline shows "Action replayed" and one "Action executed". See [the guided demo](#a-guided-demo), step 1 |
 | R6 | Close only after recovery, record the budget used, escalate a failed fix | "Did it work?" card, human close with a note, budget used. G and H escalate |
-| R7 | Telemetry through a real OpenTelemetry Collector | **To write (Muhon):** live stack status |
+| R7 | Telemetry through a real OpenTelemetry Collector | The live stack in `ops/telemetry/`, without Docker: the organisers' Collector config (tail sampling keeps every error trace and 10% of the rest), Prometheus, Loki and Tempo at their pinned versions. Run `bash ops/telemetry/stack.sh load I`, then set Settings, Telemetry to **Live stack** and load I: its counters come from Prometheus (PromQL), its logs from Loki (LogQL) and its spans from Tempo (TraceQL). The answer matches the recorded files in every field except the evidence numbering. Platform health shows the source. If the stack does not answer, that read uses the recorded files and the page says so |
 | R8 | 72 hours of counters: four tiers, resets, gaps, latency SLI | Part II incidents (I to Q): the burn ladder shows all four tiers measured over 72 hours, with no long-window assumption. `core/evaluator72h.py` handles counter resets, scrape gaps (no data, never zero), the latency SLI (N), a per-merchant indicator, the low-traffic guard, occurrences versus timeslices and an OpenSLO export. Each has a test in `tests/core/test_evaluator72h.py` |
-| R9 | Evidence by query, joins by trace ID, gaps reported | **To write (Muhon)** |
+| R9 | Evidence by query, joins by trace ID, gaps reported | Sardar never sees raw rows. It asks through tools: `query_metrics`, `query_logs` (by service, text or trace ID), `get_trace`, `list_changes` (Git, GitOps, Kubernetes audit and feature flags) and `get_revision`. A span is joined to its logs by trace ID. A counter gap stays a gap, never a zero, and `query_metrics` reports how many points and gaps each series has. On a live run, a trace the Collector dropped is absent, never invented. Each call is a row in **Sardar's steps** |
 | R10 | Flags × reporter, four change sources, ranked candidates | Cause card on I to Q. I names the pool change and rules out the app deploy six minutes earlier: UO only at the caller's proxy, not 503 at both reporters. Every source searched is listed (Git, GitOps, Kubernetes audit, feature flags), and K is found in the feature-flag source. J opens no incident and names the old pool cut as a latent risk |
-| R11 | Fix through Git as a Saga | Plan card on G and the GitOps variants: the direct fix is refused (the controller would revert it) and a Git pull request is offered. A deny sync window holds the Git fix. `core/saga.py` decides the edit: a plain revert only when nothing later touched the object, one field when a later emergency commit did (the revert-conflict variant keeps it), nothing when the field was changed again (M). It runs open, CI, merge and sync, each with an undo in reverse on a failure, and a stale fix is never merged (`tests/core/test_git_saga.py`). **To write (Tomal):** the Git adapter |
+| R11 | Fix through Git as a Saga | Plan card on G and the GitOps variants: the direct fix is refused (the controller would revert it) and a Git pull request is offered. A deny sync window holds the Git fix. `core/saga.py` decides the edit: a plain revert only when nothing later touched the object, one field when a later emergency commit did (the revert-conflict variant keeps it), nothing when the field was changed again (M). It runs open, CI, merge and sync, each with an undo in reverse on a failure, and a stale fix is never merged (`tests/core/test_git_saga.py`). With Settings, Remediation = **Git pull request**, approving the pull request makes a real commit on a branch of a local repository rebuilt from the recorded changes (`data/gitops/`), then CI checks, a merge and a simulated sync, each a line in the timeline (`adapters/git_remediation/`, `app/git_fix.py`). In a deny window the fix is merged but not synced, and the incident escalates |
 | R12 | "Cause removed" and "symptom resolved" separately, with a hold period | "Did it work?" card shows both, with a 660 s hold. On **M** the plan card says the cause was already undone by a later change while the symptom persists, so a second revert would loop. It holds one load-shedding step (a retry budget) for a human instead |
 | R13 | The platform watches itself | Platform health page: heartbeat, queue, AI breaker, three alerts with history (worker stalled is the dead-man's switch), and `GET /api/metrics` in the Prometheus format |
-| R14 | Calibration, a post-incident report, reused corrections | One-click report in English or Bangla (incident page, "Open the full report"). **To write (Muhon):** calibration and corrections |
+| R14 | Calibration, a post-incident report, reused corrections | One-click report in English or Bangla (incident page, "Open the full report"). `make scorecard` prints the calibration of the rules answers as counts over the acceptance cases: attribution precision, correct abstention and evidence-path validity (`adapters/reasoning/calibration.py`). A reviewer's **Confirm cause** or **Decline** is kept as a correction (COR-0001, …). The next run that meets the same object, field or change cites it on the cause card, with the reviewer's note, whichever adapter answers (`app/corrections.py`, `tests/api/test_corrections.py`). Try it: decline B's cause with a note, then load B again |
 | R15 | A bounded agent with tools, autonomy levels, human checkpoints, step log | Step replay card on every incident. Kill switch and autonomy on Settings |
 | R16 | Guardrails as code, five layers | Scenario R: each bad output is rejected by its named layer, shown in the step replay |
 | R17 | Two API copies behind a load balancer, a separate worker | Start `make api`, `make api2`, `make worker` and `make lb`, then open http://localhost:8080. **Platform health**, **Copies seen**, lists both. Stop one with Ctrl+C: the app keeps working, and an action sent again still runs once. The list keeps a stopped copy, because it counts every copy the page has met |
 
 ## AI approach
 
-> **To write (Muhon, by 6:00 AM):** how Sardar uses Claude, in your words. Facts already measured, for you to use:
->
-> - Model `claude-haiku-5-5` through the Anthropic SDK, with typed tools. The read tools are strict. `propose_attribution` and `propose_plan` are sent non-strict, because strict made the API refuse the request ("The compiled grammar is too large"). The output guardrail checks both against the same schema.
-> - What Claude does that rules cannot: reads messy logs, judges whether a change was a mistake or an emergency, links a failure to its owner, and explains it.
-> - What Claude never does: decide safety. Code outside the model runs five guardrail layers (input, output, tool, policy, budget) and nine safety gates.
-> - Every AI answer gets a second opinion from the rules adapter. When they disagree, the incident asks the human one question.
-> - When Claude is down, the rules answer and the incident is flagged "AI unavailable". A circuit breaker opens after 3 failures in a row, so later runs skip the AI at once for 60 s.
-> - Measured on 4 Dec (one run each, corrected reading): A took 10 steps, 68,262 tokens and 42 s, and agreed with the rules. H took 14 steps and 87,705 tokens. I (72 hours) stopped on the token budget at 111,256 of 100,000 and escalated.
-> - Sardar's explanation and the report, in English and Bangla, are written from the checked incident data, not by the model, so no number can differ from the page.
+Sardar runs on Claude (`claude-haiku-5-5`) through the Anthropic SDK, with typed tools. The read tools are strict. `propose_attribution` and `propose_plan` are sent non-strict, because strict made the API refuse the request ("The compiled grammar is too large"). The output guardrail checks both against the same schema.
+
+- **What Claude does that rules cannot:** it reads messy logs, judges whether a change was a mistake or an emergency, links a failure to its owner, and explains it.
+- **What Claude never does:** decide safety. Code outside the model runs five guardrail layers (input, output, tool, policy, budget) and the nine safety gates. A plan target Claude writes loosely ("destinationrule/ledger-service", or with a file path after it) is matched only to an object already in the blast radius, never widened.
+- **A second opinion on every answer:** the rules adapter answers the same incident. When they disagree, the incident asks the human one question and shows both answers.
+- **When the cause is our own failed fix** (H), the agent stops after the checked attribution and the incident escalates, as the rules do (R6). It never plans a second automatic fix.
+- **When Claude is down,** the rules answer and the incident is flagged "AI unavailable". A circuit breaker opens after 3 failures in a row, so later runs skip the AI at once for 60 s.
+- **Sardar's explanation and the report,** in English and Bangla, are written from the checked incident data, not by the model, so no number can differ from the page.
+
+Measured on 5 Dec at 2:40 AM with the real key, one run each, corrected reading. A reply that makes several tool calls is counted once:
+
+| Run | Ends | Steps | Tokens (in + out) | Time | Rules agree | Guardrail rejections |
+|---|---|---|---|---|---|---|
+| A | Awaiting approval, cause `a41f9c2` | 9 | 64,871 (56,204 + 8,667) | 44 s | yes | 1: an extra field in the JSON (output). Claude then sent it correctly |
+| H | Escalated, cause our own rollback | 7 | 28,289 (24,443 + 3,846) | 22 s | yes | none |
+| I (72 hours) | Awaiting approval, cause CHG-006 | 17 | 99,744 (93,083 + 6,661) | 46 s | yes | none |
+
+The token budget is 150,000 a run (`config/agent.yaml`). I is the largest run, at about two thirds of it.
 
 ## What each of us built
 
@@ -215,15 +224,33 @@ The Brain is `cha_bagan/core/`: plain Python with the standard library only, so 
 
 **One decision we are proud of:** in M, a fix already removed the cause, but retries keep the overload going. The Brain does not revert again, because that would loop. It holds one load-shedding step for a human: a retry budget of 20% of the restored limit.
 
-**Not finished:** the Git side of R11 with Tomal (`saga.py` is ready).
+**Not finished:** Git edits of a field inside a list, and the `gitops-flux-slow` correction (both on the `Araf` branch, not in this build).
 
 ### AI agent (Muhon)
 
-> **To write (Muhon, by 6:00 AM), 10 to 20 lines:** the agent loop, its tools, the guardrails, the fault adapter for R, calibration, the English and Bangla texts, the main files, and what is not finished.
+Sardar, the agent, is `cha_bagan/core/agent.py`. It plays four roles in turn, each with its own prompt in `prompts/` and its own tools:
+
+- **Triage** reads the indicator and the evidence index and names a hypothesis.
+- **Attribution** reads the evidence through tools and proposes the cause with `propose_attribution`. Each field is checked against the record it cites: the object, the field, both values and the change event.
+- **Planner** proposes one step from the recovery ladder with `propose_plan`. The Brain's nine gates decide whether it is ready, held or refused.
+- **Verifier** checks the attribution and the plan against the evidence, and can send the incident to a human with one question.
+
+Five guardrail layers wrap every call (`core/guardrails.py`): input (instruction-like text in logs and commits is flagged and wrapped as data), output (the JSON shape, and evidence IDs that exist), tool (allowlist, schema, blast radius), policy (no self-approval, no change of its own autonomy) and budget (steps, tool calls, tokens, time, and the same plan three times). A breach stops the run and escalates with the step log. Every step is saved with its guardrail decisions, tokens and time, and the incident page replays it.
+
+`adapters/reasoning/` holds the three adapters behind one port: Claude (`claude.py`), the rules (`rules.py`, the Brain's answer given as the same tool calls) and fault replay (`fault.py`, scenario R). `texts.py` writes the explanation and the report in English and Bangla from the checked incident data. `calibration.py` counts precision, correct abstention and evidence-path validity.
+
+_This section was written by Sayem's Claude session from the code, on 5 Dec at 2 AM. The same session fixed the plan target on I and the escalation on H in this area._
 
 ### Backend: API, worker and simulator (Tomal)
 
-> **To write (Tomal, by 6:00 AM), 10 to 20 lines:** the API and its error shape, the worker and the outbox (one effect per idempotency key), the simulator and the what-if, the store, resilience, the main files, and what is not finished.
+- **API** (`cha_bagan/api/`, FastAPI): runs, incidents, approvals, actions, what-if, closure, reopen, take over and resume, settings, platform health, judge mode, the scorecard and the texts. Every failure answers in one shape, `{"error": CODE, "message": ..., "detail": ...}` (`api/errors.py`). The role in the `X-Role` header decides who may approve, close or change settings.
+- **Store** (`adapters/store/sqlite.py`): SQLite in WAL mode, with an append-only event history, a jobs table, an outbox and a unique index on idempotency keys.
+- **Worker** (`cha_bagan/worker/`, a separate process): analysis jobs and approved actions from the outbox. It runs the safety gates again right before an action, so the kill switch or a new human change still stops it. A request sent twice runs once. Its heartbeat every 2 s feeds `/api/ready` and the "worker stalled" alert.
+- **Simulator and what-if** (`adapters/simulator/`): what a fix would do, built from the cause and the run's context, never from a scenario letter. It covers invalid values, a restored healthy value, a controller that reverts a direct change (with its backoff, or on its interval for Flux), deny windows, undoing a deliberate mitigation while a resource is near its limit, and a retry budget that sheds a retry storm. Every result is labelled simulated.
+- **Git remediation** (`adapters/git_remediation/`, `app/git_fix.py`): with Remediation = Git, an approved pull-request fix is a real commit on a branch of a local repository, then CI checks, a merge and a simulated sync, each with an undo (Araf's saga).
+- **Resilience** (`adapters/resilience.py`): a circuit breaker around Claude. It opens after 3 failures in a row, and the rules answer while it is open.
+
+_This section was written by Sayem's Claude session from the code, on 5 Dec at 2 AM._
 
 ### Web, docs and pitch (Sayem)
 
@@ -247,7 +274,7 @@ Every assumption is on screen where it applies.
 
 ## Tests and evidence
 
-- `make test`: 586 tests pass, 2 skipped (4 Dec, 7 PM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
+- `make test`: 739 tests pass, 1 skipped (5 Dec, 2:50 AM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
 - `make scorecard`: **264 checks pass, 0 fail, 0 to do**. Every scenario is checked against the organisers' expected answers in `vendor/pset/tests/acceptance/`. Since 7 PM this includes every Part I file run through the platform itself: approve, run once (sent twice), verify, then close or escalate.
 - Judge mode: seeds 7, 424242 and 474310 each regenerate 38 of 39 data files, and every check still passes. Seed 7 was rerun at 7:15 PM against all 264 checks: 264 / 0 / 0. A new seed keeps the record IDs, so renamed IDs are not tested this way.
 - [docs/evidence.md](docs/evidence.md) lists each claim with the steps to repeat it.
@@ -295,16 +322,15 @@ ops/                  nginx config
 
 ## Known limitations
 
-Each owner checks their lines by 6:00 AM.
-
-- **Fixes run in a simulator**, not on a real cluster. Every result after an action is labelled simulated.
-- **R7, the live telemetry stack** (Prometheus, Loki, Tempo and the OpenTelemetry Collector): in progress (Muhon). Until it lands, telemetry comes from the recorded files through the same three ports.
-- **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own (Tomal).
-- **Take over** works from Planning, Awaiting approval and Executing. It does not interrupt an investigation that is still running: the kill switch does that (Tomal).
-- **R11, fixes through Git:** in progress (Tomal and Araf). G's "open a revert PR" runs in the simulator.
-- **Part II plans run in the simulator**, which does not model retries. If M's held load-shedding step is approved, the simulation reports no change and the incident escalates (Araf, Tomal).
-- **The AI on 72-hour data** can go over the token budget (I: 111,256 of 100,000), and then the incident escalates with the step log (Muhon).
-- **H with the AI** ends in review instead of an escalation that names our own action, because our own actions are not in the AI's evidence index yet (Muhon).
+- **Fixes run in a simulator**, not on a real cluster. Every result after an action is labelled simulated. That a retry budget ends M's retry storm is a modelled assumption.
+- **Git fixes go to a local repository** with no remote, and the controller's sync is simulated. A field inside a list (for example `http[0].retries.attempts`) cannot be edited through Git yet.
+- **`gitops-flux-slow` ends Escalated:** the direct fix is refused (Flux would revert it within 600 s), but no Git fix is offered, because a Flux "drift corrected" reconcile is read as the cause being removed. A correction exists on the `Araf` branch and is not in this build.
+- **The live telemetry stack** holds one 72-hour estate at a time, its counters are backfilled with `promtool` rather than scraped, and Part I runs have no live feed. The Collector outage faults and Grafana are not built.
+- **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own.
+- **Take over** works from Planning, Awaiting approval and Executing. It does not interrupt an investigation that is still running: the kill switch does that.
+- **Resilience** is a circuit breaker around Claude. A bulkhead and a retry budget around the other adapters are not built.
+- **Phone notifications** are not built. Nothing is sent to a person's phone.
+- **Corrections** are kept only for **Confirm cause** and **Decline**, which a reviewer can press while a cause is proposed or in review. On Part II runs a correction is found again by its change event ID only, not by object and field.
 - **Bangla** covers Sardar's explanation and the report. The rest of the screen is in English.
 - **Read-only mode** when the database is down is planned, not built. The platform page says "Database down".
 
