@@ -34,7 +34,16 @@ from typing import Any
 from .attribution import _DIRECTION, _MISTAKE_MARKERS, _REASON_MARKERS, author_kind, is_emergency
 from .blast import assign_severity
 from .config import SafetyConfig, ServiceSlo, SloConfig, VerifyConfig
-from .evaluator72h import BREAKDOWN_LABELS, REQUESTS, _le, _service_series, evaluate_72h, gaps, latency_share
+from .evaluator72h import (
+    BREAKDOWN_LABELS,
+    REQUESTS,
+    _le,
+    _service_series,
+    counter_exclusions,
+    evaluate_72h,
+    gaps,
+    latency_share,
+)
 from .mechanisms import MECHANISMS, field_can_explain, mechanism_for, service_of_cluster
 from .models import (
     Attribution,
@@ -971,7 +980,11 @@ def analyse_72h(
     judged = [judge(v, root, known, timeline) for v in views]
     judged.sort(key=lambda j: (j.is_cause, j.score), reverse=True)
     users, impact = user_series(counters, evidence.spans, slo.service, timeline)
-    availability = evaluate_72h(counters, slo, config, series=users) if users else None
+    availability = None
+    if users:
+        # The exclusion rules shape what is counted. Which series they remove does not depend on the window.
+        left = counter_exclusions(counters, users, config.exclusions, timeline.last, timeline.last)
+        availability = evaluate_72h(counters, slo, config, series=left.kept, minus=left.minus)
     latency_burn = None
     if slo.latency_slo is not None:
         slow = latency_series(counters, slo.service, slo.latency_slo.threshold_ms)
