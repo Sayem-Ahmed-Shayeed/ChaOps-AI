@@ -296,12 +296,12 @@ function SettingsControls() {
               onChange={(v) => change({ reasoning_adapter: v }, "Reasoning adapter")}
             />
           </Row>
-          <Row label="Telemetry" hint="Live needs the OpenTelemetry stack (Docker)">
+          <Row label="Telemetry" hint="Live reads 72-hour runs from Prometheus, Loki and Tempo (ops/telemetry/README.md). If the stack does not answer, the recorded files are used">
             <Segmented
               value={s.telemetry_adapter}
               options={[
                 { value: "fixture", label: "Fixture files" },
-                { value: "live", label: "Live stack", notBuilt: true },
+                { value: "live", label: "Live stack" },
               ]}
               disabled={busy}
               onChange={(v) => change({ telemetry_adapter: v }, "Telemetry adapter")}
