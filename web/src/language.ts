@@ -35,7 +35,7 @@ export const WORDS: Record<Lang, Record<string, string>> = {
     print: "Print or save as PDF",
     back: "Back to the incident",
     built_from: "Written from the checked incident data, not by the AI, so every number and name matches the page.",
-    live_only: "The explanation and the report come from the live API. Switch Data to Live.",
+    live_only: "The explanation and the report come from the live API. Set the Mock / Live switch in the top bar to Live.",
   },
   bn: {
     explains: "সর্দার বলছেন",
@@ -45,6 +45,6 @@ export const WORDS: Record<Lang, Record<string, string>> = {
     print: "প্রিন্ট বা PDF হিসেবে সেভ",
     back: "ইনসিডেন্টে ফিরে যান",
     built_from: "যাচাই করা ইনসিডেন্ট ডেটা থেকে লেখা, AI দিয়ে নয়, তাই প্রতিটি সংখ্যা ও নাম পেজের সঙ্গে মেলে।",
-    live_only: "ব্যাখ্যা ও রিপোর্ট লাইভ API থেকে আসে। Data-তে Live বেছে নিন।",
+    live_only: "ব্যাখ্যা ও রিপোর্ট লাইভ API থেকে আসে। ওপরের Mock / Live সুইচে Live বেছে নিন।",
   },
 };
