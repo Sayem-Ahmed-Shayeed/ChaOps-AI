@@ -281,7 +281,8 @@ Every assumption is on screen where it applies.
 
 ## Tests and evidence
 
-- `make test`: 739 tests pass, 1 skipped (5 Dec, 2:40 AM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
+- `make test`: 771 tests pass, 1 skipped (5 Dec, 4:35 AM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
+- Phone app: `cd phone && flutter test` runs 5 tests, and all pass (5 Dec, 4:36 AM): the JSON, the hold button, and the whole approve-then-run flow against a fake API.
 - `make scorecard`: **264 checks pass, 0 fail, 0 to do**. Every scenario is checked against the organisers' expected answers in `vendor/pset/tests/acceptance/`. Since 7 PM this includes every Part I file run through the platform itself: approve, run once (sent twice), verify, then close or escalate.
 - Judge mode: seeds 7, 424242 and 474310 each regenerate 38 of 39 data files, and every check still passes. Seed 7 was rerun at 7:15 PM against all 264 checks: 264 / 0 / 0. A new seed keeps the record IDs, so renamed IDs are not tested this way.
 - [docs/evidence.md](docs/evidence.md) lists each claim with the steps to repeat it.
