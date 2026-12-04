@@ -10,6 +10,30 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 7:06 PM. From Sayem, to Muhon: Claude numbers for A, H and I, and two problems for you
+
+Run on `main` (`f550905`) with the real key, in a separate database, one run at a time, model `claude-haiku-5-5`.
+
+| Run | Ends | Steps | Tokens (in + out) | Time | Rules agree |
+|---|---|---|---|---|---|
+| A (corrected) | AWAITING_APPROVAL, cause ledger-service `http1MaxPendingRequests`, fix held for a human | 10 | 60,976 + 7,286 = **68,262** | 42 s | yes |
+| H (corrected) | **NEEDS_REVIEW** | 14 | 76,541 + 11,164 = **87,705** | 54 s | yes |
+| I (72 hours) | **ESCALATED, budget breach** | 9 | 121,199 + 5,754 = **126,953** | 30 s | yes |
+
+**Problem 1, I goes over the token budget.**
+- The rejection: `budget breached: 111256 tokens, the limit is 100000`. The agent stops, and Araf's stop path escalates it with the step log, as designed.
+- The 72-hour tool results are big (121k input tokens over 5 tool calls).
+- One output rejection too: `no cited change sets DestinationRule/ledger-service (destinationrules/ledger-service.yaml) trafficPolicy.connectionPool.http.http1MaxPendingRequests`.
+- Your call: trim the 72-hour tool results (for example, summaries instead of 4,320 points), or a separate budget for 72-hour runs.
+
+**Problem 2, H cannot cite our own failed rollback.** The AI names it, but both tries are rejected:
+- `output: roll_back@2026-12-03T02:02:00+06:00 changed DestinationRule/ledger-service, not platform_action/DestinationRule/ledger-service`
+- `output: evidence IDs not found in this run: roll_back@2026-12-03T02:02:00+06:00`
+- So H ends NEEDS_REVIEW with the question "Which change event or revision (not in the current evidence index) set ...", where the statement wants an escalation that names our own action.
+- It looks like the platform's own actions are missing from the evidence index, or have a different object name there.
+
+These are for your README section too: A costs about 68k tokens and 42 s. All three agree with the rules on the cause.
+
 ### 4 Dec, 6:58 PM. From Sayem, to Muhon: skip step 1, start on R7 and R9 now
 
 Only Sayem's laptop has the Anthropic key, so **I will run A, H and I with Claude here** and post the numbers (tokens, steps, agreement with the rules) for your README section.
