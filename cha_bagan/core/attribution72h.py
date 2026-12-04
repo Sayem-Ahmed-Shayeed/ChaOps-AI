@@ -56,6 +56,7 @@ from .models import (
     IntentReading,
     LogLine,
     ProducedBy,
+    Run,
     ServiceInfo,
     Severity,
     SeverityLevel,
@@ -1215,3 +1216,49 @@ def _narrative(root: Phase, view: ChangeView, fields: list[CauseField], herrings
     if herrings:
         text += " Not the cause: " + "; ".join(f"{f.field.split('.')[-1]} ({f.note})" for f in herrings) + "."
     return text
+
+
+# --------------------------------------------------------------------------- one call for the pipeline
+
+
+def timeline_of(window_start: datetime, window_end: datetime, counters: Sequence[CounterSeries]) -> Timeline:
+    """The scrape grid from the run's own window: point i is window_start + i steps.
+
+    The step is the window length divided by the number of points (72 h over 4320 points is 60 s).
+    """
+    points = max((len(c.values) for c in counters), default=0)
+    if points <= 0:
+        raise ValueError("no counter series: a 72-hour run needs at least one")
+    seconds = (window_end - window_start).total_seconds()
+    step = round(seconds / points)
+    if step <= 0 or abs(step * points - seconds) > step:
+        raise ValueError(f"the window ({seconds:g} s) does not fit {points} points of a whole number of seconds")
+    return Timeline(window_start, step, points)
+
+
+def edge_slo(config: SloConfig) -> ServiceSlo:
+    """The objective users feel: the service marked edge_path, else the only one. Never chosen by name."""
+    edges = [svc for svc in config.services.values() if svc.edge_path]
+    if len(edges) == 1:
+        return edges[0]
+    if len(config.services) == 1:
+        return next(iter(config.services.values()))
+    raise ValueError("mark exactly one service edge_path: true in slo.yaml")
+
+
+def analyse_run_72h(
+    run: Run,
+    evidence: EvidenceBundle,
+    config: SloConfig,
+    *,
+    directory: Mapping[str, ServiceInfo] | None = None,
+) -> Analysis72h:
+    """Everything `analyse_72h` does, from what the Part II loader returns.
+
+    `run.context` is the fixture's own context (alert rules, mesh, the verification setting).
+    The result has no severity when nothing is wrong now (J): open no incident then, and show
+    `latent_risks` instead. When the attribution is declined (P), open the incident in NEEDS_REVIEW
+    with `attribution.missing_evidence`.
+    """
+    timeline = timeline_of(run.window_start, run.window_end, evidence.counters)
+    return analyse_72h(evidence, timeline, edge_slo(config), config, context=run.context, directory=directory)
