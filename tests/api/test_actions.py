@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import json
+import shutil
+import sqlite3
+
 import pytest
 from fastapi.testclient import TestClient
 
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.api.main import create_app
 from cha_bagan.app import commands
+from cha_bagan.paths import fixtures_dir
+from cha_bagan.worker import jobs
 from cha_bagan.worker.jobs import process_next_action, process_next_job
 
 SRE = {"X-Actor": "sumaiya", "X-Role": "sre"}
@@ -238,3 +244,67 @@ def test_undoing_a_deliberate_mitigation_makes_it_worse_and_escalates(client, db
     assert after["verification"]["cause_removed"] is False
     assert "recovery_verified" not in _types(client, after)
     assert _close(client, after).json()["error"] == "VERIFICATION_REQUIRED"
+
+
+def test_an_action_that_cannot_run_escalates_and_the_worker_carries_on(client, db):
+    incident = _incident(client, db)
+    action = _action(incident)
+    _approve(client, incident, action)
+    _run(client, incident, action)
+    slo = client.get("/api/slo").json()
+    slo["services"]["renamed"] = slo["services"].pop("payments-api")
+    client.put("/api/slo", json=slo, headers=ENGINEER)
+
+    assert process_next_action(Store(db)) is True
+
+    after = _get(client)
+    assert after["status"] == "ESCALATED"
+    assert after["plan"]["actions"][0]["state"] == "failed"
+    assert "action_executed" not in _types(client, after)
+    assert process_next_action(Store(db)) is False
+
+
+def test_a_busy_database_leaves_the_action_queued_for_the_next_pass(client, db, monkeypatch):
+    incident = _incident(client, db)
+    action = _action(incident)
+    _approve(client, incident, action)
+    _run(client, incident, action)
+
+    def locked(*_args):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(jobs, "execute", locked)
+    assert process_next_action(Store(db)) is False
+    monkeypatch.undo()
+
+    assert process_next_action(Store(db)) is True
+    assert _get(client)["status"] == "VERIFYING"
+
+
+def test_a_failing_pass_does_not_stop_the_worker(client, db, monkeypatch):
+    def broken(_store):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(jobs, "process_next_job", broken)
+
+    assert jobs.run_once(Store(db)) is False
+
+
+def test_a_reason_in_the_message_alone_does_not_make_a_rollback_worse(client, db, tmp_path, monkeypatch):
+    """The judges rewrite commit messages. "Worse" needs evidence that something is near its limit."""
+    fixtures = tmp_path / "fixtures"
+    shutil.copytree(fixtures_dir(), fixtures)
+    path = fixtures / "corrected" / "scenario-A.compact.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for revision in data["config_revisions"]:
+        if str(revision.get("current_value")) in ("20", "10"):
+            revision["message"] = "lower the pool because the ledger database is overloaded"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setenv("CHA_BAGAN_FIXTURES", str(fixtures))
+    incident = _incident(client, db)
+    assert incident["attribution"]["intent"]["reading"] == "deliberate_mitigation"
+
+    preview = client.post(f"/api/incidents/{incident['id']}/whatif",
+                          json={"action_id": _action(incident)["id"]}, headers=SRE).json()
+
+    assert preview["verdict"] == "recovers"

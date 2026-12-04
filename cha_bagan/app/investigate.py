@@ -47,7 +47,7 @@ from cha_bagan.core.models import (
 )
 from cha_bagan.paths import REPO_ROOT
 
-from .part2 import is_72_hour
+from .part2 import blast_72h, is_72_hour
 from .planning import gate, world
 from .settings_values import agent_config
 
@@ -70,14 +70,17 @@ def rules_view(store: Store, run: Run, config: SloConfig, sli: SliResult, burn: 
 def _impact(
     store: Store, run: Run, config: SloConfig, sli: SliResult, burn: BurnResult, attribution: Attribution
 ) -> tuple[BlastRadius, Severity]:
-    blast = compute_blast_radius(
-        store.requests(run.run_id),
-        store.series(run.run_id),
-        _directory(run),
-        run.context.get("edge_path"),
-        attribution,
-        exclusions=config.exclusions,
-    )
+    if is_72_hour(run):
+        blast = blast_72h(run, sli, attribution, _directory(run))
+    else:
+        blast = compute_blast_radius(
+            store.requests(run.run_id),
+            store.series(run.run_id),
+            _directory(run),
+            run.context.get("edge_path"),
+            attribution,
+            exclusions=config.exclusions,
+        )
     return blast, assign_severity(burn, blast, attribution, sli=sli)
 
 
@@ -149,7 +152,7 @@ def investigate(
         safety=config.safety,
         blast=rules_blast,
         world=world(run, config, evidence),
-        context=run.context if analysis else {},
+        context=run.context,
         attribution=rules if analysis else None,
     )
     agent_context = AgentContext(

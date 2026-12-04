@@ -15,7 +15,7 @@ import time
 from cha_bagan.adapters.config_files import database_path
 from cha_bagan.adapters.store.sqlite import Store
 
-from .jobs import process_next_action, process_next_job
+from .jobs import run_once
 
 POLL_SECONDS = 1
 
@@ -27,8 +27,7 @@ def main() -> None:
     print("worker: started. Analysis jobs and approved actions.", flush=True)
     try:
         while True:
-            busy = process_next_action(store)
-            if not process_next_job(store) and not busy:
+            if not run_once(store):
                 time.sleep(POLL_SECONDS)
     except KeyboardInterrupt:
         print("worker: stopped", flush=True)

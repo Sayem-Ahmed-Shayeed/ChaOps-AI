@@ -435,5 +435,5 @@ class Store:
     def outbox_pending(self, item_id: int, tx: sqlite3.Connection) -> bool:
         return tx.execute("SELECT 1 FROM outbox WHERE id = ? AND status = 'pending'", (item_id,)).fetchone() is not None
 
-    def finish_outbox(self, item_id: int, tx: sqlite3.Connection) -> None:
-        tx.execute("UPDATE outbox SET status = 'done' WHERE id = ?", (item_id,))
+    def finish_outbox(self, item_id: int, tx: sqlite3.Connection, status: str = "done") -> None:
+        tx.execute("UPDATE outbox SET status = ? WHERE id = ?", (status, item_id))

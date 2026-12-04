@@ -5,7 +5,8 @@ and the simulator provides it. Everything it produces is labelled "simulated". I
 the attributed cause and the run's own context, never from a scenario letter.
 
 Done: invalid value, healthy value restored, self-heal revert with the controller's backoff
-list, a Git change the controller does not fight, undoing a deliberate mitigation ("worse").
+list, a Git change the controller does not fight, undoing a deliberate mitigation
+while a trace shows the protected resource near its limit ("worse").
 
 TODO(Tomal): interval controllers (Flux), deny windows.
 """
@@ -24,9 +25,19 @@ from cha_bagan.core.models import (
     SimPoint,
     SimResult,
     SimVerdict,
+    TraceSpan,
 )
 
 _BACKOFF = (2, 6, 18, 54, 162, 300)
+
+
+def near_limit(spans: Sequence[TraceSpan]) -> str | None:
+    """A resource the traces show at 90% of its limit or more, in words, or None."""
+    for span in spans:
+        used, cap = span.attributes.get("db.pool.in_use"), span.attributes.get("db.pool.max")
+        if isinstance(used, (int, float)) and isinstance(cap, (int, float)) and cap and used / cap >= 0.9:
+            return f"{span.service} database pool is at {used:g}/{cap:g} ({span.id})"
+    return None
 
 
 def simulate(
@@ -38,6 +49,7 @@ def simulate(
     controllers: Sequence[Mapping[str, Any]] | None,
     repository: str | None,
     intent: Intent | None = None,
+    saturated: str | None = None,
 ) -> SimResult:
     """What this action would do. It changes nothing."""
     start = SimPoint(0, broken_rate, "before the action")
@@ -58,12 +70,12 @@ def simulate(
             "the action does not restore the values the cause changed",
         )
 
-    if intent is not None and intent.reading is IntentReading.DELIBERATE_MITIGATION:
+    if saturated and intent is not None and intent.reading is IntentReading.DELIBERATE_MITIGATION:
         # Modelled assumption: whatever the limit was holding back returns and the failures double
         worse = min(1.0, broken_rate * 2)
         return SimResult(
             [start, SimPoint(10, worse, "the load the limit was holding back returns")], worse, None, SimVerdict.WORSE,
-            "this undoes a deliberate mitigation: " + "; ".join(intent.reasons),
+            f"this undoes a deliberate mitigation while the {saturated}",
         )
 
     controller = owned_by_self_heal(list(controllers or []), repository)

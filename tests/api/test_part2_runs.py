@@ -94,3 +94,14 @@ def test_every_part2_file_and_variant_loads_and_analyses(client, db):
         _analyse(client, db, scenario)
 
     assert len(ids) > 12
+
+
+def test_the_blast_radius_of_a_72_hour_run_agrees_with_what_users_saw(client, db):
+    incident = _incident(client, db, "I")
+
+    visible = incident["indicator"]["user_visible"]
+    blast = incident["blast_radius"]
+    assert (blast["user_visible"]["requests"], blast["user_visible"]["errors"]) == (visible["total"], visible["errors"])
+    roles = {s["service"]: s["role"] for s in blast["services"]}
+    assert roles["gateway-edge"] == "affected"
+    assert any(edge["state"] == "failing" for edge in blast["topology"]["edges"])
