@@ -2,7 +2,7 @@
 // request, and the same change as one kubectl command for a live cluster. From the incident's history.
 
 import { useState } from "react";
-import { DiffView } from "../../components/DiffView";
+import { changedLines, DiffView } from "../../components/DiffView";
 import { Badge, Card } from "../../components/ui";
 import type { HistoryEvent } from "../../types";
 
@@ -37,6 +37,61 @@ function download(name: string, text: string) {
   a.download = name;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** The file on GitHub as of the fix's commit (the same commit as the local one), or null when not published. */
+function fileUrl(published: Published | undefined, change: GitChange): string | null {
+  if (!published?.commit_url || !change.commit || !change.path) return null;
+  return published.commit_url.replace(/\/commit\/[0-9a-f]+$/, `/blob/${change.commit}/${change.path}`);
+}
+
+/** The file and the line numbers the fix changed, old value to new, each linked to its line on GitHub. */
+function WhereItChanged({ diff, fileUrl }: { diff: string; fileUrl: string | null }) {
+  const lines = changedLines(diff);
+  if (!lines.length) return null;
+  const files = [...new Set(lines.map((l) => l.file))];
+  return (
+    <div className="mt-3 rounded-md border border-line bg-stone-50 px-3 py-2.5">
+      <p className="label-mono">Where it changed</p>
+      {files.map((file) => (
+        <div key={file} className="mt-1.5">
+          <p className="font-mono text-[12.5px] font-medium text-stone-900">{file}</p>
+          <ul className="mt-1 space-y-0.5">
+            {lines
+              .filter((l) => l.file === file)
+              .map((l) => (
+                <li key={`${l.line}-${l.field}`} className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
+                  {fileUrl ? (
+                    <a
+                      href={`${fileUrl}#L${l.line}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-16 shrink-0 font-mono text-leaf-800 underline underline-offset-2"
+                      title="This line on GitHub, as of the fix"
+                    >
+                      line {l.line}
+                    </a>
+                  ) : (
+                    <span className="w-16 shrink-0 font-mono text-stone-500">line {l.line}</span>
+                  )}
+                  <span className="font-mono text-stone-800">{l.field}</span>
+                  <span className="font-mono">
+                    {l.before !== null && <span className="text-red-700">{l.before}</span>}
+                    {l.before !== null && l.after !== null && <span className="text-stone-400"> → </span>}
+                    {l.after !== null && <span className="font-medium text-leaf-800">{l.after}</span>}
+                    {l.after === null && <span className="text-stone-500"> (removed)</span>}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+      <p className="mt-1.5 text-[11.5px] text-stone-500">
+        These lines hold the broken setting. Line numbers are in the file after the fix
+        {fileUrl ? ", and each opens that line on GitHub." : "."}
+      </p>
+    </div>
+  );
 }
 
 export function GitChangeCard({ incidentId, events }: { incidentId: string; events: HistoryEvent[] | undefined }) {
@@ -111,6 +166,7 @@ export function GitChangeCard({ incidentId, events }: { incidentId: string; even
               Not on GitHub: {published.error}. The commit is in the local repository.
             </p>
           ) : null}
+          {change.diff && <WhereItChanged diff={change.diff} fileUrl={fileUrl(published, change)} />}
           {change.diff && <DiffView diff={change.diff} />}
         </>
       )}
