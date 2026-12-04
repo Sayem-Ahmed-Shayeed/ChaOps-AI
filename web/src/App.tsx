@@ -7,6 +7,7 @@ import { bstTime } from "./format";
 import { IncidentBoard } from "./pages/IncidentBoard";
 import { IncidentPage } from "./pages/IncidentPage";
 import { ScenarioRunner } from "./pages/ScenarioRunner";
+import { ScorecardPage } from "./pages/ScorecardPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 // The app shell: brand, navigation, data source, API status, BST clock and the role switcher.
@@ -155,7 +156,7 @@ export default function App() {
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/platform" element={<Placeholder title="Platform health" note="API copies, worker, queue, AI breaker, alerts" />} />
             <Route path="/judge" element={<Placeholder title="Judge mode" note="New seed, edit a commit, inject text, advance the clock" />} />
-            <Route path="/scorecard" element={<Placeholder title="Scorecard" note="Every scenario against the expected answers" />} />
+            <Route path="/scorecard" element={<ScorecardPage />} />
             <Route path="*" element={<Placeholder title="Not found" note="This page does not exist." />} />
           </Routes>
         </main>

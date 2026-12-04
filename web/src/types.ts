@@ -388,3 +388,20 @@ export interface ScenarioInfo {
   title: string | null;
   path: string;
 }
+
+/** One line of GET /scorecard: a scenario checked against the organisers' expected answer. */
+export interface ScorecardCheck {
+  scenario: string;
+  /** "part1" (original), "corrected", "both" or "part2" (72-hour data and R). */
+  reading: string;
+  name: string;
+  status: "pass" | "fail" | "todo";
+  detail: string;
+}
+
+export interface Scorecard {
+  totals: { pass: number; fail: number; todo: number };
+  checks: ScorecardCheck[];
+  ran_at: string;
+  seconds: number;
+}
