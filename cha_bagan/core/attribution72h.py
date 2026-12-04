@@ -72,6 +72,7 @@ from .models import (
     TraceSpan,
     Wording,
 )
+from .saga import Commit
 
 LOOKBACK_MINUTES = 180  # how far back a symptom start is searched
 BASELINE_MINUTES = 1440  # the day before the lookback is each series' own normal
@@ -407,6 +408,32 @@ def _git_object(path: str) -> tuple[str, str]:
         return "unknown", "unknown"
     stem = parts[-1].rsplit(".", 1)[0]
     return _KIND_BY_DIR.get(parts[-2].lower(), parts[-2]), stem
+
+
+def git_commits(changes: Sequence[ChangeEvent]) -> list[Commit]:
+    """Part II: the Git change events as commits, one per SHA and file, for `saga.choose_git_edit`."""
+    by_key: dict[tuple[str, str], Commit] = {}
+    for event in sorted(changes, key=lambda e: (e.at, e.id)):
+        d = event.data
+        if event.source is not ChangeSource.GIT or not d.get("path"):
+            continue
+        path, sha = str(d["path"]), str(d.get("sha") or event.id)
+        kind, name = _git_object(path)
+        old = by_key.get((sha, path))
+        fields = (*old.fields, str(d["field"])) if old and d.get("field") else ((str(d["field"]),) if d.get("field") else ())
+        by_key[(sha, path)] = Commit(sha, old.change if old else event.id, event.at, f"{kind}/{name}", path, fields,
+                                     bool(d.get("is_emergency")) or bool(old and old.emergency))
+    return list(by_key.values())
+
+
+def git_repository(changes: Sequence[ChangeEvent], change_id: str | None = None) -> str | None:
+    """The repository a Git change lives in: the named change's own, or the one every Git change names."""
+    git = [c for c in changes if c.source is ChangeSource.GIT and c.data.get("repo")]
+    own = next((c for c in git if change_id and c.id == change_id), None)
+    if own:
+        return str(own.data["repo"])
+    repos = {str(c.data["repo"]) for c in git}
+    return repos.pop() if len(repos) == 1 else None
 
 
 def _text(value: Any) -> str | None:
