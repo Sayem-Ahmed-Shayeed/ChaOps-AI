@@ -28,6 +28,7 @@ class AppNotification {
     required this.data,
     required this.at,
     this.reply,
+    this.settled,
   });
 
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
@@ -40,6 +41,7 @@ class AppNotification {
         data: (j['data'] as Map?)?.cast<String, dynamic>() ?? const {},
         at: DateTime.parse('${j['at']}'),
         reply: j['reply'] == null ? null : Reply.fromJson((j['reply'] as Map).cast<String, dynamic>()),
+        settled: j['settled'] as String?,
       );
 
   final String id;
@@ -52,8 +54,12 @@ class AppNotification {
   final DateTime at;
   final Reply? reply;
 
-  /// Still waits for a person: not answered yet, and not itself an answer (the web's rule too).
-  bool get needsAnswer => reply == null && kind != 'author_replied';
+  /// Why it no longer needs anyone (its incident moved on, for example approved), or null while it still does.
+  final String? settled;
+
+  /// Still waits for a person: not answered, not settled by its incident moving on, and not itself an answer
+  /// (the web's rule too).
+  bool get needsAnswer => reply == null && settled == null && kind != 'author_replied';
 }
 
 class Cause {

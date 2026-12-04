@@ -63,6 +63,14 @@ class MessageTile extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: text.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
                   ),
+                ])
+              else if (item.settled case final settled?)
+                Row(spacing: 6, children: [
+                  Icon(Icons.check_circle_outline, size: 16, color: muted),
+                  Expanded(
+                    child: Text(settled,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: text.bodySmall?.copyWith(color: muted)),
+                  ),
                 ]),
             ],
           ),

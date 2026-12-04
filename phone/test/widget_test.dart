@@ -69,6 +69,8 @@ void main() {
     expect(AppNotification.fromJson(n('author_replied')).needsAnswer, isFalse);
     final reply = {'text': 'ok', 'actor': 'x', 'role': 'sre', 'at': '2026-12-05T04:01:00+06:00'};
     expect(AppNotification.fromJson(n('approval', reply: reply)).needsAnswer, isFalse);
+    final settled = n('approval')..['settled'] = 'No longer waiting: INC-0001 is now verifying.';
+    expect(AppNotification.fromJson(settled).needsAnswer, isFalse);
   });
 
   testWidgets('a short tap does not approve, holding does', (tester) async {
