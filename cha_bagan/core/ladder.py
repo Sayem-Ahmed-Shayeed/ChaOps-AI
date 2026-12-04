@@ -66,9 +66,16 @@ def is_known_invalid(field: str, value: str | None) -> bool:
 
 
 def owned_by_self_heal(controllers: Any, repository: str | None) -> dict[str, Any] | None:
-    """The self-healing controller whose path holds this repository, if any. A controller owns only its own path."""
+    """The self-healing controller whose path holds this repository, if any. A controller owns only its own path.
+
+    `self_heal: true` heals (Argo CD). A controller that reconciles on an `interval` (Flux) corrects drift on every
+    run unless it says `self_heal: false`.
+    """
     for controller in controllers or []:
-        if not isinstance(controller, Mapping) or not controller.get("self_heal"):
+        if not isinstance(controller, Mapping):
+            continue
+        heals = controller.get("self_heal")
+        if not (heals or (heals is None and controller.get("interval"))):
             continue
         path = str(controller.get("path", ""))
         if repository and path and (repository == path or repository.startswith(path.rstrip("/") + "/")):

@@ -375,6 +375,7 @@ class ChangeView:
     sync_ids: list[str] = dfield(default_factory=list)
     is_emergency_flag: bool = False
     note: str = ""
+    reapplied: list[tuple[datetime, str]] = dfield(default_factory=list)  # (when, event ID): a controller put it back
 
     @property
     def id(self) -> str:
@@ -495,7 +496,12 @@ def change_views(changes: Sequence[ChangeEvent]) -> list[ChangeView]:
     out = list(views.values())
     for sync in syncs:  # a sync of a commit is when that commit took effect
         target = next((v for v in out if v.source is ChangeSource.GIT and v.ref == sync.data.get("revision")), None)
-        if target is not None and sync.data.get("result", "Succeeded") == "Succeeded":
+        result = str(sync.data.get("result", "Succeeded"))
+        if target is not None and "drift" in result.lower():
+            # A reconcile that corrected drift put this commit's values back over a change made
+            # outside Git. It is not when the commit first took effect.
+            target.reapplied.append((sync.at, sync.id))
+        elif target is not None and result == "Succeeded":
             target.synced_at = max(target.synced_at or sync.at, sync.at)
             target.sync_ids.append(sync.id)
         else:
@@ -737,6 +743,14 @@ def verify_72h(attribution: Attribution | None, phases: Sequence[Phase], views: 
             break
     persisting = [s for p in phases for s in p.symptoms if s.active]
     hold = timedelta(seconds=verify.hold_seconds)
+    back = next(((at, sid) for at, sid in cause_view.reapplied if at > removed.effective_at), None)         if removed is not None and cause_view is not None else None
+    if back is not None:
+        undone = removed
+        return Verification72h(
+            "cause_present", None, None, None, [s.series_id for s in persisting], None,
+            "the controller undid the fix: put the fix in Git (a pull request it applies), never another direct change",
+            f"{undone.label} removed the cause outside Git, then {back[1]} at {_hhmm(back[0])} corrected the drift and put "
+            f"{cause_view.ref} back: the cause is in effect again")
     if removed is None:
         if root.active:
             return Verification72h("cause_present", None, None, None, [s.series_id for s in persisting], None,

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from cha_bagan.core.attribution72h import git_commits
+from cha_bagan.core.attribution72h import plan_inputs as a72_plan_inputs
 from cha_bagan.core.gates import window_span
 from cha_bagan.core.models import FieldSet
 from cha_bagan.core.saga import (
@@ -245,3 +246,31 @@ def test_a_daily_cron_window_is_placed_around_now() -> None:
 
 def test_an_unknown_time_zone_is_never_guessed() -> None:
     assert window_span({"schedule": "0 1 * * *", "duration": "3h", "timezone": "Nowhere/Atlantis"}, NOW) is None
+
+
+# --------------------------------------------------------------------------- a controller that undoes a fix made outside Git
+
+
+def test_a_fix_the_controller_put_back_is_not_a_removed_cause() -> None:
+    hits = []
+    for name in PLANNED:
+        _, analysis = analyse(name)
+        cause = analysis.attribution.cause
+        view = next((v for v in analysis.changes if cause.change_event in v.ids), None)
+        if view is not None and view.reapplied:
+            hits.append(name)
+            v = analysis.verification
+            assert v.verdict == "cause_present" and "put the fix in Git" in v.recommendation
+            assert "corrected the drift" in v.note
+            assert not a72_plan_inputs(analysis)  # so no load-shedding step: the cause is back, roll it back
+    assert hits, "at least one file has a controller re-applying the cause after a fix"
+
+
+def test_a_controller_that_reconciles_on_an_interval_heals_unless_it_says_not() -> None:
+    from cha_bagan.core.ladder import owned_by_self_heal
+
+    assert owned_by_self_heal([{"name": "flux", "path": "infra/mesh", "interval": "10m"}], "infra/mesh")
+    assert not owned_by_self_heal([{"name": "argocd", "path": "infra/mesh", "self_heal": False}], "infra/mesh")
+    assert not owned_by_self_heal([{"name": "flux", "path": "infra/mesh", "interval": "10m", "self_heal": False}],
+                                  "infra/mesh")
+    assert not owned_by_self_heal([{"name": "flux", "path": "infra/other", "interval": "10m"}], "infra/mesh")

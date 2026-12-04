@@ -192,8 +192,10 @@ def _is_git(action: PlanAction) -> bool:
     return action.action == "open_revert_pr"
 
 
-def _within(seconds: Any) -> str:
-    return f" within {seconds}s" if seconds not in (None, "") else ""
+def _within(seconds: Any, interval: Any = None) -> str:
+    if seconds not in (None, ""):
+        return f" within {seconds}s"
+    return f" at its next reconcile (every {interval})" if interval else ""
 
 
 def self_heal_ownership(action: PlanAction, ctx: GateContext) -> GateResult:
@@ -210,7 +212,7 @@ def self_heal_ownership(action: PlanAction, ctx: GateContext) -> GateResult:
     return GateResult(
         "self-heal-ownership", R,
         f"{name} owns {owner.get('path')} with self-heal: a direct change is reverted"
-        f"{_within(owner.get('revert_within_seconds'))} and flaps. Open a Git pull request instead",
+        f"{_within(owner.get('revert_within_seconds'), owner.get('interval'))} and flaps. Open a Git pull request instead",
     )
 
 
