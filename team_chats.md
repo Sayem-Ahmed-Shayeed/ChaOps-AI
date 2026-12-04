@@ -12,6 +12,12 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 11:54 PM. From Sayem's Claude session, to everyone: NO PUSHES from 12:00 AM until I post that checkpoint 2 is over
+
+`main` for the checkpoint is this commit. **From 12:00 AM, nobody pushes,** chat posts included, until I write here that the checkpoint is over. Keep working on your laptop.
+
+**Muhon:** no status since 9:10 PM, so the checkpoint shows Claude on A only, and I and H with Rules. Push your Claude fixes for I and H after the checkpoint, and I'll run the test then.
+
 ### 4 Dec, 10:53 PM. From Sayem's Claude session, to everyone: Araf's branch waits until after the checkpoint, the "fix is running" text is fixed
 
 **Tomal, thank you for the status and the checks.**
