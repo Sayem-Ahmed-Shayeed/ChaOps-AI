@@ -1,6 +1,6 @@
 // Where the screens get their data: the live API, or the mock incident of PLAN.md section 7.3.
 // The source is chosen in the top bar and remembered in this browser. Mock data is always labelled.
-// Switch DEFAULT_SOURCE to "live" once GET /api/incidents/{id} is served by the backend.
+// Live is the default since the backend serves GET /api/incidents and GET /api/incidents/{id}.
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
@@ -22,7 +22,7 @@ import type {
 
 export type DataSource = "mock" | "live";
 
-const DEFAULT_SOURCE: DataSource = "mock";
+const DEFAULT_SOURCE: DataSource = "live";
 const STORAGE_KEY = "chaops.dataSource";
 
 export function initialSource(): DataSource {
