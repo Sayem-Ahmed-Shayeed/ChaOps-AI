@@ -24,6 +24,7 @@ from cha_bagan.core.models import (
     ChangeSource,
     ConfigRevision,
     CounterSeries,
+    EvidenceBundle,
     IncidentDetail,
     LogLine,
     MetricSeries,
@@ -265,6 +266,9 @@ class Store:
             c for c in self._evidence(run_id, "changes")
             if (since is None or c.at >= since) and (sources is None or c.source in sources)
         ]
+
+    def evidence_bundle(self, run_id: str) -> EvidenceBundle:
+        return EvidenceBundle(run_id=run_id, **{kind: self._evidence(run_id, kind) for kind in _RECORDS})
 
     # ------------------------------------------------------------------- history (AuditStore port)
 

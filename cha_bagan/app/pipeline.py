@@ -11,9 +11,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
-from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TypeVar
 
 from cha_bagan.adapters.clock import ScenarioClock, WallClock
 from cha_bagan.adapters.fixtures.part1 import LoadedRun
@@ -22,6 +20,7 @@ from cha_bagan.core.budget import burn_rate, compute_burn
 from cha_bagan.core.config import ServiceSlo, SloConfig
 from cha_bagan.core.events import EventType, HistoryEvent
 from cha_bagan.core.models import (
+    BurnResult,
     IncidentDetail,
     IncidentState,
     Outcome,
@@ -33,7 +32,9 @@ from cha_bagan.core.models import (
     Window,
     to_jsonable,
 )
-from cha_bagan.core.sli import compare_paths, compute_sli, compute_sli_from_metrics
+from cha_bagan.core.sli import compute_sli, compute_sli_from_metrics, with_metrics_path
+
+from .investigate import investigate, rules_view
 
 STAGES: tuple[str, ...] = (
     "collect",
@@ -63,17 +64,6 @@ def observe(loaded: LoadedRun, config: SloConfig) -> SliResult:
     )
 
 
-T = TypeVar("T")
-
-
-def _when_built(call: Callable[[], T]) -> T | None:
-    """None while a Brain function is still a stub (NotImplementedError). It is used once it lands."""
-    try:
-        return call()
-    except NotImplementedError:
-        return None
-
-
 @dataclass(frozen=True)
 class AnalysisResult:
     incident_ids: list[str]
@@ -81,22 +71,20 @@ class AnalysisResult:
 
 
 def _measure(store: Store, run: Run, requests: list[RequestObservation], slo: ServiceSlo, config: SloConfig):
-    """The indicator, the burn (when built) and whether the two routes agree."""
+    """The indicator with its metric route, and the burn ladder."""
     sli = compute_sli(
         requests, config.exclusions, measured_at=slo.measured_at, window=Window(run.window_start, run.window_end)
     )
-    by_metrics = _when_built(lambda: compute_sli_from_metrics(store.series(run.run_id), config.exclusions))
-    paths = _when_built(lambda: compare_paths(sli, by_metrics, config.paths_tolerance))
-    burn = _when_built(
-        lambda: compute_burn(
-            sli,
-            slo,
-            config,
-            data_seconds=int((run.window_end - run.window_start).total_seconds()),
-            requests_per_second=run.requests_per_second,
-        )
+    by_metrics = compute_sli_from_metrics(store.series(run.run_id), config.exclusions)
+    with_metrics_path(sli, by_metrics, config.paths_tolerance)
+    burn = compute_burn(
+        sli,
+        slo,
+        config,
+        data_seconds=int((run.window_end - run.window_start).total_seconds()),
+        requests_per_second=run.requests_per_second,
     )
-    return sli, burn, paths
+    return sli, burn
 
 
 def _unready_pods(store: Store, run: Run) -> dict[str, list[str]]:
@@ -127,14 +115,32 @@ def recompute_open_incidents(
         if incident["status"] == IncidentState.RESOLVED.value or slo is None:
             continue
         run = store.get_run(incident["run_id"])
-        sli, burn, paths = _measure(store, run, store.requests(run.run_id), slo, config)
+        sli, burn = _measure(store, run, store.requests(run.run_id), slo, config)
         raw_burn = burn_rate(sli.raw.error_rate, slo)
         unready = _unready_pods(store, run).get(incident["service"], [])
         summary = _summary(incident["service"], sli, unready, raw_burn is None or raw_burn <= 1)
         incident.update(
             indicator=to_jsonable(sli), burn=to_jsonable(burn), summary=summary, version=incident["version"] + 1
         )
+        _, _, severity = rules_view(store, run, config, sli, burn)
+        before = incident["severity"]["level"]
+        incident["severity"] = to_jsonable(severity)
         store.update_incident(incident, tx)
+        if severity.level.value != before:
+            store.append(
+                HistoryEvent(
+                    event_type=EventType.SEVERITY_CHANGED,
+                    entity_type="incident",
+                    entity_id=incident["id"],
+                    incident_id=incident["id"],
+                    actor=actor,
+                    role=role,
+                    at=WallClock().now(),
+                    note=severity.reason,
+                    data={"level": severity.level.value},
+                ),
+                tx=tx,
+            )
         store.append(
             HistoryEvent(
                 event_type=EventType.INDICATOR_COMPUTED,
@@ -145,17 +151,17 @@ def recompute_open_incidents(
                 role=role,
                 at=WallClock().now(),
                 note="recomputed after a settings change: " + "; ".join(r.explanation for r in sli.exclusions),
-                data={"indicator": to_jsonable(sli), "burn": to_jsonable(burn), "paths": to_jsonable(paths)},
+                data={"indicator": to_jsonable(sli), "burn": to_jsonable(burn)},
             ),
             tx=tx,
         )
 
 
 def analyse_run(store: Store, run_id: str, config: SloConfig) -> AnalysisResult:
-    """Run the stages built so far (Collect and Observe) and open an incident when needed.
+    """Observe, open an incident when needed, then investigate it.
 
     Running it again for the same run opens nothing new, so a retried job is safe.
-    TODO(Tomal): Correlate, Attribute and the later stages.
+    TODO(Tomal): Remediate, Verify and Learn.
     """
     run = store.get_run(run_id)
     if run is None:
@@ -171,27 +177,35 @@ def analyse_run(store: Store, run_id: str, config: SloConfig) -> AnalysisResult:
     if slo is None:
         return AnalysisResult([], f"no objective is configured for {service!r}, so it needs manual review")
 
-    sli, burn, paths = _measure(store, run, requests, slo, config)
+    sli, burn = _measure(store, run, requests, slo, config)
     raw_burn = burn_rate(sli.raw.error_rate, slo)
     within = raw_burn is None or raw_burn <= 1
     if within and service not in unready:
         return AnalysisResult([], f"{service}: raw error rate {sli.raw.error_rate:.2%} is within the objective")
 
     summary = _summary(service, sli, unready.get(service, []), within)
+    incident_id = _open_incident(store, run, service, summary, sli, burn)
+    if store.incident(incident_id)["status"] == IncidentState.DETECTED.value:
+        investigate(store, incident_id, config, sli, burn)
+    return AnalysisResult([incident_id])
+
+
+def _open_incident(store: Store, run: Run, service: str, summary: str, sli: SliResult, burn: BurnResult) -> str:
+    """Record the detection, once per run."""
     now = WallClock().now()
     with store.transaction() as tx:
-        existing = store.incident_ids(run_id, tx=tx)
+        existing = store.incident_ids(run.run_id, tx=tx)
         if existing:
-            return AnalysisResult(existing)
+            return existing[0]
         incident = IncidentDetail(
             id=store.next_id("INC", tx),
-            run_id=run_id,
+            run_id=run.run_id,
             version=1,
             summary=summary,
             service=service,
             status=IncidentState.DETECTED,
-            # assign_severity needs the burn and the blast radius, which are not computed yet
-            severity=Severity(SeverityLevel.UNATTRIBUTED, "Severity not assessed yet: no cause has been analysed"),
+            # set by the investigation that follows
+            severity=Severity(SeverityLevel.UNATTRIBUTED, "Severity not assessed yet: the investigation is running"),
             opened_at=now,
             scenario_now=ScenarioClock.for_run(run).now(),
             reading=run.reading,
@@ -217,12 +231,11 @@ def analyse_run(store: Store, run_id: str, config: SloConfig) -> AnalysisResult:
                 tx=tx,
             )
 
-        record(EventType.INCIDENT_DETECTED, summary, run_id=run_id)
+        record(EventType.INCIDENT_DETECTED, summary, run_id=run.run_id)
         record(
             EventType.INDICATOR_COMPUTED,
             "; ".join(result.explanation for result in sli.exclusions),
             indicator=to_jsonable(sli),
             burn=to_jsonable(burn),
-            paths=to_jsonable(paths),
         )
-    return AnalysisResult([incident.id])
+    return incident.id

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from cha_bagan.adapters.store.sqlite import Store
+from cha_bagan.core.events import EventType
 from cha_bagan.core.models import to_jsonable
 
 from ..errors import not_found
@@ -31,6 +32,14 @@ def get_incident(incident_id: str, store: Store = Depends(get_store)) -> dict[st
     if incident is None:
         raise not_found("incident", incident_id)
     return incident
+
+
+@router.get("/incidents/{incident_id}/trajectory")
+def trajectory(incident_id: str, store: Store = Depends(get_store)) -> list[dict[str, Any]]:
+    """The agent's steps, in order, for the replay."""
+    if store.incident(incident_id) is None:
+        raise not_found("incident", incident_id)
+    return [e.data for e in store.incident_events(incident_id) if e.event_type is EventType.AGENT_STEP]
 
 
 @router.get("/history/{entity_id}")

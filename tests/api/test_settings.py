@@ -63,7 +63,7 @@ def test_changing_the_exclusions_recomputes_open_incidents_from_stored_data(clie
     assert after["indicator"]["user_visible"] != before["indicator"]["user_visible"]
     assert after["version"] == before["version"] + 1
     assert after["summary"] == "payments-api: 14.2% of user requests failing"
-    assert client.get("/api/history/INC-0001").json()[-1]["event_type"] == "indicator_computed"
+    assert "recomputed" in client.get("/api/history/INC-0001").json()[-1]["note"]
 
 
 @pytest.mark.parametrize(
