@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from cha_bagan.adapters.config_files import database_path
 from cha_bagan.adapters.resilience import breaker_for
 from cha_bagan.adapters.store.sqlite import Store
+from cha_bagan.adapters.telemetry_live import LiveTelemetryStore
 from cha_bagan.app import alerts
 from cha_bagan.app.live_state import HEARTBEAT_KEY, LLM_BREAKER_KEY
 
@@ -49,7 +50,7 @@ def _heartbeat_forever(store: Store, stop: threading.Event) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="worker: %(message)s")
-    store = Store(database_path())
+    store = LiveTelemetryStore(database_path())  # telemetry: fixture or live
     store.requeue_running_jobs()  # whatever was running when we last stopped
     beat(store)
     store.put_state(LLM_BREAKER_KEY, breaker_for("llm").snapshot(), datetime.now(UTC))

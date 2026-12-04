@@ -75,7 +75,7 @@ Most settings can also be changed live on the **Settings** page: the objective a
 | `make worker` | The worker: analysis jobs, approved actions, the heartbeat and the alert checks |
 | `make web` | The web app on http://localhost:5173. It proxies `/api` to port 8001 |
 | `make api2` | API copy 2 on port 8002 |
-| `make lb` | nginx on port 8080 in front of both API copies (needs nginx installed, see [Known limitations](#known-limitations)) |
+| `make lb` | Builds the web app, then nginx on http://localhost:8080: the app, with `/api` shared by both API copies. Needs nginx |
 | `make test` | All tests and the linter |
 | `make scorecard` | Every scenario checked against the organisers' expected answers |
 | `make check` | Tests, scorecard and the web build. Run before every merge |
@@ -185,7 +185,7 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 | R14 | Calibration, a post-incident report, reused corrections | One-click report in English or Bangla (incident page, "Open the full report"). **To write (Muhon):** calibration and corrections |
 | R15 | A bounded agent with tools, autonomy levels, human checkpoints, step log | Step replay card on every incident. Kill switch and autonomy on Settings |
 | R16 | Guardrails as code, five layers | Scenario R: each bad output is rejected by its named layer, shown in the step replay |
-| R17 | Two API copies behind a load balancer, a separate worker | **To write (Tomal)** |
+| R17 | Two API copies behind a load balancer, a separate worker | Start `make api`, `make api2`, `make worker` and `make lb`, then open http://localhost:8080. **Platform health**, **Copies seen**, lists both. Stop one with Ctrl+C: the app keeps working, and an action sent again still runs once. The list keeps a stopped copy, because it counts every copy the page has met |
 
 ## AI approach
 
@@ -282,6 +282,7 @@ ops/                  nginx config
 - **Anthropic API** (model `claude-haiku-5-5`), optional. Without a key the rules adapter answers, and every incident says so.
 - **Python packages** (see `pyproject.toml`): FastAPI, Uvicorn, Pydantic, PyYAML, the Anthropic Python SDK, python-multipart. For development: pytest, Ruff, HTTPX.
 - **Web packages** (see `web/package.json`): React, React DOM, React Router. For building: Vite, TypeScript, Tailwind CSS.
+- **nginx**, only for the load balancer (`make lb`). On macOS: `brew install nginx`.
 - **No other service.** SQLite is built into Python. The telemetry comes from the files in `fixtures/`.
 
 ## Attribution
@@ -297,7 +298,7 @@ Each owner checks their lines by 6:00 AM.
 
 - **Fixes run in a simulator**, not on a real cluster. Every result after an action is labelled simulated.
 - **R7, the live telemetry stack** (Prometheus, Loki, Tempo and the OpenTelemetry Collector): in progress (Muhon). Until it lands, telemetry comes from the recorded files through the same three ports.
-- **R17, two API copies behind a load balancer:** nginx is not installed on the demo laptop (Tomal).
+- **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own (Tomal).
 - **R11, fixes through Git:** in progress (Tomal and Araf). G's "open a revert PR" runs in the simulator.
 - **Part II plans run in the simulator**, which does not model retries. If M's held load-shedding step is approved, the simulation reports no change and the incident escalates (Araf, Tomal).
 - **The AI on 72-hour data** can go over the token budget (I: 111,256 of 100,000), and then the incident escalates with the step log (Muhon).
