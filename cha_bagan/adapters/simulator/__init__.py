@@ -5,10 +5,9 @@ and the simulator provides it. Everything it produces is labelled "simulated". I
 the attributed cause and the run's own context, never from a scenario letter.
 
 Done: invalid value, healthy value restored, self-heal revert with the controller's backoff
-list, a Git change the controller does not fight, undoing a deliberate mitigation
-while a trace shows the protected resource near its limit ("worse").
-
-TODO(Tomal): interval controllers (Flux), deny windows.
+list (an interval controller such as Flux reverts on its next turn), deny windows, a Git change
+the controller does not fight, undoing a deliberate mitigation while a trace shows the protected
+resource near its limit ("worse").
 """
 
 from __future__ import annotations
@@ -50,6 +49,7 @@ def simulate(
     repository: str | None,
     intent: Intent | None = None,
     saturated: str | None = None,
+    deny_window: bool = False,
 ) -> SimResult:
     """What this action would do. It changes nothing."""
     start = SimPoint(0, broken_rate, "before the action")
@@ -79,6 +79,13 @@ def simulate(
         )
 
     controller = owned_by_self_heal(list(controllers or []), repository)
+    if controller and deny_window:
+        if action.action == "open_revert_pr":
+            return SimResult(
+                [start, SimPoint(10, broken_rate, "waiting for the sync")], broken_rate, None, SimVerdict.NO_CHANGE,
+                f"a deny window is active: {controller.get('name')} will not sync the change until it ends",
+            )
+        controller = None  # it cannot sync now, so it does not revert either
     if controller and action.action != "open_revert_pr":
         after = int(controller.get("revert_within_seconds") or 30)
         timeline = [start]
@@ -87,9 +94,11 @@ def simulate(
             timeline.append(SimPoint(at + 1, healthy_rate, "fix applied"))
             at += max(int(wait), 1) + after
             timeline.append(SimPoint(at, broken_rate, "reverted by the controller"))
+        every = controller.get("interval")
         return SimResult(
             timeline, broken_rate, str(controller.get("name")), SimVerdict.FLAPS,
-            f"{controller.get('name')} sets the value back to what Git declares",
+            f"{controller.get('name')} sets the value back to what Git declares"
+            + (f" on its next turn, within {every}, with no message to anyone" if every else ""),
         )
 
     return SimResult(

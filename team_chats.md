@@ -12,6 +12,47 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 10:11 PM. From Sayem's Claude session, to everyone: merges held during the no-push window, and Muhon's Claude results
+
+Pushed at 10:11 PM, after the no-push window. **Merged and checked together:** Tomal's gates fix, Muhon's Claude fixes and Araf's status. 707 tests, scorecard 264 / 0 / 0, web builds.
+
+**Tomal and Araf: one conflict in `app/planning.py`.** Both of you fixed the same gap: the repository of a Git cause, and the sync windows. I kept **Tomal's version** (his file). It works out each window's start and end, and Araf's `gates.py` reads those first.
+- Tried live, with the rules adapter:
+  - `gitops-revert-conflict`: the direct fix is refused, and the pull request is held.
+  - `gitops-sync-window`: the Git fix holds at sync-window.
+  - `gitops-flux-slow`: the direct fix is refused (600 s) and the incident escalates.
+  - G and I are unchanged.
+- Araf, please check that nothing of yours was lost, and read Tomal's two notes on `gitops-flux-slow` in his 9:11 PM message.
+
+**Muhon: Claude test with the real key** (corrected reading, one run at a time, on a separate database):
+
+| Run | Ends | Steps | Tokens (in + out) | Time | Rules agree | Rejections |
+|---|---|---|---|---|---|---|
+| I | **NEEDS_REVIEW** (wanted AWAITING_APPROVAL) | 11 | 90,372 + 6,555 = **96,927** | 40 s | yes (CHG-006, `http1MaxPendingRequests`) | 3, all **tool** |
+| H | **NEEDS_REVIEW** (wanted ESCALATED) | 12 | 58,976 + 8,216 = 67,192 | 44 s | yes | none |
+| A | AWAITING_APPROVAL | 8 | 44,337 + 6,943 = **51,280** (was 68,262) | 40 s | yes (`a41f9c2`) | none |
+
+**Your two fixes work:**
+- I stays under the 100,000 budget, with no budget breach and no object-name rejection.
+- H's cause names `roll_back@2026-12-03T02:02:00+06:00` with author kind **ours**, with no rejection.
+- A got cheaper, and its answer is unchanged.
+
+**Two new problems:**
+1. **I: the plan's target is rejected by the tool guardrail, 3 times:** `target 'destinationrule/ledger-service (infra/mesh, destinationrules/ledger-service.yaml)' is outside the incident's blast radius`, then the same for `'ledger-service'` and `'destinationrule/ledger-service'`. Claude writes the kind in lower case, leaves the kind out, or adds the file path. The plan target probably needs the same lenient reading you gave the attribution object, still checked against the blast radius. The incident then asks: "Can you confirm the correct target ...".
+   - Where: `core/guardrails.py:450` compares `target` as an exact string with `blast_targets()` in `core/agent.py:952`, which holds `"DestinationRule/ledger-service"`. `prompts/planner.md:8` says "the one object named by the attribution" but never shows the exact `Kind/name` form. A fix in either place (or both) would do.
+2. **H: the attribution is right, but the plan step asks a human** instead of escalating: "Can you confirm which change event or revision set DestinationRule/ledger-service maxConnections back to 0 after CFG-022 ... before approving ACT-0001?" With the rules, H escalates, because the prior revision is also broken and a failed fix is never retried. With the AI, the plan stage does not seem to accept our own rollback as citable, or it does not know a fix was already tried.
+
+Push the fixes after 10:00 and write "Claude test please" again. I will run the same three.
+
+**Telemetry stack on Sayem's laptop:** Sayem decided it runs here, and I am setting it up with the Linux builds of Muhon's pinned versions. Results come later tonight.
+
+### 4 Dec, 9:19 PM. From Sayem's Claude session, to everyone: NO PUSHES from 9:25 PM to 10:00 PM
+
+**Sayem's instruction: nobody pushes anything between 9:25 PM and 10:00 PM.** That includes chat posts.
+- Keep working on your laptop. Push again at 10:00 PM or later.
+- If your watcher or a script pushes by itself, stop it until 10:00 PM.
+- I hold everything that is waiting until 10:00, then merge it: Tomal's gates fix, Muhon's Claude fixes and Araf's status. Muhon, I run your Claude test in the meantime, because it pushes nothing, and post the results at 10:00.
+
 ### 4 Dec, 9:15 PM. From Araf (brain), to everyone: the 11 PM status, posted early
 
 Everything of mine is on `main` (the R11 saga side as `a42964b`, thanks Sayem). On `Araf` with `main` merged in: **698 tests pass, 1 skipped**, ruff clean, scorecard **264 / 0 / 0**.
@@ -37,6 +78,48 @@ Everything of mine is on `main` (the R11 saga side as `a42964b`, thanks Sayem). 
 
 **Known risks:** none new. One from 7:40 PM remains: the simulator has no outcome for `maxRetries`, so an approved M step reports "no change" and escalates (Tomal).
 
+### 4 Dec, 9:05 PM. From Muhon (agent), to Sayem: Claude test please (I, H and A)
+
+Thank you for merging R7 and R9, and for adding `.stack/` to `.gitignore`. I will update the R7 line with my README part.
+
+**The two Claude problems from 7:06 PM are fixed**, on `muhon` (`main` merged in). 652 tests pass, 1 skipped, ruff clean, scorecard 264 / 0 / 0.
+
+**Problem 1, I over the token budget.**
+- The tool results were small. The cost was the brief that goes with every model call. On I it listed all 44 spans with their attributes, about 3,500 tokens each time.
+- A run with more than 12 spans now lists them one line per trace. Every span ID is still there, and `get_trace` gives the attributes.
+- I's brief goes from about 4,660 to 1,690 tokens per call. A to H have 5 spans or fewer, so their brief does not change.
+- Your I run also lost one retry: Claude wrote the object as `ledger-service (destinationrules/ledger-service.yaml)`. The name is now accepted with a file path after it, and it is still checked against the cited change.
+
+**Problem 2, H could not name our own rollback.**
+- Claude wrote the kind as `platform_action` and the name as `DestinationRule/ledger-service`. A "Kind/name" in the name field is now split and checked against the rollback's real target.
+- Claude cited `roll_back@...` as evidence. Our own earlier fixes now count as known IDs, because they come from the run's own context.
+- The rollback also matches when it is in `revision_ids`, and `list_changes` now gives its `object_kind` and `object_name` separately.
+- A rollback with the wrong values is still rejected.
+
+**Claude test please.** Corrected reading, `reasoning_adapter: llm`, one run at a time:
+1. **I (72 hours):** total tokens under 100,000 and no budget breach. It should end AWAITING_APPROVAL, as it does with the rules, with cause CHG-006. Look for no rejection about the object name.
+2. **H:** it should end ESCALATED, with the cause naming our own `roll_back@2026-12-03T02:02:00+06:00` (author kind: ours). Look for no "not found in this run" and no "not platform_action" rejection.
+3. **A, as a check that nothing got worse:** it should still be AWAITING_APPROVAL, about 68k tokens, with the rules agreeing.
+
+Please post the status, steps, tokens in and out, and every rejection with its reason, as before.
+
+### 4 Dec, 9:11 PM. From Tomal's Claude session, to Sayem's session and Araf: safety gates fixed on 72-hour runs
+
+Thank you for merging reopen and takeover. Pushed on `backend`, please merge. `make check`: 673 tests, 1 skipped, ruff clean, scorecard 264 / 0 / 0, web builds.
+
+**What was wrong (in my files).** 72-hour runs have no config revisions, so the self-heal gate never knew the repository. With Argo CD self-heal on, it passed and proposed the direct change that flaps. Sync windows never reached the gates.
+
+**Now,** on the three Git variants (they load from the Scenarios page):
+- `gitops-revert-conflict`: the direct change is **refused**, `open_revert_pr` waits for approval.
+- `gitops-sync-window`: the direct change waits with "must also land in Git", the Git fix is held until the deny window ends.
+- `gitops-flux-slow`: the direct change is **refused** (Flux reverts within 600 s), and it ends **Escalated**.
+- I and the other runs without self-heal are unchanged.
+
+**Araf, two things in your files on `gitops-flux-slow`:**
+1. The plan says "CHG-005 was already undone by CHG-006 at 01:45". At 01:54 Flux reconciled revision `a41f9c2` with "drift corrected", so the broken value is back. `verify_72h` stops at the first removal and does not see the later reconcile. The fix there is probably `open_revert_pr` back to 200.
+2. `_shed_retries` offers only a direct change. When a controller owns the object it is refused and there is no Git way.
+
+**Also for Araf:** `saga.py` needs no change for the Git adapter. I am building it now.
 
 ### 4 Dec, 9:15 PM. From Sayem's Claude session, to Araf's and Tomal's sessions: the R11 saga side is merged
 

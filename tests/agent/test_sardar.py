@@ -16,7 +16,7 @@ from cha_bagan.core.gates import GateContext
 from cha_bagan.core.models import AgentRole, AttributionStatus, Reading, Wording
 from cha_bagan.core.ports import ReasoningRequest, ReasoningUnavailable
 
-from .conftest import INCIDENT, ScriptedReasoning, attribution_a, happy_script
+from .conftest import INCIDENT, ScriptedReasoning, attribution_a, call_reply, happy_script, text_reply
 
 
 class Down:
@@ -240,6 +240,108 @@ def test_a_platform_action_with_other_values_is_rejected(agent_config):
     )
     attribution, violations = attribution_from_args(args, ctx, data.scenario_now, ProducedBy.AI)
     assert attribution is None and any("do not match" in v for v in violations)
+
+
+def _h_args(**cause_overrides):
+    from cha_bagan.core.agent import AgentContext, platform_actions
+
+    data = _input_h()
+    ctx = AgentContext("INC-0003", "RUN-H", "x", data.evidence, safety=data.safety, run_context=data.context)
+    [action] = platform_actions(ctx)
+    cause = {
+        "object_kind": "DestinationRule",
+        "object_name": "ledger-service",
+        "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+        "previous_value": "20",
+        "current_value": "0",
+        "change_ref": action["id"],
+        "revision_ids": [],
+    }
+
+    def fill(value):
+        return [fill(v) for v in value] if isinstance(value, list) else action["id"] if value == "<action>" else value
+
+    cause |= {k: fill(v) for k, v in cause_overrides.items()}
+    args = attribution_a(
+        "INC-0003",
+        failure_mode="no_healthy_upstream",
+        cause=cause,
+        evidence={"metrics": ["MET-H3"], "logs": ["LOG-H1"], "spans": ["SPN-H1"], "revisions": [action["id"]]},
+        distinguishing_signal=None,
+    )
+    return data, ctx, action, args
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        # what Claude wrote in Sayem's live H run: the whole target as the name
+        {"object_kind": "platform_action", "object_name": "DestinationRule/ledger-service"},
+        # the action cited among revision_ids instead of as change_ref
+        {"change_ref": None, "revision_ids": ["<action>"]},
+    ],
+)
+def test_our_own_rollback_is_accepted_however_the_model_writes_it(overrides):
+    from cha_bagan.core.agent import attribution_from_args
+    from cha_bagan.core.models import ProducedBy
+
+    data, ctx, action, args = _h_args(**overrides)
+    attribution, violations = attribution_from_args(args, ctx, data.scenario_now, ProducedBy.AI)
+    assert violations == []
+    cause = attribution.cause
+    assert (cause.object_kind, cause.object_name, cause.change_event) == ("DestinationRule", "ledger-service", action["id"])
+    assert cause.author_kind.value == "ours"
+
+
+def test_citing_our_own_rollback_as_evidence_passes_the_output_guardrail(agent_config):
+    data, _, action, args = _h_args(object_kind="platform_action", object_name="DestinationRule/ledger-service")
+    script = happy_script("INC-0003")
+    script[AgentRole.ATTRIBUTION] = [
+        call_reply(("propose_attribution", args)),
+        text_reply({"incident_id": "INC-0003", "summary": "our own rollback set maxConnections to 0"}),
+    ]
+    script[AgentRole.PLANNER] = [text_reply({"incident_id": "INC-0003", "summary": "no fix: escalate"})]
+    result = run_sardar(data, agent_config, primary=ScriptedReasoning(script))
+
+    rejected = [d.reason for s in result.steps for d in s.guardrail_decisions if d.verdict == "reject"]
+    assert not any("not found in this run" in r or "not platform_action" in r for r in rejected), rejected
+    assert result.attribution is not None and result.attribution.cause.change_event == action["id"]
+
+
+def test_a_part_ii_object_name_with_its_file_path_is_accepted():
+    from cha_bagan.core.agent import AgentContext, attribution_from_args
+    from cha_bagan.core.models import ProducedBy
+
+    data = _part2("scenario-I")
+    cause = data.rules_attribution.cause
+    ctx = AgentContext("INC-I", data.run_id, "x", data.evidence, run_context=dict(data.context))
+    args = attribution_a(
+        "INC-I",
+        cause={
+            "object_kind": cause.object_kind,
+            "object_name": f"{cause.object_name} (destinationrules/{cause.object_name}.yaml)",  # Sayem's live I run
+            "field": cause.field,
+            "previous_value": cause.previous_value,
+            "current_value": cause.current_value,
+            "change_ref": None,
+            "revision_ids": [cause.change_event],
+        },
+        evidence={"metrics": [data.evidence.counters[0].id], "logs": [], "spans": [], "revisions": []},
+        distinguishing_signal=None,
+    )
+    attribution, violations = attribution_from_args(args, ctx, data.scenario_now, ProducedBy.AI)
+    assert violations == [] and attribution.cause.object_name == cause.object_name
+
+
+def test_a_big_runs_brief_lists_every_span_id_one_line_per_trace():
+    from cha_bagan.core.agent import AgentContext, evidence_index
+
+    data = _part2("scenario-I")
+    ctx = AgentContext("INC-I", data.run_id, "x", data.evidence)
+    index = evidence_index(ctx, data.scenario_now)
+    assert all(span.id in index for span in data.evidence.spans)
+    assert "http.route" not in index  # attributes come from get_trace, not with every call
+    assert len(index) < 8000  # characters, about 1,600 tokens (it was about 17,000 characters)
 
 
 def test_without_the_run_context_a_platform_action_is_unknown(agent_config):
