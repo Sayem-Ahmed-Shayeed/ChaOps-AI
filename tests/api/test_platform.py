@@ -27,6 +27,30 @@ def test_ready_reports_its_checks() -> None:
     assert body["checks"]["fixtures"] == "ok"
 
 
+def test_ready_shows_the_database_the_worker_heartbeat_and_the_ai_breaker(tmp_path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from cha_bagan.adapters.store.sqlite import Store
+    from cha_bagan.api.main import create_app
+    from cha_bagan.app.live_state import LLM_BREAKER_KEY
+    from cha_bagan.worker.__main__ import beat
+
+    db = tmp_path / "platform.db"
+    fresh = TestClient(create_app(db_path=db))
+
+    checks = fresh.get("/api/ready").json()["checks"]
+    assert checks["db"] == "ok"
+    assert checks["worker_heartbeat_age_s"] is None  # no worker has started
+    assert checks["llm_breaker"] == "closed"
+
+    store = Store(db)
+    beat(store)
+    store.put_state(LLM_BREAKER_KEY, {"state": "open"}, datetime.now(UTC) - timedelta(seconds=5))
+    checks = fresh.get("/api/ready").json()["checks"]
+    assert 0 <= checks["worker_heartbeat_age_s"] < 5
+    assert checks["llm_breaker"] == "open"
+
+
 def test_the_catalogue_lists_both_readings_and_the_advanced_scenarios() -> None:
     items = client.get("/api/scenarios").json()
     keys = {(item["id"], item["reading"]) for item in items}

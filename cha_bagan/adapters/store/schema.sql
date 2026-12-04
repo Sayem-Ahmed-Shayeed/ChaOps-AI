@@ -99,3 +99,6 @@ CREATE TABLE IF NOT EXISTS outbox (
     role TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending'
 );
+
+-- Live facts the worker shares with every API copy: its heartbeat and the AI breaker. One row per key.
+CREATE TABLE IF NOT EXISTS platform_state (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);

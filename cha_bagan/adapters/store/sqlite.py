@@ -339,6 +339,22 @@ class Store:
         with self.transaction() as db:
             db.execute("UPDATE jobs SET status = 'queued' WHERE status = 'running'")
 
+    # ------------------------------------------------------------------- live platform state
+
+    def put_state(self, key: str, value: dict[str, Any], at: datetime) -> None:
+        with self.transaction() as db:
+            db.execute(
+                "INSERT INTO platform_state (key, value, at) VALUES (?, ?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value, at = excluded.at",
+                (key, json.dumps(value), at.isoformat()),
+            )
+
+    def get_state(self, key: str) -> tuple[dict[str, Any], datetime] | None:
+        rows = self._rows("SELECT value, at FROM platform_state WHERE key = ?", (key,))
+        if not rows:
+            return None
+        return json.loads(rows[0]["value"]), datetime.fromisoformat(rows[0]["at"])
+
     def job_summary(self) -> dict[str, dict[str, Any]]:
         """Jobs by status, with when the oldest of each was queued. Read by GET /platform."""
         rows = self._rows("SELECT status, COUNT(*) AS n, MIN(created_at) AS oldest FROM jobs GROUP BY status")

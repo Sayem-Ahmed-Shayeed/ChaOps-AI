@@ -11,8 +11,9 @@ from dataclasses import replace
 from cha_bagan.adapters.clock import ScenarioClock, WallClock
 from cha_bagan.adapters.reasoning import make_reasoning
 from cha_bagan.adapters.reasoning.rules import RulesContext, RulesReasoning
-from cha_bagan.adapters.resilience import FallbackSafeReasoning
+from cha_bagan.adapters.resilience import FallbackSafeReasoning, breaker_for
 from cha_bagan.adapters.store.sqlite import Store
+from cha_bagan.app.live_state import LLM_BREAKER_KEY
 from cha_bagan.core.agent import (
     AgentContext,
     compare_with_rules,
@@ -174,9 +175,10 @@ def investigate(
         return agent_config(store).autonomy.kill_switch
 
     context_for = lambda _id: rules_context  # noqa: E731
+    llm_breaker = breaker_for("llm")  # shared by every job in this process (PLAN.md 8.7)
     outcome, ai_unavailable = run_with_fallback(
         agent_context,
-        FallbackSafeReasoning(make_reasoning(agent.reasoning, context_for=context_for)),
+        FallbackSafeReasoning(make_reasoning(agent.reasoning, context_for=context_for, breaker=llm_breaker)),
         RulesReasoning(context_for),
         toolbox=evidence_toolbox(agent_context, agent.tools, clock.now),
         budgets=agent.budgets,
@@ -187,6 +189,8 @@ def investigate(
         should_stop=should_stop,
         prompts=load_prompts(REPO_ROOT / "prompts"),
     )
+
+    store.put_state(LLM_BREAKER_KEY, llm_breaker.snapshot(), WallClock().now())
 
     # The agent's answer when it gave one, otherwise the rules'
     attribution = outcome.attribution or rules
