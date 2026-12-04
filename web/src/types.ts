@@ -405,3 +405,12 @@ export interface Scorecard {
   ran_at: string;
   seconds: number;
 }
+
+/** POST /judge/seed: a fresh fixture set from the organisers' generator, with every check run on it. */
+export interface JudgeSeedResult {
+  seed: number;
+  data: { files: number; changed: number };
+  totals: { pass: number; fail: number; todo: number };
+  failed: ScorecardCheck[];
+  seconds: { generate: number; total: number };
+}

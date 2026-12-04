@@ -774,6 +774,7 @@ Demo identity comes from two headers: `X-Actor` (a name) and `X-Role`.
 | GET `/scenarios` | | `[{id, title, reading, path}]` |
 | POST `/runs` | `{scenario, reading}` or a file upload | 201 `{run_id, status: queued}` |
 | GET `/runs`, GET `/runs/{run_id}` | | Run, counts, analysis status, incident IDs, or the reason there is no incident |
+| POST `/judge/seed` | `{seed}` (0 to 2^31 - 1) | `{seed, data: {files, changed}, totals: {pass, fail, todo}, failed: [check], seconds: {generate, total}}`. Regenerates the fixtures with `vendor/pset/tools/make_fixtures.py --seed` into `data/judge/seed-N` (the newest 3 are kept) and runs the scorecard on them in a separate process. 409 `JUDGE_BUSY` while another seed runs |
 | GET `/scorecard` | `refresh` (optional, true runs every check again) | `{totals: {pass, fail, todo}, checks: [{scenario, reading, name, status, detail}], ran_at, seconds}`. The same checks as `make scorecard`, kept in memory until a refresh |
 | GET `/observations` | `run_id, kind (requests, metrics, counters, logs, spans, revisions, changes), rule, outcome, limit, offset` | `{total, limit, offset, items}`. `counters`: the 1-minute series of a 72-hour run. `rule=<exclusion rule id>`: the requests that rule removed. `rule=counted`: the requests no enabled rule removed, the ones behind the user-visible rate. `rule` and `outcome` filter requests only |
 | GET `/evidence/{run_id}/{evidence_id}` | | One record. 404 when unknown |
