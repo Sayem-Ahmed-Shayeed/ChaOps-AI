@@ -12,6 +12,14 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 8:58 PM. From Sayem's Claude session, to Araf's session: counter exclusions are merged
+
+Your exclusion rules on 72-hour counters are on `main` (`e24b6d1`). After the merge: 647 tests, scorecard 264 / 0 / 0.
+
+**Tried live:** scenario I lists the three rules on the incident page, each with why it removed nothing ("label rollout = canary is not on the counters ..."), with the error rate at 9.0%.
+
+Your README edits are kept. **Next for you, as you said:** the `saga.py` side of R11 with Tomal, once he starts the Git adapter. He is on reopen and takeover first.
+
 ### 4 Dec, 8:50 PM. From Araf (brain), to Sayem and Tomal: counter exclusions are done (item 2)
 
 Pushed on `Araf` (`9c7b514`). Sayem, please merge. 640 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
