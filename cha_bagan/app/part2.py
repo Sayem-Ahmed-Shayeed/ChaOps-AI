@@ -2,13 +2,27 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.core.attribution72h import Analysis72h, Timeline, analyse_72h, user_series
+from cha_bagan.core.blast import compute_blast_radius
 from cha_bagan.core.config import ServiceSlo, SloConfig
 from cha_bagan.core.evaluator72h import window_counts
-from cha_bagan.core.models import BurnResult, Counts, Run, ServiceInfo, SliResult, Window
+from cha_bagan.core.models import (
+    Attribution,
+    BlastRadius,
+    BurnResult,
+    Counts,
+    InternalImpact,
+    Outcome,
+    RequestObservation,
+    Run,
+    ServiceInfo,
+    SliResult,
+    UserVisibleImpact,
+    Window,
+)
 
 
 @dataclass
@@ -65,3 +79,31 @@ def observe_72h(store: Store, run: Run, config: SloConfig) -> Observed | str:
         evidence_ids=[s.id for s in series],
     )
     return Observed(analysis, analysis.attribution.victim_service or slo.service, sli, burn)
+
+
+def blast_72h(
+    run: Run, sli: SliResult, attribution: Attribution, directory: dict[str, ServiceInfo]
+) -> BlastRadius:
+    """The blast radius from the counter indicator, since these files have no request rows.
+
+    One stand-in failure tells the Brain's map that users are hurt. The counts shown are the
+    measured ones. Attempts and routes are not known from the counters, so they stay empty.
+    """
+    visible = sli.user_visible
+    stand_in = []
+    if visible.errors:
+        stand_in.append(
+            RequestObservation(
+                id="measured", ts=run.window_end, route="", service=attribution.victim_service or "",
+                outcome=Outcome.ERROR, attempt_number=1, is_canary=False, mesh_rejected=False, latency_ms=None,
+                phase="incident",
+            )
+        )
+    blast = compute_blast_radius(stand_in, [], directory, run.context.get("edge_path"), attribution)
+    return replace(
+        blast,
+        routes=[],
+        user_visible=UserVisibleImpact(visible.total, visible.errors, visible.error_rate),
+        internal=InternalImpact(0, 0, None),
+        amplification=None,
+    )

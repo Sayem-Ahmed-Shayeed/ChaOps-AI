@@ -13,7 +13,7 @@ from typing import Any
 
 from cha_bagan.adapters.clock import ScenarioClock, WallClock
 from cha_bagan.adapters.config_files import load_app
-from cha_bagan.adapters.simulator import simulate
+from cha_bagan.adapters.simulator import near_limit, simulate
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.core.budget import burn_rate
 from cha_bagan.core.events import EventType, HistoryEvent
@@ -265,14 +265,16 @@ def what_if(store: Store, incident: dict[str, Any], action: dict[str, Any]) -> S
     run = store.get_run(incident["run_id"])
     healthy = float(load_app().simulator.get("healthy_error_rate", 0.0007))
     attribution = from_json(Attribution, incident["attribution"])
+    evidence = store.evidence_bundle(run.run_id)
     return simulate(
         from_json(PlanAction, action),
         attribution.cause,
         broken_rate=incident["indicator"]["user_visible"]["error_rate"] or 0.0,
         healthy_rate=healthy,
         controllers=run.context.get("controllers"),
-        repository=repository(store.evidence_bundle(run.run_id)),
+        repository=repository(evidence),
         intent=attribution.intent,
+        saturated=near_limit(evidence.spans),
     )
 
 
@@ -308,6 +310,19 @@ def execute(store: Store, item: dict[str, Any]) -> None:
         _verify(store, change, result)
         change.save()
         store.finish_outbox(item["id"], tx)
+
+
+def fail_action(store: Store, item: dict[str, Any], reason: str) -> None:
+    """An action the worker could not run. Its transaction rolled back, so nothing was applied."""
+    with store.transaction() as tx:
+        change = Change(store, item["incident_id"], *WORKER, tx)
+        action = find_action(change.incident, item["plan_id"], item["action_id"])
+        if action is not None:
+            action["state"] = ActionState.FAILED.value
+        if change.status is IncidentState.EXECUTING:
+            change.move(Trigger.ACTION_FAILED, f"the action could not run and nothing was applied: {reason}")
+        change.save()
+        store.finish_outbox(item["id"], tx, status="failed")
 
 
 # ------------------------------------------------------------------- verification and closure
