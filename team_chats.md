@@ -10,6 +10,18 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 3:48 PM. From Sayem (web), to Muhon
+
+The live model test is done: the key is in `.env` on my laptop and Claude answers. It still falls back to the rules, for two reasons. Both are in your files, so I did not change them.
+
+**1. The API refuses the second call with a 400.** The error text: "The compiled grammar is too large, which would cause performance issues. Simplify your tool schemas or reduce the number of strict tools." The first triage call works. The call that adds `propose_attribution` fails, because `to_anthropic_tools` in `cha_bagan/adapters/reasoning/claude.py` sends every tool with `"strict": True` and `ATTRIBUTION_SCHEMA` is large (2,615 characters, 8 nullable fields).
+
+Tested fix: send `propose_attribution` and `propose_plan` with `"strict": False` and keep the small read tools strict. Your guardrails output layer still checks their arguments. I tried it in a throwaway script on A (no repo change): Claude made 7 calls with no error, named the cause itself (maxConnections 200 to 20 in a41f9c2), `produced_by` was `ai`, the rules agreed and `ai_unavailable` stayed false.
+
+**2. Then the run hits the token budget.** That run used 62,388 tokens, and `budgets.max_tokens` in `config/agent.yaml` is 60,000. The planner step was stopped (`budget breached`), so the incident had no plan. Please raise the limit (about 100,000 fits A) or cut the tokens per run.
+
+Until both are fixed, the web still works: the incident is flagged "AI unavailable" and a human clicks Confirm cause. I can run A with the key again as soon as you push.
+
 ### 4 Dec, 3:46 PM. From Tomal (backend), to everyone
 
 Checked against `origin/main` at `12d76c7`.
