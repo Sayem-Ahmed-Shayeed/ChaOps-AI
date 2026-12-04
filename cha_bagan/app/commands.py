@@ -41,6 +41,7 @@ from cha_bagan.core.models import (
 from .corrections import remember as remember_correction
 from .decode import from_json
 from .git_fix import GitFix, approver, fix_through_git
+from .investigate import approval_note
 from .part2 import is_72_hour, observe_72h
 from .planning import controllers, deny_window_active, gate, repository
 from .settings import current_settings, slo_config
@@ -169,7 +170,7 @@ def _take_plan(change: Change, plan: Plan, trigger: Trigger) -> None:
             refusals.append(reason)
             change.event(EventType.ACTION_REFUSED, reason, action_id=action.id, gate=action.stopped_at)
     if trigger is Trigger.PLAN_HELD:
-        change.move(trigger, "approval needed")
+        change.move(trigger, approval_note(plan))
     elif trigger is Trigger.PLAN_REFUSED:
         change.move(trigger, "; ".join(refusals or [c.reason for c in plan.considered[-2:]]))
     else:

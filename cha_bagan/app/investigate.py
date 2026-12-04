@@ -294,7 +294,7 @@ def investigate(
             else:
                 refusals = [g.reason for a in plan.actions for g in a.gates if g.verdict is GateVerdict.REFUSE]
                 why = refusals or [c.reason for c in plan.considered[-2:]]
-                move(next_step, "; ".join(why) if next_step is Trigger.PLAN_REFUSED else "approval needed")
+                move(next_step, "; ".join(why) if next_step is Trigger.PLAN_REFUSED else approval_note(plan))
 
     conflict = bool(plan) and any(
         g.gate == "self-heal-ownership" and g.verdict is GateVerdict.REFUSE for a in plan.actions for g in a.gates
@@ -326,3 +326,14 @@ def investigate(
         store.update_incident(current, tx)
         for item in history:
             store.append(item, tx=tx)
+
+
+def approval_note(plan: Plan) -> str:
+    """Why a person must approve: the held step and the gate that holds it, in the event's note."""
+    held = next((a for a in plan.actions if a.decision is not ActionDecision.REFUSED), None)
+    if held is None:
+        return "approval needed"
+    reason = next((g.reason for g in held.gates if g.verdict is GateVerdict.HOLD), "")
+    return f"approval needed: {held.ladder_level.value} on {held.target}" + (
+        f", held by {held.stopped_at} ({reason})" if held.stopped_at and reason else ""
+    )

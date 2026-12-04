@@ -8,6 +8,7 @@ import { type Lang, LanguageContext, saveLang, savedLang } from "./language";
 import { IncidentBoard } from "./pages/IncidentBoard";
 import { IncidentPage } from "./pages/IncidentPage";
 import { JudgePage } from "./pages/JudgePage";
+import { loadNotifications, MessagesPage } from "./pages/MessagesPage";
 import { PlatformPage } from "./pages/PlatformPage";
 import { ReportPage } from "./pages/ReportPage";
 import { ScenarioRunner } from "./pages/ScenarioRunner";
@@ -27,6 +28,7 @@ const ROLES: { id: Role; label: string }[] = [
 const PAGES = [
   { path: "/", label: "Incidents" },
   { path: "/scenarios", label: "Scenarios" },
+  { path: "/messages", label: "Messages" },
   { path: "/settings", label: "Settings" },
   { path: "/platform", label: "Platform health" },
   { path: "/judge", label: "Judge mode" },
@@ -50,6 +52,30 @@ function useApiHealth(): boolean | null {
     };
   }, []);
   return up;
+}
+
+/** Messages that still wait for a person's answer, for the count beside "Messages". Live data only. */
+function useUnanswered(source: DataSource): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (source !== "live") {
+      setCount(0);
+      return;
+    }
+    let alive = true;
+    const check = () => {
+      loadNotifications()
+        .then((items) => alive && setCount(items.filter((n) => !n.reply && n.kind !== "author_replied").length))
+        .catch(() => {});
+    };
+    check();
+    const timer = setInterval(check, 10000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [source]);
+  return count;
 }
 
 function useNow(ms: number): string {
@@ -79,6 +105,7 @@ export default function App() {
   const now = useNow(15000);
   const [role, setRole] = useState<Role>(getIdentity().role);
   const [source, setSource] = useState<DataSource>(initialSource);
+  const unanswered = useUnanswered(source);
   const [lang, setLangState] = useState<Lang>(() => savedLang() ?? "en");
   const setLang = (next: Lang) => {
     saveLang(next);
@@ -125,6 +152,14 @@ export default function App() {
                   }
                 >
                   {p.label}
+                  {p.path === "/messages" && unanswered > 0 && (
+                    <span
+                      className="ml-1 rounded-full bg-chai-500 px-1.5 text-[11px] font-semibold text-white"
+                      title={`${unanswered} message(s) wait for an answer`}
+                    >
+                      {unanswered}
+                    </span>
+                  )}
                 </NavLink>
               ))}
             </nav>
@@ -184,6 +219,7 @@ export default function App() {
             <Route path="/incidents/:id" element={<IncidentPage />} />
             <Route path="/incidents/:id/report" element={<ReportPage />} />
             <Route path="/scenarios" element={<ScenarioRunner />} />
+            <Route path="/messages" element={<MessagesPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/platform" element={<PlatformPage />} />
             <Route path="/judge" element={<JudgePage />} />

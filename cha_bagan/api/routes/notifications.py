@@ -1,0 +1,74 @@
+"""Notifications for the on-call phone and the web inbox (signature move 8). Owner: Tomal (written by Sayem).
+
+GET /notifications?since=SEQ polls: oldest first, so a client keeps the last seq it saw.
+POST /notifications/{id}/reply answers one. POST /incidents/{id}/ask-author drafts and records the
+question to the person who made the causal change. Nothing leaves this machine.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+
+from cha_bagan.adapters.reasoning.texts import LANGS
+from cha_bagan.adapters.store.sqlite import Store
+from cha_bagan.app import notifications, settings
+from cha_bagan.app.commands import Refused
+
+from ..errors import ApiError, not_found, validation_error
+from ..identity import OPERATORS, Identity, check_role, get_identity
+from ..store import get_store
+
+router = APIRouter(tags=["notifications"])
+
+
+class Reply(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class AskAuthor(BaseModel):
+    message: str = Field(default="", max_length=2000)
+    lang: str | None = None
+
+
+def _call(function, *args: Any) -> Any:
+    try:
+        return function(*args)
+    except Refused as refused:
+        if refused.code == "NOT_FOUND":
+            kind = "notification" if refused.detail.startswith("NTF-") else "incident"
+            raise not_found(kind, refused.detail) from None
+        raise ApiError(409, refused.code, "Refused", refused.detail) from None
+
+
+@router.get("/notifications")
+def list_notifications(
+    since: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500), store: Store = Depends(get_store)
+) -> list[dict[str, Any]]:
+    return store.notifications(since, limit)
+
+
+@router.post("/notifications/{notification_id}/reply")
+def reply(
+    notification_id: str,
+    body: Reply,
+    identity: Identity = Depends(get_identity),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    return _call(notifications.reply, store, notification_id, body.text, identity.actor, identity.role.value)
+
+
+@router.post("/incidents/{incident_id}/ask-author")
+def ask_author(
+    incident_id: str,
+    body: AskAuthor,
+    identity: Identity = Depends(get_identity),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    check_role(identity, OPERATORS)
+    lang = body.lang or str(settings.current_settings(store).get("language", "en"))
+    if lang not in LANGS:
+        raise validation_error("lang", f"must be one of {', '.join(LANGS)}")
+    return _call(notifications.ask_author, store, incident_id, body.message, lang, identity.actor, identity.role.value)

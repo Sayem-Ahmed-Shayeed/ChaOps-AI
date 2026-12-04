@@ -18,6 +18,7 @@ from .routes import (
     commands,
     incidents,
     judge,
+    notifications,
     observations,
     platform,
     platform_status,
@@ -41,7 +42,10 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     app.state.store = None  # opened on first use, see store.py
     install_error_handlers(app)
     telemetry.install(app)
-    for module in (platform, platform_status, scenarios, runs, incidents, settings, observations, commands, scorecard, judge, texts):
+    for module in (
+        platform, platform_status, scenarios, runs, incidents, settings, observations, commands, scorecard, judge, texts,
+        notifications,
+    ):
         app.include_router(module.router, prefix="/api")
     return app
 

@@ -1,0 +1,107 @@
+"""Signature move 8: the notifier subscribes to the event history and writes what needs a person."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+
+import pytest
+from fastapi.testclient import TestClient
+
+from cha_bagan.adapters.store.sqlite import Store
+from cha_bagan.api.main import create_app
+from cha_bagan.core.events import EventType, HistoryEvent
+from cha_bagan.worker.jobs import process_next_job
+
+SRE = {"X-Actor": "sumaiya", "X-Role": "sre"}
+ENGINEER = {"X-Actor": "rafi", "X-Role": "platform_engineer"}
+MANAGER = {"X-Actor": "nadia", "X-Role": "manager"}
+
+
+@pytest.fixture
+def db(tmp_path):
+    return tmp_path / "platform.db"
+
+
+@pytest.fixture
+def client(db):
+    client = TestClient(create_app(db_path=db))
+    client.put("/api/settings", json={"reasoning_adapter": "rules"}, headers=ENGINEER)
+    return client
+
+
+def _load(client, db, scenario: str) -> dict:
+    run = client.post("/api/runs", json={"scenario": scenario, "reading": "corrected"}, headers=SRE).json()["run_id"]
+    process_next_job(Store(db))
+    [incident_id] = client.get(f"/api/runs/{run}").json()["incident_ids"]
+    return client.get(f"/api/incidents/{incident_id}").json()
+
+
+def test_a_fix_waiting_for_approval_and_an_escalation_each_notify_once(client, db):
+    a = _load(client, db, "A")
+    h = _load(client, db, "H")
+
+    items = client.get("/api/notifications").json()
+
+    assert [(n["incident_id"], n["kind"]) for n in items] == [(a["id"], "approval"), (h["id"], "escalated")]
+    approval = items[0]
+    assert approval["id"] == "NTF-0001" and approval["title"] == f"{a['id']}: a fix waits for your approval"
+    assert approval["body"].startswith(f"{a['service']}, {a['severity']['level']}.")
+    assert approval["reply"] is None
+    assert [n["id"] for n in client.get("/api/notifications?since=1").json()] == ["NTF-0002"]
+
+
+def test_a_rolled_back_event_leaves_no_notification(db):
+    store = Store(db)
+    with pytest.raises(RuntimeError):
+        with store.transaction() as tx:
+            store.append(
+                HistoryEvent(
+                    event_type=EventType.STATUS_CHANGED, entity_type="incident", entity_id="INC-0009",
+                    incident_id="INC-0009", actor="x", role="sre", at=datetime.now(UTC),
+                    before={"status": "EXECUTING"}, after={"status": "ESCALATED"},
+                ),
+                tx=tx,
+            )
+            assert store.notification("NTF-0001", tx) is not None  # written with the event
+            raise RuntimeError("the state change failed")
+    assert store.notifications() == []
+
+
+def test_asking_the_author_notifies_them_and_their_answer_notifies_the_on_call(client, db):
+    a = _load(client, db, "A")
+
+    asked = client.post(f"/api/incidents/{a['id']}/ask-author", json={"message": "Was 20 intended?"}, headers=SRE)
+
+    assert asked.status_code == 200, asked.text
+    question = asked.json()
+    assert question["kind"] == "ask_author"
+    assert question["data"]["to"] == a["attribution"]["cause"]["author"]
+    assert question["body"].endswith("Was 20 intended?")
+
+    answer = client.post(f"/api/notifications/{question['id']}/reply", json={"text": "No, it was a typo"},
+                         headers={"X-Actor": "dev", "X-Role": "service_owner"})
+    assert answer.status_code == 200
+    assert answer.json()["reply"]["text"] == "No, it was a typo"
+    latest = client.get("/api/notifications").json()[-1]
+    assert (latest["kind"], latest["body"]) == ("author_replied", "No, it was a typo")
+    events = [e["event_type"] for e in client.get(f"/api/history/{a['id']}").json()]
+    assert "author_asked" in events and "author_replied" in events
+
+    again = client.post(f"/api/notifications/{question['id']}/reply", json={"text": "again"}, headers=SRE)
+    assert (again.status_code, again.json()["error"]) == (409, "ALREADY_REPLIED")
+
+
+def test_there_is_nobody_to_ask_when_the_cause_is_our_own_fix(client, db):
+    h = _load(client, db, "H")
+    response = client.post(f"/api/incidents/{h['id']}/ask-author", json={}, headers=SRE)
+    assert (response.status_code, response.json()["error"]) == (409, "NO_AUTHOR")
+
+
+def test_only_an_operator_may_ask_the_author(client, db):
+    a = _load(client, db, "A")
+    assert client.post(f"/api/incidents/{a['id']}/ask-author", json={}, headers=MANAGER).status_code == 403
+
+
+def test_an_unknown_notification_is_not_found(client):
+    response = client.post("/api/notifications/NTF-0404/reply", json={"text": "hi"}, headers=SRE)
+    assert response.status_code == 404

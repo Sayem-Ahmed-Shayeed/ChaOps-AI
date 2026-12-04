@@ -165,6 +165,7 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 - **Full autonomy (L3)**: load **D** and it waits for approval. In **Settings**, set **Roll back** to **L3** and load D again: Sardar runs the fix itself and verifies it. Set it back to **L2**. At most 3 such fixes run in an hour. `make reset` clears the count.
 - **The human steps in**: on a fix that waits for approval, write a note and press **Take over**. The incident goes to Needs review, and confirming the cause makes a new plan with a new ID. On a resolved incident, press **Reopen**: the first closure stays on the page, marked "Closed earlier, then reopened". On an escalated incident, **Resume** asks Sardar for a new plan. A fix that already ran is never proposed again.
 - **Restart**: stop the API and the worker, start them again, and refresh. Every incident, closure note and timeline is still there.
+- **Messages**: every incident that waits for approval, needs a review or is escalated writes a message, with the step and the gate that holds it. On A's cause card, press **Ask the author**: Sardar drafts the question to the person who made the change. Switch **Acting as** to Service owner and answer it in **Messages**: the answer goes on the timeline and the on-call person gets a message.
 
 ## Where to see each requirement
 
@@ -248,6 +249,7 @@ _This section was written by Sayem's Claude session from the code, on 5 Dec at 2
 - **Worker** (`cha_bagan/worker/`, a separate process): analysis jobs and approved actions from the outbox. It runs the safety gates again right before an action, so the kill switch or a new human change still stops it. A request sent twice runs once. Its heartbeat every 2 s feeds `/api/ready` and the "worker stalled" alert.
 - **Simulator and what-if** (`adapters/simulator/`): what a fix would do, built from the cause and the run's context, never from a scenario letter. It covers invalid values, a restored healthy value, a controller that reverts a direct change (with its backoff, or on its interval for Flux), deny windows, undoing a deliberate mitigation while a resource is near its limit, and a retry budget that sheds a retry storm. Every result is labelled simulated.
 - **Git remediation** (`adapters/git_remediation/`, `app/git_fix.py`): with Remediation = Git, an approved pull-request fix is a real commit on a branch of a local repository, then CI checks, a merge and a simulated sync, each with an undo (Araf's saga).
+- **Notifier** (`adapters/notifier/`): an observer of the event history. The store hands it every event inside the event's own transaction, and it writes a message when one needs a person (awaiting approval, escalated, needs review, a question to the author and the answer). So a message exists exactly when its event does. `GET /api/notifications?since=`, `POST /api/notifications/{id}/reply` and `POST /api/incidents/{id}/ask-author` (`tests/api/test_notifications.py`).
 - **Resilience** (`adapters/resilience.py`): a circuit breaker, a bulkhead and a retry budget around Claude and around each live telemetry backend. A breaker opens after 3 failures in a row, and the rules or the recorded files answer while it is open. A bulkhead caps the calls in flight, and a retry budget allows one retry of a timeout or server error only while retries stay under 20% of the calls in the last minute (`tests/adapters/test_resilience.py`).
 
 _This section was written by Sayem's Claude session from the code, on 5 Dec at 2 AM._
@@ -258,6 +260,7 @@ The web app in `web/` (React, Vite, TypeScript, Tailwind) shows every decision w
 
 - **Incident board** and **incident page**, in the order of the four questions: the error rate with its exclusions, the burn ladder, the cause with evidence and the ruled-out list, the victim versus culprit map, the plan with the safety gates strip, "Did it work?", the step replay and the timeline. Every number opens the source rows it came from, and warns in red when they do not match.
 - **Sardar explains**, at the top of every incident, with an EN / বাংলা switch in the header, and a **one-click report** that downloads as Markdown or prints to PDF.
+- **Messages** with a count in the header, and **Ask the author** on the cause card (signature move 8, without the phone).
 - **Scenarios** (including R in one click), **Settings** with live recompute, **Platform health** (signature move 7), **Judge mode** with any seed (signature move 5) and the **Scorecard** page (signature move 6).
 - Docs: [the C4 diagram](docs/c4.md), [the rules of evidence](docs/evidence.md), [the problem explained](docs/problem-explained.md) and [the speech](docs/speech.md).
 
@@ -329,7 +332,7 @@ ops/                  nginx config
 - **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own.
 - **Take over** works from Planning, Awaiting approval and Executing. It does not interrupt an investigation that is still running: the kill switch does that.
 - **Resilience** (circuit breaker, bulkhead, retry budget) guards the two adapters that call out: Claude and each live telemetry backend. The Git adapter works on a local repository and has none.
-- **Phone notifications** are not built. Nothing is sent to a person's phone.
+- **Notifications stay on this machine.** They are in **Messages** and at `GET /api/notifications`. The Flutter phone app that would poll them is not built, and nothing is sent by e-mail or SMS. "Ask the author" records the question and the answer, and the author answers by acting as a service owner in the same app.
 - **Corrections** are kept only for **Confirm cause** and **Decline**, which a reviewer can press while a cause is proposed or in review. On Part II runs a correction is found again by its change event ID only, not by object and field.
 - **Bangla** covers Sardar's explanation and the report. The rest of the screen is in English.
 - **Read-only mode** when the database is down is planned, not built. The platform page says "Database down".

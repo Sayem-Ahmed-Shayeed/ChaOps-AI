@@ -111,3 +111,17 @@ CREATE TABLE IF NOT EXISTS alert_history (
     at TEXT NOT NULL,
     detail TEXT NOT NULL
 );
+
+-- Messages for a person: the on-call phone and the web inbox (signature move 8). The notifier writes one
+-- when an event needs a human, in the same transaction as the event (outbox), so none is lost or doubled.
+CREATE TABLE IF NOT EXISTS notifications (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_seq INTEGER UNIQUE,
+    incident_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    data TEXT NOT NULL,
+    at TEXT NOT NULL,
+    reply TEXT
+);
