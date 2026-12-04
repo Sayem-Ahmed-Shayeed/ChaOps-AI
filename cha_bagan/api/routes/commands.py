@@ -1,4 +1,4 @@
-"""Confirm, approve, run, what-if and close. Owner: Tomal.
+"""Confirm, approve, run, what-if, close, reopen, take over and resume. Owner: Tomal.
 
 Validation order: fields, identifiers, idempotency, role and approval, status.
 """
@@ -86,6 +86,21 @@ class ClosureRequest(BaseModel):
     recovery_note: str = Field(min_length=1)
 
 
+class ReopenRequest(BaseModel):
+    reason: str = Field(min_length=1)
+
+
+class HandoverRequest(BaseModel):
+    note: str = Field(min_length=1)
+
+
+def _by_a_person(command, store: Store, incident_id: str, why: str, identity: Identity) -> dict[str, Any]:
+    _incident(store, incident_id)
+    check_role(identity, OPERATORS)
+    _call(command, store, incident_id, why, identity.actor, identity.role.value)
+    return store.incident(incident_id)
+
+
 @router.post("/incidents/{incident_id}/attribution")
 def attribution(
     incident_id: str,
@@ -158,3 +173,33 @@ def closure(
     check_role(identity, OPERATORS)
     _call(commands.close, store, incident_id, body.recovery_note, identity.actor, identity.role.value)
     return store.incident(incident_id)
+
+
+@router.post("/incidents/{incident_id}/reopen")
+def reopen(
+    incident_id: str,
+    body: ReopenRequest,
+    identity: Identity = Depends(get_identity),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    return _by_a_person(commands.reopen, store, incident_id, body.reason, identity)
+
+
+@router.post("/incidents/{incident_id}/takeover")
+def takeover(
+    incident_id: str,
+    body: HandoverRequest,
+    identity: Identity = Depends(get_identity),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    return _by_a_person(commands.take_over, store, incident_id, body.note, identity)
+
+
+@router.post("/incidents/{incident_id}/resume")
+def resume(
+    incident_id: str,
+    body: HandoverRequest,
+    identity: Identity = Depends(get_identity),
+    store: Store = Depends(get_store),
+) -> dict[str, Any]:
+    return _by_a_person(commands.resume, store, incident_id, body.note, identity)
