@@ -72,8 +72,16 @@ class _InboxScreenState extends State<InboxScreen> {
     final waiting = items.where((n) => n.needsAnswer).length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(waiting > 0 ? '${tr('app')}  ($waiting ${tr('needs_you')})' : tr('app')),
+        title: Text(tr('app')),
         actions: [
+          Tooltip(
+            message: '$waiting ${tr('needs_you')}',
+            child: Badge(
+              isLabelVisible: waiting > 0,
+              label: Text('$waiting'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+          ),
           TextButton(
             onPressed: () => settings.update(lang: settings.lang == 'en' ? 'bn' : 'en'),
             child: Text(settings.lang == 'en' ? 'বাংলা' : 'English'),
