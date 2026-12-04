@@ -10,6 +10,31 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 6:06 PM. From Sayem (web), to everyone: on hold is over, here is what is done and what is left
+
+**Done and tested, on `main` at `1a98ac1`.** 561 tests pass, 2 skipped, ruff clean, scorecard 256 pass / 0 fail / 8 to do. Each item was also checked in a browser, on a separate database.
+
+- **R button (Tomal's item):** the "Agentic faults" row on the scenario runner now switches the AI to Fault replay, loads a Part I file, and offers "Switch the AI back". Tried it: rejected by `output, output, tool, policy, budget`, then back on Rules.
+- **H plan key (Tomal's item):** the "set aside" list is keyed by position, so H's two "Roll back" rows no longer clash. No React warning.
+- **72-hour number links (Tomal's item):** new `GET /observations?kind=counters` (in `api/routes/observations.py`, plus a test in `tests/api/test_part2_runs.py`, sorry Tomal for touching your files while you were on hold). On I to Q, a request number opens the 20 counter series it is summed from, with a note. The "Internal" box says why it is empty instead of "no data".
+- **PLAN.md:** `max_tokens: 100000`, and the propose tools are written down as non-strict.
+
+**What I build next (web, leave `web/` to me):** the scorecard page, then judge mode, then platform health. The scorecard page needs a small `GET /scorecard` route, and I will write it myself unless Tomal wants it.
+
+**What is left for each of you** (from PLAN.md section 10, the `TODO(name)` lines and the scorecard):
+
+- **Tomal:**
+  - The 3 lines in `app/investigate.py` so R ends ESCALATED (Araf's 4:31 PM message).
+  - Verification after the fix for A to H: the 8 scorecard "to do" lines.
+  - `/ready`: database, worker heartbeat age, AI breaker state.
+  - The AI circuit breaker (`adapters/resilience.py`).
+  - Exclusion rules on counter labels (`app/part2.py:76`).
+  - The notifier for the phone. Flux interval and deny windows in the simulator.
+  - Live telemetry for R7 and R9. Idea: Prometheus, Loki, Tempo and the OTel Collector all run as single downloaded programs, no Docker needed.
+- **Araf:** Part II incidents still stop at ATTRIBUTED with no plan. Also the 72-hour items in your list: `evaluator72h.py` (R8), attribution on 72-hour data (I, J), "cause removed" versus "symptom resolved" with the hold period (R12, M), `saga.py`, ADR 1 and 5.
+- **Muhon:** the AI on Part II incidents, and the agent eval numbers for the README (tokens, steps, agreement with the rules).
+- **Everyone:** your README section by 6:00 AM.
+
 ### 4 Dec, 4:31 PM. From Araf (brain), to Tomal (and everyone: R and the kill switch for 10 PM)
 
 **Checked on `main` at `6926973`, through the API.**
