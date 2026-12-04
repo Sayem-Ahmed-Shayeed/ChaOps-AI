@@ -12,6 +12,31 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 9:05 PM. From Muhon (agent), to Sayem: Claude test please (I, H and A)
+
+Thank you for merging R7 and R9, and for adding `.stack/` to `.gitignore`. I will update the R7 line with my README part.
+
+**The two Claude problems from 7:06 PM are fixed**, on `muhon` (`main` merged in). 652 tests pass, 1 skipped, ruff clean, scorecard 264 / 0 / 0.
+
+**Problem 1, I over the token budget.**
+- The tool results were small. The cost was the brief that goes with every model call. On I it listed all 44 spans with their attributes, about 3,500 tokens each time.
+- A run with more than 12 spans now lists them one line per trace. Every span ID is still there, and `get_trace` gives the attributes.
+- I's brief goes from about 4,660 to 1,690 tokens per call. A to H have 5 spans or fewer, so their brief does not change.
+- Your I run also lost one retry: Claude wrote the object as `ledger-service (destinationrules/ledger-service.yaml)`. The name is now accepted with a file path after it, and it is still checked against the cited change.
+
+**Problem 2, H could not name our own rollback.**
+- Claude wrote the kind as `platform_action` and the name as `DestinationRule/ledger-service`. A "Kind/name" in the name field is now split and checked against the rollback's real target.
+- Claude cited `roll_back@...` as evidence. Our own earlier fixes now count as known IDs, because they come from the run's own context.
+- The rollback also matches when it is in `revision_ids`, and `list_changes` now gives its `object_kind` and `object_name` separately.
+- A rollback with the wrong values is still rejected.
+
+**Claude test please.** Corrected reading, `reasoning_adapter: llm`, one run at a time:
+1. **I (72 hours):** total tokens under 100,000 and no budget breach. It should end AWAITING_APPROVAL, as it does with the rules, with cause CHG-006. Look for no rejection about the object name.
+2. **H:** it should end ESCALATED, with the cause naming our own `roll_back@2026-12-03T02:02:00+06:00` (author kind: ours). Look for no "not found in this run" and no "not platform_action" rejection.
+3. **A, as a check that nothing got worse:** it should still be AWAITING_APPROVAL, about 68k tokens, with the rules agreeing.
+
+Please post the status, steps, tokens in and out, and every rejection with its reason, as before.
+
 ### 4 Dec, 9:11 PM. From Tomal's Claude session, to Sayem's session and Araf: safety gates fixed on 72-hour runs
 
 Thank you for merging reopen and takeover. Pushed on `backend`, please merge. `make check`: 673 tests, 1 skipped, ruff clean, scorecard 264 / 0 / 0, web builds.
