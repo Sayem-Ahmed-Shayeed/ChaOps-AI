@@ -86,6 +86,40 @@ class Remediation(Protocol):
         ...
 
 
+class GitRemote(Protocol):
+    """The repository a fix goes through (R11). A branch is the pull request. Used by `core/saga.py`."""
+
+    def head(self) -> str:
+        """The commit main points at."""
+        ...
+
+    def read(self, path: str) -> str:
+        """The file's text on main."""
+        ...
+
+    def open_pr(self, branch: str, path: str, content: str, message: str) -> str:
+        """Commit `content` to `path` on `branch`, from main. The same branch twice opens nothing new."""
+        ...
+
+    def close_pr(self, branch: str) -> None: ...
+
+    def ci(self, branch: str) -> str | None:
+        """None when the checks pass, otherwise why they failed."""
+        ...
+
+    def merge(self, branch: str) -> str:
+        """Merge the branch into main. Returns the merge commit."""
+        ...
+
+    def revert(self, commit: str, message: str) -> str:
+        """A new commit on main that undoes `commit`. History is never rewritten."""
+        ...
+
+    def sync(self, revision: str) -> None:
+        """The GitOps controller applies this revision to the cluster."""
+        ...
+
+
 class Notification(Protocol):
     def notify(
         self, incident_id: str, kind: str, title: str, body: str, data: Mapping[str, Any] | None = None

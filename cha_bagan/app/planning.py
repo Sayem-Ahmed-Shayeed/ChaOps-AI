@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from cha_bagan.adapters.clock import ScenarioClock
+from cha_bagan.core.attribution72h import git_repository
 from cha_bagan.core.config import AgentConfig, SloConfig
 from cha_bagan.core.gates import GateContext, apply_decision, evaluate_gates, known_values
 from cha_bagan.core.models import BlastRadius, Cause, EvidenceBundle, GateDecision, PlanAction, Run
@@ -22,8 +23,11 @@ def world(run: Run, config: SloConfig, evidence: EvidenceBundle) -> dict:
     }
 
 
-def repository(evidence: EvidenceBundle) -> str | None:
-    return evidence.revisions[0].repository if evidence.revisions else None
+def repository(evidence: EvidenceBundle, cause: Cause | None = None) -> str | None:
+    """Where the causal object is declared: the config revisions (Part I), else the cause's Git change (Part II)."""
+    if evidence.revisions:
+        return evidence.revisions[0].repository
+    return git_repository(evidence.changes, cause.change_event if cause else None)
 
 
 def gate(
@@ -52,7 +56,8 @@ def gate(
         approved_hashes=set(approved_hashes),
         human_principals=context.get("human_principals"),
         declared_emergency_pattern=context.get("declared_emergency_pattern"),
-        repository=repository(evidence),
+        repository=repository(evidence, cause),
+        sync_windows=list(context.get("sync_windows") or []),
         in_scope_objects=canary,
     )
     decision = evaluate_gates(action, gate_context)

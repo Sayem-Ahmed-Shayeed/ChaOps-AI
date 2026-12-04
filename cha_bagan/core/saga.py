@@ -1,14 +1,25 @@
 """R5 and R11: commands with an undo, run as a saga (statement section 19). Owner: Araf.
 
-A fix through Git is several steps: open the pull request, pass CI, merge, sync, verify. When a
-step fails, the steps already done are undone in reverse order.
+A fix through Git is several steps: open the pull request, pass CI, merge, sync. When a step
+fails, the steps already done are undone in reverse order. Verifying the recovery is not a saga
+step: when a fix that restored the known-good value does not help, undoing it would bring the
+bad value back. The platform's own verification decides, and a failed fix escalates (R6).
+
+Which edit the pull request makes is a Brain decision too (`choose_git_edit`): a plain revert
+only when nothing later touched the object, one field when a later commit did, so a later
+emergency commit on the same file is kept. Nothing when that field was changed again since.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import re
+from collections.abc import Callable, Iterable, MutableMapping, Sequence
 from dataclasses import dataclass
 from dataclasses import field as dfield
+from datetime import datetime
+
+from .models import Cause, CauseField, ConfigRevision, FieldSet
+from .ports import GitRemote
 
 
 @dataclass
@@ -40,16 +51,24 @@ def _noop(kind: str, step: str, detail: str) -> None:
     return None
 
 
-def run_saga(steps: list[Step], record: Recorder = _noop) -> SagaResult:
+def run_saga(steps: list[Step], record: Recorder = _noop, done_before: Iterable[str] = ()) -> SagaResult:
     """Run the steps in order. On a failure, compensate the completed steps in reverse.
 
     `record` is called for every step and every compensation, so the caller writes one history
     event each. A compensation that fails is recorded and the others still run: the incident
     must then escalate, because the world is in a state nobody chose.
+
+    `done_before` names the steps a previous run already recorded as executed (a worker that
+    stopped half way). They are not run again, but a later failure still undoes them.
     """
     result = SagaResult()
     done: list[Step] = []
+    already = set(done_before)
     for step in steps:
+        if step.name in already:
+            done.append(step)
+            result.completed.append(step.name)
+            continue
         try:
             if not step.precondition():
                 raise RuntimeError(f"precondition of step '{step.name}' is not met")
@@ -72,3 +91,201 @@ def run_saga(steps: list[Step], record: Recorder = _noop) -> SagaResult:
         result.completed.append(step.name)
         record("executed", step.name, "")
     return result
+
+
+# --------------------------------------------------------------------------- which edit the pull request makes (R11)
+
+
+@dataclass(frozen=True)
+class Commit:
+    """A Git commit that changed one object, as a fix needs to know it."""
+
+    ref: str  # the commit SHA
+    change: str  # the change event or revision ID that recorded it
+    at: datetime
+    target: str  # "Kind/name"
+    path: str
+    fields: tuple[str, ...]
+    emergency: bool = False
+
+
+@dataclass(frozen=True)
+class GitEdit:
+    mode: str  # "revert": nothing later touched the object; "field": only the cause's fields; "refuse"
+    target: str
+    path: str | None
+    sets: list[FieldSet]
+    expect: list[FieldSet]  # the values the file must still hold, or the fix is stale
+    reason: str
+    revert_of: str | None = None  # the cause's commit
+    kept: list[str] = dfield(default_factory=list)  # later commits on the same object, left as they are
+
+
+def revision_commits(revisions: Sequence[ConfigRevision]) -> list[Commit]:
+    """Part I: one commit per SHA, with every field it changed."""
+    by_sha: dict[str, Commit] = {}
+    for r in sorted(revisions, key=lambda r: r.committed_at):
+        old = by_sha.get(r.commit_sha)
+        fields = (*old.fields, r.field) if old else (r.field,)
+        by_sha[r.commit_sha] = Commit(r.commit_sha, old.change if old else r.id, r.committed_at,
+                                      f"{r.object_kind}/{r.object_name}", r.path, fields, r.is_emergency or bool(old and old.emergency))
+    return list(by_sha.values())
+
+
+def choose_git_edit(cause: Cause, commits: Sequence[Commit]) -> GitEdit:
+    """The smallest edit that undoes the cause and nothing else.
+
+    - Nothing later touched the object: revert the cause's commit.
+    - A later commit changed other fields of the same object (an emergency hotfix, say): set only
+      the cause's fields back. A plain revert would conflict or carry the later commit back.
+    - A later commit changed one of the cause's own fields: restoring it would undo that change.
+      Refuse, and a human decides.
+    """
+    target = f"{cause.object_kind}/{cause.object_name}"
+    fields = [f for f in cause.fields if f.field] or (
+        [CauseField(cause.field, cause.previous_value, cause.current_value, None)] if cause.field else [])
+    sets = [FieldSet(f.field, f.previous_value) for f in fields if f.previous_value is not None]
+    expect = [FieldSet(f.field, f.current_value) for f in fields if f.current_value is not None]
+    own = next((c for c in commits if cause.change_event and cause.change_event in (c.change, c.ref)), None)
+    path = own.path if own else next((c.path for c in commits if c.target == target), None)
+
+    def edit(mode: str, reason: str, kept: list[str] | None = None) -> GitEdit:
+        return GitEdit(mode, target, path, sets if mode != "refuse" else [], expect, reason,
+                       own.ref if own else None, kept or [])
+
+    if not sets:
+        return edit("refuse", f"no earlier value of {target} is recorded, so there is nothing known-good to restore")
+    if path is None:
+        return edit("refuse", f"no commit in Git declares {target}: the fix cannot go through Git")
+    since = own.at if own else cause.changed_at
+    later = [c for c in commits if c.target == target and c is not own and (since is None or c.at > since)]
+    names = {s.field for s in sets}
+    clash = next((c for c in later if names & set(c.fields)), None)
+    if clash:
+        field = sorted(names & set(clash.fields))[0]
+        return edit("refuse", f"{field} was changed again by {clash.ref}{' (an emergency)' if clash.emergency else ''} "
+                              f"after the cause: restoring it would undo that change. A human decides")
+    restored = ", ".join(f"{s.field.split('.')[-1]} = {s.to_value}" for s in sets)
+    if later:
+        labels = [f"{c.ref}{' (emergency)' if c.emergency else ''}" for c in later]
+        return edit("field", f"set {restored} only: {', '.join(labels)} changed {target} later and stays as it is",
+                    [c.ref for c in later])
+    return edit("revert", f"revert {own.ref if own else cause.change_event}: nothing changed {target} since, so {restored}")
+
+
+# --------------------------------------------------------------------------- one field in a YAML file, nothing else
+
+
+_LINE = re.compile(r"^(?P<indent>\s*)(?P<dash>-\s+)?(?P<key>[A-Za-z0-9_.\-/]+):(?P<gap>\s*)(?P<value>[^#]*?)(?P<tail>\s+#.*)?$")
+
+
+def _paths(text: str) -> list[tuple[int, str, re.Match[str]]]:
+    """(line number, dotted key path, match) for every `key: value` line of a block-style YAML document."""
+    out, stack = [], []  # stack of (indent, key)
+    for number, line in enumerate(text.split("\n")):
+        if not line.strip() or line.lstrip().startswith("#") or line.strip() == "---":
+            continue
+        m = _LINE.match(line)
+        if not m:
+            continue
+        indent = len(m.group("indent")) + (len(m.group("dash")) if m.group("dash") else 0)
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        stack.append((indent, m.group("key")))
+        out.append((number, ".".join(k for _, k in stack), m))
+    return out
+
+
+def _find(text: str, field: str) -> tuple[int, re.Match[str]]:
+    hits = [(n, m) for n, path, m in _paths(text) if path == field or path.endswith("." + field)]
+    if len(hits) != 1:
+        raise KeyError(f"{field} is {'not in the file' if not hits else 'in the file more than once'}")
+    return hits[0]
+
+
+def read_field(text: str, field: str) -> str | None:
+    """The value of a dotted field (a suffix of the key path, so `spec.` may be left out). None when absent."""
+    try:
+        _, m = _find(text, field)
+    except KeyError:
+        return None
+    return m.group("value").strip().strip("\"'")
+
+
+def set_field(text: str, field: str, value: str) -> str:
+    """The same text with one value changed. Order, comments, quotes and every other line are kept."""
+    number, m = _find(text, field)
+    old = m.group("value").strip()
+    quote = old[0] if old[:1] in ("'", '"') else ""
+    lines = text.split("\n")
+    gap = m.group("gap") or " "
+    lines[number] = f"{m.group('indent')}{m.group('dash') or ''}{m.group('key')}:{gap}{quote}{value}{quote}{m.group('tail') or ''}"
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- the saga of a fix through Git
+
+
+def branch_for(idempotency_key: str) -> str:
+    """The pull request's branch. The same key always names the same branch, so a retry opens nothing new."""
+    return "cha-bagan/" + re.sub(r"[^A-Za-z0-9._-]+", "-", idempotency_key).strip("-")[:80]
+
+
+def git_fix_saga(repo: GitRemote, edit: GitEdit, idempotency_key: str,
+                 state: MutableMapping[str, str] | None = None) -> list[Step]:
+    """Open the pull request, CI, merge, sync, each with its undo.
+
+    - Before opening and again before merging, the file must still hold the bad values. When a
+      human changed it in between, the fix is stale and is not merged.
+    - `state` keeps the base revision and the merge commit. The caller stores it with the saga's
+      history, so a resumed saga can still undo a merge done before a restart.
+    """
+    state = state if state is not None else {}
+    branch = branch_for(idempotency_key)
+    path = edit.path or ""
+
+    def unchanged() -> bool:
+        text = repo.read(path)
+        stale = [e for e in edit.expect if read_field(text, e.field) != e.to_value]
+        if stale:
+            e = stale[0]
+            raise RuntimeError(f"{e.field} is {read_field(text, e.field)} in Git now, not {e.to_value}: "
+                               "someone changed it since, so the fix is stale")
+        return True
+
+    def can_open() -> bool:
+        if edit.mode == "refuse" or not edit.path:
+            raise RuntimeError(edit.reason)
+        return unchanged()
+
+    def open_pr() -> None:
+        state.setdefault("base", repo.head())
+        text = repo.read(path)
+        for s in edit.sets:
+            text = set_field(text, s.field, s.to_value)
+        message = f"{edit.reason}\n\nIdempotency-Key: {idempotency_key}"
+        repo.open_pr(branch, path, text, message)
+
+    def ci() -> None:
+        failure = repo.ci(branch)
+        if failure:
+            raise RuntimeError(f"CI failed: {failure}")
+
+    def merge() -> None:
+        state["merge"] = repo.merge(branch)
+
+    def unmerge() -> None:
+        repo.revert(state["merge"], f"undo {state['merge']}: a later step of the fix failed\n\nIdempotency-Key: {idempotency_key}")
+
+    def sync() -> None:
+        repo.sync(state["merge"])
+
+    def unsync() -> None:
+        repo.sync(state["base"])
+
+    return [
+        Step("open_pr", can_open, open_pr, lambda: repo.close_pr(branch)),
+        Step("ci", lambda: True, ci, lambda: None),
+        Step("merge", unchanged, merge, unmerge),
+        Step("sync", lambda: "merge" in state, sync, unsync),
+    ]

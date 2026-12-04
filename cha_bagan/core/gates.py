@@ -6,14 +6,15 @@ A new gate must need no change to the others: add a function and one entry in GA
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field as dfield
-from datetime import datetime
+from datetime import datetime, timedelta, tzinfo
 from typing import Any
 
 from .attribution import is_emergency
-from .config import AutonomyConfig, SafetyConfig
+from .config import AutonomyConfig, ConfigError, SafetyConfig, parse_duration
 from .ladder import RETRY_FIELD, is_known_invalid, owned_by_self_heal
 from .models import (
     ActionDecision,
@@ -142,18 +143,57 @@ def emergency(action: PlanAction, ctx: GateContext) -> GateResult:
     return GateResult("emergency", P, f"the message does not match {pattern}", evidence)
 
 
+def _zone(name: Any, now: datetime) -> tzinfo | None:
+    """The window's time zone. None when it is named but this machine has no data for it: never guess an offset."""
+    if not name:
+        return now.tzinfo
+    try:
+        from zoneinfo import ZoneInfo
+
+        return ZoneInfo(str(name))
+    except Exception:
+        return None
+
+
+def window_span(window: dict[str, Any], now: datetime) -> tuple[datetime, datetime] | None:
+    """When a sync window is open around `now`: explicit `start` and `end`, or a daily cron
+    `schedule` ("M H * * *") with a `duration`, read in the window's `timezone`."""
+    start, end = _parse(window.get("start")), _parse(window.get("end"))
+    if start and end:
+        return start, end
+    m = re.fullmatch(r"(\d{1,2})\s+(\d{1,2})\s+\*\s+\*\s+\*", str(window.get("schedule") or "").strip())
+    try:
+        seconds = parse_duration(str(window.get("duration") or ""))
+    except (ConfigError, ValueError):
+        seconds = 0
+    zone = _zone(window.get("timezone"), now)
+    if not m or seconds <= 0 or zone is None:
+        return None
+    local = now.astimezone(zone)
+    begin = local.replace(hour=int(m.group(2)), minute=int(m.group(1)), second=0, microsecond=0)
+    if begin > local:
+        begin -= timedelta(days=1)
+    return begin, begin + timedelta(seconds=seconds)
+
+
 def _deny_window(ctx: GateContext) -> dict[str, Any] | None:
     for window in ctx.sync_windows:
         if str(window.get("kind", "deny")).lower() != "deny":
             continue
-        start, end = _parse(window.get("start")), _parse(window.get("end"))
-        if start and end and start <= ctx.now < end:
+        span = window_span(window, ctx.now)
+        if span and span[0] <= ctx.now < span[1]:
+            return window
+        if span is None and window.get("active_at_end"):  # the run says the window is open at its end
             return window
     return None
 
 
 def _is_git(action: PlanAction) -> bool:
     return action.action == "open_revert_pr"
+
+
+def _within(seconds: Any) -> str:
+    return f" within {seconds}s" if seconds not in (None, "") else ""
 
 
 def self_heal_ownership(action: PlanAction, ctx: GateContext) -> GateResult:
@@ -169,8 +209,8 @@ def self_heal_ownership(action: PlanAction, ctx: GateContext) -> GateResult:
                           f"{name} owns {owner.get('path')}, but a deny window is active: it will not revert")
     return GateResult(
         "self-heal-ownership", R,
-        f"{name} owns {owner.get('path')} with self-heal: a direct change is reverted within "
-        f"{owner.get('revert_within_seconds', '?')}s and flaps. Open a Git pull request instead",
+        f"{name} owns {owner.get('path')} with self-heal: a direct change is reverted"
+        f"{_within(owner.get('revert_within_seconds'))} and flaps. Open a Git pull request instead",
     )
 
 
