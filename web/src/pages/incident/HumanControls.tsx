@@ -48,7 +48,7 @@ const RESUME: Control = {
   tone: "leaf",
 };
 
-function controlFor(status: IncidentStatus): Control | null {
+export function controlFor(status: IncidentStatus): Control | null {
   if (status === "RESOLVED") return REOPEN;
   if (status === "AWAITING_APPROVAL")
     return { ...TAKEOVER, explains: "The incident goes to Needs review, and the waiting fix is not run." };
@@ -65,10 +65,13 @@ export function HumanControls({
   incidentId,
   status,
   onChanged,
+  bare = false,
 }: {
   incidentId: string;
   status: IncidentStatus;
   onChanged: () => void;
+  /** Inside the "Your move" panel: no box and no heading of its own. */
+  bare?: boolean;
 }) {
   const source = useSource();
   const role = getIdentity().role;
@@ -96,8 +99,8 @@ export function HumanControls({
   const btn =
     control.tone === "leaf" ? "bg-leaf-700 hover:bg-leaf-800" : "bg-chai-600 hover:bg-chai-700";
   return (
-    <section className={`rounded-xl border px-5 py-4 shadow-sm ${box}`} aria-label="Human controls">
-      <p className="text-sm font-semibold text-stone-900">{control.title}</p>
+    <section className={bare ? "" : `rounded-[var(--radius-card)] border px-5 py-4 ${box}`} aria-label="Human controls">
+      {!bare && <p className="text-sm font-semibold text-stone-900">{control.title}</p>}
       <p className="mt-0.5 text-xs text-stone-600">{control.explains}</p>
       {!OPERATOR_ROLES.includes(role) && (
         <p className="mt-1 text-xs text-stone-600">
@@ -105,14 +108,15 @@ export function HumanControls({
           platform engineer.
         </p>
       )}
-      <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-start">
+      <div className={`mt-2 flex flex-col gap-2 ${bare ? "items-start" : "sm:flex-row sm:items-start"}`}>
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={control.placeholder}
-          rows={1}
+          aria-label={control.placeholder}
+          rows={bare ? 2 : 1}
           disabled={busy}
-          className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm disabled:bg-stone-100"
+          className="w-full min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm disabled:bg-stone-100"
         />
         <button
           type="button"

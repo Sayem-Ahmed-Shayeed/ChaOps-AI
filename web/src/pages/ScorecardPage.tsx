@@ -33,10 +33,10 @@ function Totals({ card, busy, onRefresh }: { card: Scorecard; busy: boolean; onR
     { status: "todo", n: card.totals.todo, note: "not built yet", color: "text-amber-700" },
   ];
   return (
-    <div className="flex flex-wrap items-end gap-4 rounded-xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+    <div className="flex flex-wrap items-end gap-4 rounded-[var(--radius-card)] border border-stone-200 bg-white px-5 py-4">
       {cells.map((c) => (
         <div key={c.status} className="min-w-32">
-          <p className={`tabular font-display text-4xl ${c.color}`}>{count(c.n)}</p>
+          <p className={`tabular font-display text-4xl font-medium tracking-[-0.02em] ${c.color}`}>{count(c.n)}</p>
           <p className="text-xs text-stone-600">
             <span className="font-medium">{STATUS[c.status].label}</span>: {c.note}
           </p>
@@ -136,7 +136,7 @@ export function ScorecardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl text-leaf-950">Scorecard</h1>
+        <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-stone-950 sm:text-[44px]">Scorecard</h1>
         <p className="text-sm text-stone-600">
           Every scenario file run through the platform and checked against the organisers' expected answers. These are the
           same checks as <span className="font-mono">make scorecard</span>.
@@ -174,9 +174,9 @@ export function ScorecardPage() {
         </p>
       )}
       {groups.map((g) => (
-        <section key={g.title} className="rounded-xl border border-stone-200 bg-white shadow-sm">
-          <header className="border-b border-stone-100 px-5 py-3">
-            <h2 className="font-display text-lg text-leaf-900">{g.title}</h2>
+        <section key={g.title} className="rounded-[var(--radius-card)] border border-line bg-white">
+          <header className="px-6 pt-5 pb-3">
+            <h2 className="text-[17px] font-medium tracking-[-0.01em] text-stone-900">{g.title}</h2>
             <p className="text-xs text-stone-500">{g.note}</p>
           </header>
           {g.rows.map(([id, checks]) => (

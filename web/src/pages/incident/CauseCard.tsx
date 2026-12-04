@@ -3,25 +3,28 @@
 
 import { useState } from "react";
 import { api, getIdentity } from "../../api";
-import { Badge, Card, ErrorBox, EvidenceChip, HonestyChip } from "../../components/ui";
+import { Badge, Card, DecisionAtTop, ErrorBox, EvidenceChip, HonestyChip } from "../../components/ui";
 import { OPERATOR_ROLES, useCommand } from "../../components/useCommand";
 import { useSource } from "../../data";
 import { bstTime, words } from "../../format";
 import type { Attribution, HonestyLabel, IncidentStatus } from "../../types";
 
 /** A human confirms or declines the proposed cause (POST /incidents/{id}/attribution). */
-function ReviewPanel({
+export function ReviewPanel({
   incidentId,
   status,
   hasCause,
   aiUnavailable,
   onChanged,
+  bare = false,
 }: {
   incidentId: string;
   status: IncidentStatus;
   hasCause: boolean;
   aiUnavailable: boolean;
   onChanged: () => void;
+  /** Inside the "Your move" panel: no box and no heading of its own. */
+  bare?: boolean;
 }) {
   const source = useSource();
   const role = getIdentity().role;
@@ -36,11 +39,13 @@ function ReviewPanel({
     }, decision === "confirm" ? "Cause confirmed. Sardar plans a fix next." : "Cause declined.");
 
   return (
-    <div className="mb-4 rounded-lg border border-violet-200 bg-violet-50/70 p-4">
-      <p className="text-sm font-semibold text-violet-950">
-        {status === "NEEDS_REVIEW" ? "Needs your review: is this the cause?" : "Confirm the cause?"}
-      </p>
-      <p className="mt-0.5 text-xs text-stone-600">
+    <div className={bare ? "" : "mb-4 rounded-lg border border-violet-200 bg-violet-50/70 p-4"}>
+      {!bare && (
+        <p className="text-sm font-semibold text-violet-950">
+          {status === "NEEDS_REVIEW" ? "Needs your review: is this the cause?" : "Confirm the cause?"}
+        </p>
+      )}
+      <p className={bare ? "hidden" : "mt-0.5 text-xs text-stone-600"}>
         {aiUnavailable
           ? "The AI was unavailable, so the rules produced this result. A human checks it before any fix is planned."
           : "A human checks the cause before any fix is planned. The decision is recorded with your name and role."}
@@ -56,6 +61,7 @@ function ReviewPanel({
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder="Note, recorded with your name, role and time (optional)"
+        aria-label="Note on the cause (optional)"
         rows={2}
         disabled={mock || busy}
         className="mt-2 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm disabled:bg-stone-100"
@@ -197,7 +203,7 @@ export function CauseCard({
     // Only ATTRIBUTING means Sardar is at work. DETECTED means the analysis has not started.
     const working = status === "ATTRIBUTING";
     return (
-      <Card step="2" title="What exactly broke?">
+      <Card id="cause" step="2" title="What exactly broke?">
         {working ? (
           <p className="flex items-center gap-3 text-sm text-leaf-800">
             <span className="size-2 animate-pulse rounded-full bg-chai-500" />
@@ -219,6 +225,7 @@ export function CauseCard({
 
   return (
     <Card
+      id="cause"
       step="2"
       title="What exactly broke?"
       aside={
@@ -235,13 +242,7 @@ export function CauseCard({
       }
     >
       {(status === "NEEDS_REVIEW" || status === "ATTRIBUTED") && (
-        <ReviewPanel
-          incidentId={incidentId}
-          status={status}
-          hasCause={a.cause != null}
-          aiUnavailable={aiUnavailable}
-          onChanged={onChanged}
-        />
+        <DecisionAtTop what="Confirm or decline this cause" tone="violet" />
       )}
       {a.injection_flags.length > 0 && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
@@ -266,7 +267,7 @@ export function CauseCard({
             <p className="text-xs text-stone-600">{words(a.failure_mode)}</p>
           </div>
           <p className="mt-1 font-mono text-xs break-all text-stone-700">{c.field}</p>
-          <p className="tabular mt-2 font-display text-3xl text-chai-900">
+          <p className="tabular mt-2 font-display text-3xl font-medium tracking-[-0.02em] text-chai-900">
             {c.previous_value ?? "?"} <span className="text-chai-500">→</span> {c.current_value ?? "?"}
           </p>
           <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
@@ -345,7 +346,7 @@ export function CauseCard({
       {a.distinguishing_signal && (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone-700">
           <span className="text-stone-500">Deciding signal:</span>
-          <span className="font-mono text-xs">{a.distinguishing_signal.name}</span>
+          <span className="font-mono text-xs break-all">{a.distinguishing_signal.name}</span>
           {a.distinguishing_signal.evidence_id && <EvidenceChip id={a.distinguishing_signal.evidence_id} onOpen={onEvidence} />}
           <span className="w-full text-xs text-stone-600">{a.distinguishing_signal.why}</span>
         </p>
@@ -377,7 +378,7 @@ export function CauseCard({
           <ol className="mt-1 space-y-1 text-sm">
             {a.candidates.map((cand) => (
               <li key={cand.change_ref} className="flex flex-wrap items-baseline gap-2">
-                <span className="font-mono text-xs">{cand.change_ref}</span>
+                <span className="font-mono text-xs break-all">{cand.change_ref}</span>
                 <Badge tone={cand.mechanism_match ? "leaf" : "stone"}>
                   {cand.mechanism_match ? "mechanism matches" : "mechanism does not match"}
                 </Badge>

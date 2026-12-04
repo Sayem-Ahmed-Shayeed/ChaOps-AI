@@ -63,10 +63,10 @@ function Segmented<T extends string>({
 function Section({ title, note, children, tone }: { title: string; note?: string; children: ReactNode; tone?: "danger" }) {
   return (
     <section
-      className={`rounded-xl border shadow-sm ${tone === "danger" ? "border-red-300 bg-red-50" : "border-stone-200 bg-white"}`}
+      className={`rounded-[var(--radius-card)] border ${tone === "danger" ? "border-red-300 bg-red-50" : "border-stone-200 bg-white"}`}
     >
-      <header className="border-b border-stone-100 px-5 py-3">
-        <h2 className="font-display text-lg text-leaf-900">{title}</h2>
+      <header className="px-6 pt-5 pb-3">
+        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-stone-900">{title}</h2>
         {note && <p className="text-xs text-stone-500">{note}</p>}
       </header>
       <div className="space-y-4 px-5 py-4">{children}</div>
@@ -600,7 +600,7 @@ export function SettingsPage() {
         </p>
       )}
       <div>
-        <h1 className="font-display text-3xl text-leaf-950">Settings</h1>
+        <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-stone-950 sm:text-[44px]">Settings</h1>
         <RoleNote />
       </div>
       <SettingsControls />

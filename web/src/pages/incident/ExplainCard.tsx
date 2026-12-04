@@ -3,6 +3,7 @@
 
 import { Link } from "react-router-dom";
 import { api } from "../../api";
+import { ShimmerText } from "../../components/motion/shimmer-text";
 import { ErrorBox } from "../../components/ui";
 import { useAsync, useSource } from "../../data";
 import { useLanguage, WORDS } from "../../language";
@@ -20,9 +21,9 @@ export function ExplainCard({ incidentId, version }: { incidentId: string; versi
   );
 
   return (
-    <section className="rounded-xl border border-leaf-200 bg-leaf-50/60 px-5 py-4 shadow-sm">
+    <section className="rounded-[var(--radius-card)] border border-leaf-200 bg-leaf-50/60 px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-lg text-leaf-900" lang={lang}>
+        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-stone-900" lang={lang}>
           {w.explains}
         </h2>
         {source === "live" && (
@@ -48,7 +49,9 @@ export function ExplainCard({ incidentId, version }: { incidentId: string; versi
           <ErrorBox error={text.error} onRetry={text.reload} />
         </div>
       ) : (
-        <p className="mt-2 text-sm text-stone-500">…</p>
+        <p className="mt-2 text-sm">
+          <ShimmerText text="Sardar is writing…" />
+        </p>
       )}
       <p className="mt-2 text-xs text-stone-500" lang={lang}>
         {w.built_from}

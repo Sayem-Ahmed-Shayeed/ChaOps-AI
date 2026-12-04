@@ -10,10 +10,10 @@ import { percent, sentence } from "../../format";
 import type { SimResult } from "../../types";
 
 const VERDICT: Record<SimResult["verdict"], { tone: Tone; text: string; stroke: string }> = {
-  recovers: { tone: "leaf", text: "Recovers", stroke: "#3f7d47" },
-  flaps: { tone: "amber", text: "Flaps: fixed, then reverted", stroke: "#d97706" },
-  worse: { tone: "red", text: "Gets worse", stroke: "#dc2626" },
-  no_change: { tone: "stone", text: "No change", stroke: "#78716c" },
+  recovers: { tone: "leaf", text: "Recovers", stroke: "var(--chart-leaf)" },
+  flaps: { tone: "amber", text: "Flaps: fixed, then reverted", stroke: "var(--chart-amber)" },
+  worse: { tone: "red", text: "Gets worse", stroke: "var(--chart-red)" },
+  no_change: { tone: "stone", text: "No change", stroke: "var(--chart-stone-line)" },
 };
 
 const W = 560;
@@ -32,12 +32,12 @@ function Chart({ result }: { result: SimResult }) {
     .map((p, i) => (i === 0 ? `M${x(p.t_offset_s)},${y(p.error_rate)}` : `H${x(p.t_offset_s)}V${y(p.error_rate)}`))
     .join("");
   const end = `H${x(maxT)}`;
-  const stroke = VERDICT[result.verdict]?.stroke ?? "#78716c";
+  const stroke = VERDICT[result.verdict]?.stroke ?? "var(--chart-stone-line)";
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="mt-2 w-full max-w-xl" role="img" aria-label="Simulated error rate after the fix">
-      <line x1={PAD.left} x2={W - PAD.right} y1={y(0)} y2={y(0)} stroke="#d6d3d1" />
-      <line x1={PAD.left} x2={W - PAD.right} y1={y(maxY)} y2={y(maxY)} stroke="#f5f5f4" />
+      <line x1={PAD.left} x2={W - PAD.right} y1={y(0)} y2={y(0)} stroke="var(--chart-axis)" />
+      <line x1={PAD.left} x2={W - PAD.right} y1={y(maxY)} y2={y(maxY)} stroke="var(--chart-stone-fill)" />
       <text x={PAD.left - 6} y={y(maxY) + 4} textAnchor="end" className="fill-stone-500 text-[10px]">
         {percent(maxY)}
       </text>

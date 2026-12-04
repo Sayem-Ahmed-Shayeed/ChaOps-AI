@@ -36,7 +36,7 @@ export function IndicatorCard({
     <Card step="1" title="Are real users hurt?" aside={<HonestyChip label={label} />}>
       {indicator.no_data ? (
         <div className="rounded-lg bg-stone-50 px-4 py-3">
-          <p className="font-display text-2xl text-stone-800">No data</p>
+          <p className="font-display text-2xl font-medium tracking-[-0.02em] text-stone-800">No data</p>
           <p className="mt-1 text-sm text-stone-600">
             No requests are left after the exclusions. This is not 0% and not 100%, and it never pages.
           </p>
@@ -44,7 +44,7 @@ export function IndicatorCard({
       ) : (
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
           <div>
-            <p className="tabular font-display text-5xl leading-none text-leaf-900">
+            <p className="tabular font-display text-5xl font-medium tracking-[-0.02em] leading-none text-leaf-900">
               <NumberLink rows={failedCounted}>{percent(uv.error_rate)}</NumberLink>
             </p>
             <p className="mt-1 text-sm text-stone-600">of user requests failed</p>
@@ -106,7 +106,7 @@ export function IndicatorCard({
                 <td className="py-2 pr-3">
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-stone-400">{i + 1}</span>
-                    <span className="font-mono text-xs">{rule.rule_id}</span>
+                    <span className="font-mono text-xs break-all">{rule.rule_id}</span>
                     {!rule.enabled && <Badge>off</Badge>}
                   </div>
                   <p className="mt-0.5 text-xs text-stone-500">{rule.explanation}</p>

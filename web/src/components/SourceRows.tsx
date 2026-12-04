@@ -118,7 +118,7 @@ function RowsDrawer({ runId, req, onClose }: { runId: string; req: RowsRequest; 
   const mismatch = total !== null && req.expected != null && total !== req.expected;
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-leaf-950/30" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
       <aside
         className="flex h-full w-full max-w-4xl flex-col bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -127,7 +127,7 @@ function RowsDrawer({ runId, req, onClose }: { runId: string; req: RowsRequest; 
         <header className="flex items-start justify-between gap-4 border-b border-stone-200 px-5 py-3">
           <div className="min-w-0">
             <p className="text-xs text-stone-500">Source rows in {runId}</p>
-            <p className="font-display text-lg text-leaf-900">{req.title}</p>
+            <p className="text-[17px] font-medium tracking-[-0.01em] text-stone-900">{req.title}</p>
             <p className="mt-1 truncate font-mono text-xs text-stone-500" title={queryText(runId, query)}>
               {queryText(runId, query)}
             </p>

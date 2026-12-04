@@ -1,40 +1,313 @@
 @import "tailwindcss";
 
-/* Tea-garden palette: leaf greens for the garden, chai browns for the brew. */
-@theme {
-  --color-leaf-50: #f1f7f1;
-  --color-leaf-100: #dcebdc;
-  --color-leaf-200: #b9d7bb;
-  --color-leaf-300: #8dbd92;
-  --color-leaf-400: #5f9e67;
-  --color-leaf-500: #3f8048;
-  --color-leaf-600: #2f6738;
-  --color-leaf-700: #26532e;
-  --color-leaf-800: #1f4226;
-  --color-leaf-900: #15301b;
-  --color-leaf-950: #0d1f11;
+/*
+  Sardar brand sheet
+  - Mist   #e7ece9  the page: a cool sage grey, so white cards read as paper on a desk
+  - Paper  #ffffff  every card
+  - Ink    #18201c  text
+  - Pine   #0f3529  primary actions and the live panel (leaf-900)
+  - Bud    #c6f36d  "live" and "now" only, never decoration
+  - Ochre  #b8892b  the current step and simulated results (chai-500)
+  Type: Geist for words, Geist Mono for times, IDs and small labels.
+  Signature: the dark pine live panel on the incident page.
 
-  --color-chai-50: #fbf6ee;
-  --color-chai-100: #f4e7d2;
-  --color-chai-200: #e9cda3;
-  --color-chai-300: #dcae6d;
-  --color-chai-400: #cf9144;
-  --color-chai-500: #b8762c;
-  --color-chai-600: #985c22;
-  --color-chai-700: #79461e;
-  --color-chai-800: #5f371c;
-  --color-chai-900: #4a2c18;
+  The leaf, chai and stone scales keep their names, so every screen picks up the palette.
+  Dark mode (html.dark) swaps those scales and the page and card colors below; nothing else changes.
+  Pine, snow, mint, alarm and ochre do not swap: the live panels stay dark pine in both themes.
+*/
+@custom-variant dark (&:where(.dark, .dark *));
 
-  --color-paper: #f8f5ee;
+@theme static {
+  --color-leaf-50: #eef4f1;
+  --color-leaf-100: #dbe8e1;
+  --color-leaf-200: #b8d3c5;
+  --color-leaf-300: #8cb8a2;
+  --color-leaf-400: #5e9a7e;
+  --color-leaf-500: #3d7d61;
+  --color-leaf-600: #2a654d;
+  --color-leaf-700: #1d523f;
+  --color-leaf-800: #154536;
+  --color-leaf-900: #0f3529;
+  --color-leaf-950: #0a241c;
 
-  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --color-chai-50: #fbf7ec;
+  --color-chai-100: #f5ecd0;
+  --color-chai-200: #ead79f;
+  --color-chai-300: #dcbd68;
+  --color-chai-400: #cfa443;
+  --color-chai-500: #b8892b;
+  --color-chai-600: #9a6f20;
+  --color-chai-700: #7b571c;
+  --color-chai-800: #5f441a;
+  --color-chai-900: #4a3617;
+
+  --color-stone-50: #f6f8f7;
+  --color-stone-100: #eef1ef;
+  --color-stone-200: #e2e7e4;
+  --color-stone-300: #cdd4d0;
+  --color-stone-400: #9aa59f;
+  --color-stone-500: #5f6b65;
+  --color-stone-600: #525d58;
+  --color-stone-700: #3d4743;
+  --color-stone-800: #29312d;
+  --color-stone-900: #18201c;
+  --color-stone-950: #0e1411;
+
+  --color-paper: #e7ece9;
+  --color-bud: #c6f36d;
+  --color-line: #e2e7e4;
+
+  /* Fixed in both themes: the live panels. */
+  --color-pine: #0f3529;
+  --color-snow: #ffffff;
+  --color-mint: #8cb8a2;
+  --color-alarm: #fca5a5;
+  --color-ochre: #dcbd68;
+
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans Bengali", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Geist", ui-sans-serif, system-ui, -apple-system, "Noto Sans Bengali", sans-serif;
+
+  --radius-card: 20px;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Chart colors for the blast-radius map and the what-if lines. */
+  --chart-amber-fill: #fef3c7;
+  --chart-amber: #d97706;
+  --chart-amber-ink: #78350f;
+  --chart-red-fill: #fee2e2;
+  --chart-red: #dc2626;
+  --chart-red-ink: #7f1d1d;
+  --chart-sky-fill: #e0f2fe;
+  --chart-sky: #0284c7;
+  --chart-sky-ink: #0c4a6e;
+  --chart-leaf-fill: #eef4f1;
+  --chart-leaf-line: #8cb8a2;
+  --chart-leaf-ink: #154536;
+  --chart-leaf: #2a654d;
+  --chart-stone-fill: #f6f8f7;
+  --chart-stone: #9aa59f;
+  --chart-stone-line: #6b7771;
+  --chart-stone-ink: #3d4743;
+  --chart-axis: #cdd4d0;
+  --chart-tag: #29312d;
+  --chart-tag-ink: #f6f8f7;
+}
+
+/* Dark: a deep green-black page, cards one step lighter, the scales turned around. */
+html.dark {
+  color-scheme: dark;
+
+  --color-stone-50: #121815;
+  --color-stone-100: #1a211d;
+  --color-stone-200: #262e2a;
+  --color-stone-300: #36403b;
+  --color-stone-400: #5f6a65;
+  --color-stone-500: #8a958f;
+  --color-stone-600: #a7b1ac;
+  --color-stone-700: #c3cbc7;
+  --color-stone-800: #dbe1de;
+  --color-stone-900: #eef2f0;
+  --color-stone-950: #f7f9f8;
+
+  --color-leaf-50: #10201a;
+  --color-leaf-100: #15291f;
+  --color-leaf-200: #1e3a2d;
+  --color-leaf-300: #2f5a46;
+  --color-leaf-400: #4f8a6e;
+  --color-leaf-500: #6aa888;
+  --color-leaf-600: #8cc4a6;
+  --color-leaf-700: #a9d6bd;
+  --color-leaf-800: #c6e6d3;
+  --color-leaf-900: #cfe9d9;
+  --color-leaf-950: #e6f5ec;
+
+  --color-chai-50: #1f1a10;
+  --color-chai-100: #2a2213;
+  --color-chai-200: #3d3119;
+  --color-chai-300: #6b5527;
+  --color-chai-400: #a8843a;
+  --color-chai-500: #c99a3e;
+  --color-chai-600: #d8b05c;
+  --color-chai-700: #e3c27e;
+  --color-chai-800: #ecd4a0;
+  --color-chai-900: #f4e5c4;
+
+  --color-white: #151b18;
+  --color-paper: #0c110e;
+  --color-line: #262e2a;
+
+  --color-red-50: #2a1515;
+  --color-red-100: #3a1a1a;
+  --color-red-200: #5a2626;
+  --color-red-300: #7a3030;
+  --color-red-400: #f87171;
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-red-900: #fee2e2;
+  --color-amber-50: #2a2210;
+  --color-amber-100: #3a2e12;
+  --color-amber-200: #5a4518;
+  --color-amber-300: #8a6a22;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+  --color-amber-950: #fffbeb;
+  --color-sky-50: #0f2230;
+  --color-sky-100: #13293a;
+  --color-sky-200: #1d3d55;
+  --color-sky-300: #2f5f80;
+  --color-sky-800: #bae6fd;
+  --color-sky-900: #e0f2fe;
+  --color-sky-950: #f0f9ff;
+  --color-violet-50: #1e1630;
+  --color-violet-200: #3b2d5c;
+  --color-violet-800: #ddd6fe;
+  --color-violet-900: #ede9fe;
+  --color-violet-950: #f5f3ff;
+
+  --chart-amber-fill: #2a2210;
+  --chart-amber: #f59e0b;
+  --chart-amber-ink: #fde68a;
+  --chart-red-fill: #2a1515;
+  --chart-red: #f87171;
+  --chart-red-ink: #fecaca;
+  --chart-sky-fill: #0f2230;
+  --chart-sky: #38bdf8;
+  --chart-sky-ink: #bae6fd;
+  --chart-leaf-fill: #10201a;
+  --chart-leaf-line: #4f8a6e;
+  --chart-leaf-ink: #c6e6d3;
+  --chart-leaf: #6aa888;
+  --chart-stone-fill: #1a211d;
+  --chart-stone: #5f6a65;
+  --chart-stone-line: #8a958f;
+  --chart-stone-ink: #c3cbc7;
+  --chart-axis: #36403b;
+  --chart-tag: #dbe1de;
+  --chart-tag-ink: #121815;
+}
+
+/* Paper is white: print the light palette even in dark mode. */
+@media print {
+  html.dark {
+    color-scheme: light;
+    --color-stone-50: #f6f8f7;
+    --color-stone-100: #eef1ef;
+    --color-stone-200: #e2e7e4;
+    --color-stone-300: #cdd4d0;
+    --color-stone-400: #9aa59f;
+    --color-stone-500: #5f6b65;
+    --color-stone-600: #525d58;
+    --color-stone-700: #3d4743;
+    --color-stone-800: #29312d;
+    --color-stone-900: #18201c;
+    --color-stone-950: #0e1411;
+    --color-leaf-50: #eef4f1;
+    --color-leaf-100: #dbe8e1;
+    --color-leaf-200: #b8d3c5;
+    --color-leaf-300: #8cb8a2;
+    --color-leaf-400: #5e9a7e;
+    --color-leaf-500: #3d7d61;
+    --color-leaf-600: #2a654d;
+    --color-leaf-700: #1d523f;
+    --color-leaf-800: #154536;
+    --color-leaf-900: #0f3529;
+    --color-leaf-950: #0a241c;
+    --color-chai-50: #fbf7ec;
+    --color-chai-100: #f5ecd0;
+    --color-chai-200: #ead79f;
+    --color-chai-300: #dcbd68;
+    --color-chai-400: #cfa443;
+    --color-chai-500: #b8892b;
+    --color-chai-600: #9a6f20;
+    --color-chai-700: #7b571c;
+    --color-chai-800: #5f441a;
+    --color-chai-900: #4a3617;
+    --color-white: #ffffff;
+    --color-paper: #ffffff;
+    --color-line: #e2e7e4;
+    --color-red-50: #fef2f2;
+    --color-red-100: #fee2e2;
+    --color-red-200: #fecaca;
+    --color-red-300: #fca5a5;
+    --color-red-400: #f87171;
+    --color-red-600: #dc2626;
+    --color-red-700: #b91c1c;
+    --color-red-800: #991b1b;
+    --color-red-900: #7f1d1d;
+    --color-amber-50: #fffbeb;
+    --color-amber-100: #fef3c7;
+    --color-amber-200: #fde68a;
+    --color-amber-300: #fcd34d;
+    --color-amber-700: #b45309;
+    --color-amber-800: #92400e;
+    --color-amber-900: #78350f;
+    --color-amber-950: #451a03;
+    --color-sky-50: #f0f9ff;
+    --color-sky-100: #e0f2fe;
+    --color-sky-200: #bae6fd;
+    --color-sky-300: #7dd3fc;
+    --color-sky-800: #075985;
+    --color-sky-900: #0c4a6e;
+    --color-sky-950: #082f49;
+    --color-violet-50: #f5f3ff;
+    --color-violet-200: #ddd6fe;
+    --color-violet-800: #5b21b6;
+    --color-violet-900: #4c1d95;
+    --color-violet-950: #2e1065;
+  }
 }
 
 body {
   background: var(--color-paper);
+  color: var(--color-stone-900);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 200ms ease-out;
 }
 
 /* Numbers line up in tables and cards. */
 .tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/* Small mono labels: dates, counts and column heads. Used sparingly. */
+.label-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-stone-500);
+}
+
+/* Every action button is a pill, like the reference. Inputs keep their soft corners. */
+button.rounded-md,
+a.rounded-md,
+button.rounded-lg,
+a.rounded-lg {
+  border-radius: 9999px;
+}
+textarea.rounded-md,
+input.rounded-md,
+select.rounded-md {
+  border-radius: 12px;
+}
+
+/* One visible focus ring everywhere. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-leaf-500);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
