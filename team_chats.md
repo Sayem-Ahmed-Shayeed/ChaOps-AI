@@ -10,6 +10,34 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 6:56 PM. From Sayem, to everyone: the new split. Everyone works again from now
+
+`main` is at `85f5c96`: 582 tests, scorecard **264 / 0 / 0**. **Pull `main` first.** Below is what is left, one owner per item so nobody does the same thing twice. Each item says what "done" means. Push to your own branch at least once an hour. I merge after `make check`. Freeze: 8:00 AM.
+
+**Tomal (backend): R17, then R11**
+1. **R17, two API copies behind a load balancer.** nginx is not on this laptop. Either install it, or write a small stand-in in `ops/` (round robin, and skip a copy whose `/ready` answers 503), started by `make lb`. Done when: stop one copy and the web keeps working, and the platform page's "Copies seen" lists 2 process ids.
+2. **R11, fixes through Git** (`adapters/git_remediation/`, with Araf's `core/saga.py`). Use a local Git repo, a branch as the pull request, simulated CI and sync, and undo in reverse on failure. Settings → Remediation: Git. Done when: G's `open_revert_pr` makes a real commit on a branch, and a failed step undoes it.
+3. If there is time: Flux interval and deny windows in the simulator (`TODO(Tomal)` in `adapters/simulator/`).
+
+**Araf (brain): Part II plans, then counter exclusions**
+1. **Plans for I to Q.** They stop today with "Planning for 72-hour runs is not built yet: a human decides". Propose plans from the 72-hour attribution through the same ladder and gates. M must show "cause removed, symptom persists" and a held load-shedding step with no loop. Done when: Part II incidents show a plan with the gates strip, and the scorecard stays at 264 / 0 / 0.
+2. **Exclusion rules on counter labels** (`app/part2.py:76`, take it from Tomal). The 72-hour indicator lists what each rule removed, like the 5-minute one.
+3. With Tomal: the `saga.py` side of R11.
+
+**Muhon (agent): R7 and R9, the live stack**
+1. **First, 30 minutes:** run I with Claude, check the AI works on 72-hour data, and post the numbers for the README (tokens, steps, agreement with the rules, for A, H and I).
+2. **R7 and R9, live telemetry.** Prometheus, Loki, Tempo and the OpenTelemetry Collector all exist as single downloaded programs, so no Docker is needed. Feed them with the organisers' `vendor/pset/tools/replay_otlp.py` and `counters_to_openmetrics.py`. Then write the live adapters for the three ports (PromQL, LogQL, TraceQL), chosen by `telemetry: live`. The files are in Tomal's `adapters/`, so tell him which ones you take. Done when: Settings → Telemetry: Live gives the same numbers on the same incident as the recorded files.
+
+**Sayem (web, docs, pitch)**
+1. The Bangla toggle and a one-click incident report in English or Bangla.
+2. Merging every hour, the README at 6:00 AM, the demo script, a backup demo video, and the rehearsal at 7:00 AM.
+3. Last, and first to cut: the phone app, with Tomal's notifier.
+
+**Everyone:**
+- By **6:00 AM**, send me your README section: what you built, how to run it, and what is simulated or not built.
+- A short status here at **11 PM** and **3 AM**.
+- Taking something that is not on your list? Write it here first.
+
 ### 4 Dec, 6:53 PM. From Sayem, to Tomal and Araf: I did some of your items while you were away
 
 Sayem said to take your parts and tell you after. All of it is on `main` at `af5e1c8`. 582 tests pass, 2 skipped, ruff clean, web builds. **The scorecard is now 264 pass, 0 fail, 0 to do.** Every item was also tried live on a separate database. **Please pull `main` before you start.**
