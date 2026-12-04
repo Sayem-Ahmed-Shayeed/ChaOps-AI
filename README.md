@@ -176,11 +176,11 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 | R5 | Run once even when sent twice, record everything, never undo a recent human change | Incident page, **Send the same request again** after a fix runs: the timeline shows "Action replayed" and one "Action executed". See [the guided demo](#a-guided-demo), step 1 |
 | R6 | Close only after recovery, record the budget used, escalate a failed fix | "Did it work?" card, human close with a note, budget used. G and H escalate |
 | R7 | Telemetry through a real OpenTelemetry Collector | **To write (Muhon):** live stack status |
-| R8 | 72 hours of counters: four tiers, resets, gaps, latency SLI | **To write (Araf)** |
+| R8 | 72 hours of counters: four tiers, resets, gaps, latency SLI | Part II incidents (I to Q): the burn ladder shows all four tiers measured over 72 hours, with no long-window assumption. `core/evaluator72h.py` handles counter resets, scrape gaps (no data, never zero), the latency SLI (N), a per-merchant indicator, the low-traffic guard, occurrences versus timeslices and an OpenSLO export. Each has a test in `tests/core/test_evaluator72h.py` |
 | R9 | Evidence by query, joins by trace ID, gaps reported | **To write (Muhon)** |
-| R10 | Flags × reporter, four change sources, ranked candidates | Part II incidents I to Q: ranked causes with the discriminator. **To check (Araf)** |
-| R11 | Fix through Git as a Saga | **To write (Tomal and Araf)** |
-| R12 | "Cause removed" and "symptom resolved" separately, with a hold period | "Did it work?" card shows both. **To check (Araf):** M |
+| R10 | Flags × reporter, four change sources, ranked candidates | Cause card on I to Q. I names the pool change and rules out the app deploy six minutes earlier: UO only at the caller's proxy, not 503 at both reporters. Every source searched is listed (Git, GitOps, Kubernetes audit, feature flags), and K is found in the feature-flag source. J opens no incident and names the old pool cut as a latent risk |
+| R11 | Fix through Git as a Saga | `core/saga.py` runs the steps with an undo for each, in reverse order on a failure (tested in `tests/core/test_lifecycle.py`). **To write (Tomal):** the Git adapter |
+| R12 | "Cause removed" and "symptom resolved" separately, with a hold period | "Did it work?" card shows both, with a 660 s hold. On **M** the plan card says the cause was already undone by a later change while the symptom persists, so a second revert would loop. It holds one load-shedding step (a retry budget) for a human instead |
 | R13 | The platform watches itself | Platform health page: heartbeat, queue, AI breaker, three alerts with history (worker stalled is the dead-man's switch), and `GET /api/metrics` in the Prometheus format |
 | R14 | Calibration, a post-incident report, reused corrections | One-click report in English or Bangla (incident page, "Open the full report"). **To write (Muhon):** calibration and corrections |
 | R15 | A bounded agent with tools, autonomy levels, human checkpoints, step log | Step replay card on every incident. Kill switch and autonomy on Settings |
@@ -203,7 +203,18 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 
 ### Brain: the maths and the rules (Araf)
 
-> **To write (Araf, by 6:00 AM), 10 to 20 lines:** what the Brain decides (the indicator, burn and budget, attribution by mechanism, blast radius and severity, the ladder and the gates, the 72-hour evaluator), the main files in `cha_bagan/core/`, one decision you are proud of, and what is not finished.
+The Brain is `cha_bagan/core/`: plain Python with the standard library only, so every decision is tested without a server, a database or a model. It decides:
+
+- **Are users hurt?** The user-visible error rate at the edge, with each exclusion and its count (`sli.py`), the 30-day budget and the four-tier burn ladder (`budget.py`), and the same on 72 hours of 1-minute counters (`evaluator72h.py`).
+- **What broke?** Attribution by mechanism, not recency (`attribution.py`, `attribution72h.py`, `mechanisms.py`). Each 503 is read by its Envoy response flag and the side that reported it, then matched to the change that explains it, across Git, GitOps, Kubernetes audit and feature flags. A cause names the object, field, old value, new value and change event. Otherwise the Brain declines and lists what is missing.
+- **How bad, and for whom?** The blast radius, victim versus culprit, internal versus user-visible errors, and severity by impact (`blast.py`).
+- **What is safe to do?** The recovery ladder, with three safety labels on every action (`ladder.py`), and the nine safety gates as a Chain of Responsibility (`gates.py`). Part II incidents use the same ladder and gates.
+- **Did it work?** Recovered means a burn at or below 1x through a 660 s hold. "Cause removed" and "symptom resolved" are recorded apart (`recovery.py`). The lifecycle allows only the statement's 18 moves (`lifecycle.py`). `saga.py` runs a multi-step fix with an undo for each step.
+- **The scorecard** (`cha_bagan/scorecard/`) checks every scenario against the organisers' expected answers.
+
+**One decision we are proud of:** in M, a fix already removed the cause, but retries keep the overload going. The Brain does not revert again, because that would loop. It holds one load-shedding step for a human: a retry budget of 20% of the restored limit.
+
+**Not finished:** the exclusion rules on 72-hour counter labels, so the 72-hour indicator does not yet list what each rule removed.
 
 ### AI agent (Muhon)
 
@@ -289,7 +300,8 @@ Each owner checks their lines by 6:00 AM.
 - **R7, the live telemetry stack** (Prometheus, Loki, Tempo and the OpenTelemetry Collector): in progress (Muhon). Until it lands, telemetry comes from the recorded files through the same three ports.
 - **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own (Tomal).
 - **R11, fixes through Git:** in progress (Tomal and Araf). G's "open a revert PR" runs in the simulator.
-- **Plans for Part II incidents (I to Q):** in progress (Araf). Today they stop at "a human decides".
+- **Part II plans run in the simulator**, which does not model retries. If M's held load-shedding step is approved, the simulation reports no change and the incident escalates (Araf, Tomal).
+- **Exclusion rules on 72-hour counter labels:** in progress (Araf). The 72-hour indicator does not yet list what each rule removed.
 - **The AI on 72-hour data** can go over the token budget (I: 111,256 of 100,000), and then the incident escalates with the step log (Muhon).
 - **H with the AI** ends in review instead of an escalation that names our own action, because our own actions are not in the AI's evidence index yet (Muhon).
 - **Bangla** covers Sardar's explanation and the report. The rest of the screen is in English.
