@@ -70,6 +70,7 @@ void main() {
       throw http.ClientException('connection refused');
     });
     expect(find.textContaining('Cannot reach the API'), findsOneWidget);
+    expect(find.text('Nothing waits for you'), findsNothing); // unknown, not zero
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(calls, 2);

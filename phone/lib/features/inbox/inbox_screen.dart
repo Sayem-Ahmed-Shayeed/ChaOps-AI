@@ -103,7 +103,7 @@ class _InboxScreenState extends State<InboxScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
-            WaitingHeader(waiting: waiting.length, checked: _checked, reachable: !_unreachable),
+            WaitingHeader(waiting: _items == null ? null : waiting.length, checked: _checked, reachable: !_unreachable),
             const SizedBox(height: 10),
             if (_unreachable)
               StateMessage(

@@ -38,7 +38,8 @@ class StateMessage extends StatelessWidget {
               Icon(icon, size: 28, color: error ? scheme.error : scheme.secondary),
             Text(title, style: text.titleMedium?.copyWith(color: ink, fontWeight: FontWeight.w600)),
             if (body != null) Text(body!, style: text.bodyMedium?.copyWith(color: ink.withValues(alpha: 0.8))),
-            if (actions.isNotEmpty) Wrap(spacing: 8, runSpacing: 8, children: actions),
+            if (actions.isNotEmpty)
+              Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
           ],
         ),
       ),

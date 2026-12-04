@@ -4,10 +4,11 @@ import '../../strings.dart';
 import '../../theme/palette.dart';
 
 /// The pine panel at the top of the inbox: how many messages wait for you, and when the API was last checked.
+/// [waiting] is null until the first answer, so an API that cannot be reached never reads as "nothing waits".
 class WaitingHeader extends StatelessWidget {
   const WaitingHeader({super.key, required this.waiting, required this.checked, required this.reachable});
 
-  final int waiting;
+  final int? waiting;
   final DateTime? checked;
   final bool reachable;
 
@@ -31,12 +32,13 @@ class WaitingHeader extends StatelessWidget {
               ),
             ],
           ),
-          if (waiting > 0)
+          if (waiting != 0)
             Text.rich(
               TextSpan(children: [
                 TextSpan(
-                  text: '$waiting',
-                  style: const TextStyle(fontSize: 44, height: 1.1, fontWeight: FontWeight.w600, color: Brand.ochre),
+                  text: '${waiting ?? '–'}',
+                  style: TextStyle(
+                      fontSize: 44, height: 1.1, fontWeight: FontWeight.w600, color: waiting == null ? Brand.mint : Brand.ochre),
                 ),
                 TextSpan(text: '  ${tr('needs_you')}', style: const TextStyle(fontSize: 18, color: Brand.snow)),
               ]),
