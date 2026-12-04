@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
 import { api, getIdentity, setIdentity, type Role } from "./api";
 import { Empty } from "./components/ui";
-import { type DataSource, initialSource, saveSource, SourceContext } from "./data";
+import { type DataSource, initialSource, saveSource, SourceContext, useAsync } from "./data";
 import { bstTime } from "./format";
 import { type Lang, LanguageContext, saveLang, savedLang } from "./language";
 import { IncidentBoard } from "./pages/IncidentBoard";
 import { IncidentPage } from "./pages/IncidentPage";
 import { JudgePage } from "./pages/JudgePage";
-import { loadNotifications, MessagesPage } from "./pages/MessagesPage";
+import { loadNotifications, MessagesPage, needsAnswer } from "./pages/MessagesPage";
 import { PlatformPage } from "./pages/PlatformPage";
 import { ReportPage } from "./pages/ReportPage";
 import { ScenarioRunner } from "./pages/ScenarioRunner";
@@ -56,26 +56,10 @@ function useApiHealth(): boolean | null {
 
 /** Messages that still wait for a person's answer, for the count beside "Messages". Live data only. */
 function useUnanswered(source: DataSource): number {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (source !== "live") {
-      setCount(0);
-      return;
-    }
-    let alive = true;
-    const check = () => {
-      loadNotifications()
-        .then((items) => alive && setCount(items.filter((n) => !n.reply && n.kind !== "author_replied").length))
-        .catch(() => {});
-    };
-    check();
-    const timer = setInterval(check, 10000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [source]);
-  return count;
+  const live = source === "live";
+  const load = () => (live ? loadNotifications() : Promise.resolve([]));
+  const list = useAsync(load, `unanswered-${source}`, live ? 10000 : undefined);
+  return (list.data ?? []).filter(needsAnswer).length;
 }
 
 function useNow(ms: number): string {

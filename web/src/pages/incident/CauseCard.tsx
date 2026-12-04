@@ -92,7 +92,7 @@ function ReviewPanel({
 /** "Ask the author": a drafted question to the person who made the change, kept as a notification (signature move 8). */
 function AskAuthor({ incidentId, author }: { incidentId: string; author: string }) {
   const source = useSource();
-  const role = getIdentity().role;
+  const canAsk = OPERATOR_ROLES.includes(getIdentity().role);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const { busy, error, done, send } = useCommand();
@@ -112,8 +112,8 @@ function AskAuthor({ incidentId, author }: { incidentId: string; author: string 
         <button
           type="button"
           onClick={() => setOpen(true)}
-          disabled={!OPERATOR_ROLES.includes(role)}
-          title={OPERATOR_ROLES.includes(role) ? undefined : "Only the SRE on call or a platform engineer can ask"}
+          disabled={!canAsk}
+          title={canAsk ? undefined : "Only the SRE on call or a platform engineer can ask"}
           className="rounded-md border border-chai-300 bg-white px-3 py-1.5 text-sm font-medium text-chai-900 hover:bg-chai-50 disabled:opacity-50"
         >
           Ask the author

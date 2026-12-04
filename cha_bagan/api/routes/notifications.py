@@ -33,13 +33,13 @@ class AskAuthor(BaseModel):
     lang: str | None = None
 
 
-def _call(function, *args: Any) -> Any:
+def _call(what: str, function, *args: Any) -> Any:
+    """`what` names the record a NOT_FOUND refusal is about."""
     try:
         return function(*args)
     except Refused as refused:
         if refused.code == "NOT_FOUND":
-            kind = "notification" if refused.detail.startswith("NTF-") else "incident"
-            raise not_found(kind, refused.detail) from None
+            raise not_found(what, refused.detail) from None
         raise ApiError(409, refused.code, "Refused", refused.detail) from None
 
 
@@ -57,7 +57,8 @@ def reply(
     identity: Identity = Depends(get_identity),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
-    return _call(notifications.reply, store, notification_id, body.text, identity.actor, identity.role.value)
+    who = (identity.actor, identity.role.value)
+    return _call("notification", notifications.reply, store, notification_id, body.text, *who)
 
 
 @router.post("/incidents/{incident_id}/ask-author")
@@ -71,4 +72,5 @@ def ask_author(
     lang = body.lang or str(settings.current_settings(store).get("language", "en"))
     if lang not in LANGS:
         raise validation_error("lang", f"must be one of {', '.join(LANGS)}")
-    return _call(notifications.ask_author, store, incident_id, body.message, lang, identity.actor, identity.role.value)
+    who = (identity.actor, identity.role.value)
+    return _call("incident", notifications.ask_author, store, incident_id, body.message, lang, *who)

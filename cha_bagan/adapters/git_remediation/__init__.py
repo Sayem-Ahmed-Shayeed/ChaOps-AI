@@ -5,9 +5,10 @@ pull request, CI checks the branch, and the GitOps controller's sync is simulate
 drives it through the `GitRemote` port, and undoes the steps already done when one fails. main is
 only ever added to.
 
-Nothing leaves this machine: there is no remote, and git runs without the user's own configuration
-or hooks. Paths, authors and messages come from the evidence, which is data: a path must stay
-inside the repository, and nothing is ever handed to a shell.
+Nothing leaves this machine from here: git runs without the user's own configuration or hooks.
+github.py can publish the repository afterwards, when a GitHub repository is set. Paths, authors and
+messages come from the evidence, which is data: a path must stay inside the repository, and nothing
+is ever handed to a shell.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from typing import Any
 import yaml
 
 from cha_bagan.core.ladder import is_known_invalid
+from cha_bagan.core.saga import set_field
 
 _PART = re.compile(r"^([^\[\]]+)(?:\[([^\[\]]+)\])?$")  # "attempts", "http[0]" or "subsets[canary]"
 _KEY = "Idempotency-Key: "
@@ -103,13 +105,22 @@ class LocalGitRepo:
 
     def merged(self, key: str) -> tuple[str, str] | None:
         """(merge, base) when main holds the merge for this key and it was not undone."""
+        commit, parents = self._latest_with(key)
+        return (commit, parents[0]) if len(parents) == 2 else None  # an undo is not a merge
+
+    def committed(self, key: str) -> str | None:
+        """The direct commit on main for this key, if there is one."""
+        commit, parents = self._latest_with(key)
+        return commit if len(parents) == 1 else None
+
+    def _latest_with(self, key: str) -> tuple[str, list[str]]:
+        """The newest commit on main whose message ends with this key's trailer, and its parents."""
         for entry in self._git("log", "main", "--format=%H%x01%P%x01%B%x00").split("\x00"):
             commit, _, rest = entry.strip().partition("\x01")
             parents, _, message = rest.partition("\x01")
             if message.strip().splitlines()[-1:] == [f"{_KEY}{key}"]:
-                parents = parents.split()
-                return (commit, parents[0]) if len(parents) == 2 else None  # an undo is not a merge
-        return None
+                return commit, parents.split()
+        return "", []
 
     # ------------------------------------------------------------- GitRemote
 
@@ -176,6 +187,37 @@ class LocalGitRepo:
     def sync(self, revision: str) -> None:
         self.sync_note = self._apply(revision)
         self.synced = revision
+
+    # ------------------------------------------------------------- a change applied directly
+
+    def edited(self, path: str, sets: Sequence[tuple[str, str]]) -> str:
+        """The file on main with these fields set. A field the file does not have yet is added under spec."""
+        text = self.read(path)
+        for field, value in sets:
+            try:
+                text = set_field(text, field, value)
+            except KeyError:
+                document = yaml.safe_load(text) or {}
+                _write(document.setdefault("spec", {}), field.removeprefix("spec."), value)
+                text = yaml.safe_dump(document, sort_keys=True, default_flow_style=False)
+        return text
+
+    def commit_on_main(self, path: str, content: str, message: str, key: str) -> str:
+        """Record on main a change that was applied directly, not through a pull request. Once per key."""
+        found = self.committed(key)
+        if found:
+            return found
+        file = self._file(path)
+        self._git("checkout", "-q", "-f", "main")
+        file.write_text(content)
+        self._git("add", "--", path)
+        self._git("commit", "-q", "--allow-empty", "-m", f"{message}\n\n{_KEY}{key}",
+                  env={"GIT_AUTHOR_NAME": self.approved_by.split()[0] if self.approved_by else "cha-bagan-ops"})
+        return self.head()
+
+    def patch(self, commit: str) -> str:
+        """What one commit changed, as a unified diff (for a merge, against main before it)."""
+        return self._run("diff", "--no-color", f"{commit}^1", commit)
 
     # ------------------------------------------------------------- git and files
 

@@ -89,10 +89,22 @@ def notification(db: sqlite3.Connection, notification_id: str) -> dict[str, Any]
         seq = int(notification_id.removeprefix("NTF-"))
     except ValueError:
         return None
-    row = db.execute("SELECT * FROM notifications WHERE seq = ?", (seq,)).fetchone()
+    return _one(db, "seq", seq)
+
+
+def notification_for_event(db: sqlite3.Connection, event_seq: int) -> dict[str, Any] | None:
+    """The notification an event wrote, if it needed a person."""
+    return _one(db, "event_seq", event_seq)
+
+
+def _one(db: sqlite3.Connection, column: str, value: int) -> dict[str, Any] | None:
+    # `column` is one of the two fixed names above, never user input
+    row = db.execute(f"SELECT * FROM notifications WHERE {column} = ?", (value,)).fetchone()
     return _item(row) if row else None
 
 
-def set_reply(db: sqlite3.Connection, seq: int, text: str, actor: str, role: str, at: datetime) -> None:
+def set_reply(db: sqlite3.Connection, seq: int, text: str, actor: str, role: str, at: datetime) -> dict[str, Any]:
+    """Store the reply to one notification, and return it as the notification shows it."""
     reply = {"text": text, "actor": actor, "role": role, "at": at.isoformat()}
     db.execute("UPDATE notifications SET reply = ? WHERE seq = ?", (json.dumps(reply, ensure_ascii=False), seq))
+    return reply

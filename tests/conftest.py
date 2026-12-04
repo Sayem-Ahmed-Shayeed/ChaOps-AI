@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 
+from cha_bagan.adapters.git_remediation import github
 from cha_bagan.adapters.resilience import reset_breakers
+
+# Set but empty for the whole session, so neither the environment nor this laptop's .env makes a test
+# publish to GitHub. A test that sets it with monkeypatch gets "" back afterwards.
+os.environ[github.REPO_ENV] = ""
 
 
 @pytest.fixture(autouse=True)

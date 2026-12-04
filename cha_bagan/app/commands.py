@@ -9,11 +9,14 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import subprocess
 from datetime import timedelta
 from typing import Any
 
 from cha_bagan.adapters.clock import ScenarioClock, WallClock
 from cha_bagan.adapters.config_files import load_app
+from cha_bagan.adapters.git_remediation import GitError
+from cha_bagan.adapters.git_remediation.github import GitHubError, configured
 from cha_bagan.adapters.simulator import near_limit, simulate
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.core.budget import burn_rate
@@ -40,7 +43,15 @@ from cha_bagan.core.models import (
 
 from .corrections import remember as remember_correction
 from .decode import from_json
-from .git_fix import GitFix, approver, fix_through_git
+from .git_fix import (
+    GitFix,
+    approver,
+    change_summary,
+    fix_through_git,
+    publish,
+    pull_request_change,
+    record_direct_fix,
+)
 from .investigate import approval_note
 from .part2 import is_72_hour, observe_72h
 from .planning import controllers, deny_window_active, gate, repository
@@ -522,8 +533,9 @@ def execute(store: Store, item: dict[str, Any]) -> None:
             return
 
         done, how = {}, "simulated"
+        who = approver(store, incident_id, item["plan_id"], item["action_id"], item["actor"])
         if candidate.action == "open_revert_pr" and current_settings(store)["remediation_adapter"] == "git":
-            fix = _through_git(store, change, candidate, item)
+            fix = _through_git(store, change, candidate, item, who)
             if not fix.ok:
                 action["state"] = ActionState.FAILED.value
                 why = f"the Git fix failed at {fix.failed_step}, {fix.left_behind}: {fix.error}"
@@ -532,8 +544,13 @@ def execute(store: Store, item: dict[str, Any]) -> None:
                 store.finish_outbox(item["id"], tx, status="failed")
                 return
             done["pull_request"] = {"branch": fix.branch, "merge": fix.merge, "mode": fix.mode, "kept": fix.kept}
+            done["git_change"] = pull_request_change(store, incident_id, candidate, fix, who)
             sync = "sync waiting for the deny window" if fix.waiting else "sync simulated"
             how = f"merged from {fix.branch} in the local Git repository, {sync}"
+        elif candidate.action == "apply_simulated_action":
+            done["git_change"] = _record_direct(store, incident, candidate, item["plan_id"], who)
+            if done["git_change"].get("commit"):
+                how = f"simulated on the cluster, committed to Git as {done['git_change']['commit'][:7]}"
 
         result = what_if(store, incident, action)
         action["state"] = ActionState.EXECUTED.value
@@ -549,9 +566,70 @@ def execute(store: Store, item: dict[str, Any]) -> None:
         store.finish_outbox(item["id"], tx)
 
 
-def _through_git(store: Store, change: Change, action: PlanAction, item: dict[str, Any]) -> GitFix:
+def _record_direct(store: Store, incident: dict[str, Any], action: PlanAction, plan_id: str, who: str) -> dict[str, Any]:
+    """The direct fix as a real commit in the config repository. A Git problem never stops the fix itself."""
+    try:
+        return record_direct_fix(store, incident, action, plan_id, who)
+    except (GitError, OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+        return change_summary("direct", action, who) | {"error": f"not recorded in Git: {exc}"}
+
+
+def publish_fix(store: Store, item: dict[str, Any]) -> None:
+    """After a fix is committed: push its Git change to GitHub (and open the pull request), then record it.
+
+    Runs outside the fix's transaction. Does nothing when no GitHub repository is set, and never raises.
+    """
+    slug = configured()
+    if slug is None:
+        return
+    incident_id, action_id = item["incident_id"], item["action_id"]
+    key = f"{item['plan_id']}:{action_id}"
+    events = store.incident_events(incident_id)
+    executed = next((e for e in reversed(events) if e.event_type is EventType.ACTION_EXECUTED
+                     and e.data.get("action_id") == action_id), None)
+    change = executed.data.get("git_change") if executed else None
+    if not change or not change.get("commit") or any(e.data.get("github_for") == key for e in events):
+        return  # nothing in Git, or published already
+    title = f"{incident_id}: {change['what'] or 'fix'} on {change['target']}"
+    body = _pull_request_body(store.incident(incident_id) or {}, change, executed)
+    try:
+        out = publish(slug, store, incident_id, change, title, body)
+        note = f"Published to GitHub: {out.get('pull_request') or out['commit_url']}"
+    except GitHubError as exc:
+        out = {"error": str(exc)}
+        note = f"Not published to GitHub: {exc}. The change is in the local repository"
+    store.append(HistoryEvent(
+        event_type=EventType.STATUS_CHANGED, entity_type="incident", entity_id=incident_id, incident_id=incident_id,
+        actor=WORKER[0], role=WORKER[1], at=WallClock().now(), note=note,
+        data={"action_id": action_id, "github": out, "github_for": key},
+    ))
+
+
+def _pull_request_body(incident: dict[str, Any], change: dict[str, Any], executed: HistoryEvent) -> str:
+    who = change.get("approved_by") or executed.data.get("requested_by")
+    cause = (incident.get("attribution") or {}).get("cause") or {}
+    rate = ((incident.get("indicator") or {}).get("user_visible") or {}).get("error_rate")
+    lines = [
+        f"**{incident.get('id')}**, {incident.get('service')}, {(incident.get('severity') or {}).get('level')}: "
+        + (f"{rate:.1%} of user requests failing." if isinstance(rate, (int, float)) else "users affected."),
+        "",
+        f"**Cause:** `{cause.get('object_kind')}/{cause.get('object_name')}` `{cause.get('field')}` changed from "
+        f"`{cause.get('previous_value')}` to `{cause.get('current_value')}` in `{cause.get('change_event')}`.",
+        f"**Fix:** {executed.note}.",
+        f"**Approved in Sardar by:** {who}. **Run by:** {executed.data.get('requested_by') or who}.",
+        "**CI:** the changed file parses and holds no value that cannot work (checked by Sardar).",
+        "",
+        "The same change on a live cluster:",
+        "",
+        f"```\n{change.get('kubectl') or 'not expressible as one kubectl patch'}\n```",
+        "",
+        "Opened by Sardar, the ChaOps-AI incident commander. The cluster in this demo is simulated.",
+    ]
+    return "\n".join(lines)
+
+
+def _through_git(store: Store, change: Change, action: PlanAction, item: dict[str, Any], who: str) -> GitFix:
     """The saga of a Git fix, one history line for each step and each undo (R11)."""
-    who = approver(store, item["incident_id"], item["plan_id"], item["action_id"], item["actor"])
     fix = fix_through_git(store, change.incident, action, item["plan_id"], who)
     for kind, step, detail in fix.log:
         name = {"open_pr": "pull request", "ci": "CI checks"}.get(step, step)

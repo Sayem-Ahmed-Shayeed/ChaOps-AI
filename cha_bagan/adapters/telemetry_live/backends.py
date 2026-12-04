@@ -28,7 +28,7 @@ from datetime import datetime
 from typing import Any
 
 from cha_bagan.adapters.fixtures.part2 import _log, _span
-from cha_bagan.adapters.resilience import BulkheadFull, breaker_for, bulkhead_for, retry_budget_for
+from cha_bagan.adapters.resilience import BulkheadFull, RetryBudget, breaker_for, bulkhead_for, retry_budget_for
 from cha_bagan.core.models import CounterSeries, LogLine, TraceSpan
 
 TIMEOUT_S = 10.0
@@ -59,21 +59,14 @@ def get_json(source: str, base: str, path: str, params: Mapping[str, Any] | None
     if not guarded:
         return _fetch(source, url, path, headers, missing_ok)
     name = f"{source}@{urllib.parse.urlsplit(base).netloc}"
-    breaker, budget = breaker_for(name), retry_budget_for(name)
+    breaker = breaker_for(name)
     try:
         with bulkhead_for(name, max_in_flight=8, wait_s=TIMEOUT_S).slot():
             if not breaker.allow():
                 raise TelemetryUnavailable(source, "skipped: its circuit breaker is open after repeated failures",
                                            transient=False)
-            budget.record_call()
             try:
-                try:
-                    reply = _fetch(source, url, path, headers, missing_ok)
-                except TelemetryUnavailable as first:
-                    if not first.transient or not budget.try_retry():
-                        raise
-                    time.sleep(0.2)
-                    reply = _fetch(source, url, path, headers, missing_ok)
+                reply = _fetch_once_more(retry_budget_for(name), source, url, path, headers, missing_ok)
             except TelemetryUnavailable as problem:
                 if problem.transient:
                     breaker.record_failure()
@@ -84,6 +77,18 @@ def get_json(source: str, base: str, path: str, params: Mapping[str, Any] | None
             return reply
     except BulkheadFull:
         raise TelemetryUnavailable(source, "too many reads in flight (bulkhead full)", transient=False) from None
+
+
+def _fetch_once_more(budget: RetryBudget, *fetch: Any) -> Any:
+    """One read, and at most one retry of a passing failure, when the retry budget allows it."""
+    budget.record_call()
+    try:
+        return _fetch(*fetch)
+    except TelemetryUnavailable as first:
+        if not first.transient or not budget.try_retry():
+            raise
+    time.sleep(0.2)
+    return _fetch(*fetch)
 
 
 def _fetch(source: str, url: str, path: str, headers: Mapping[str, str] | None, missing_ok: bool) -> Any:

@@ -25,7 +25,7 @@ from typing import Any, Protocol
 
 from cha_bagan.core.config import ReasoningConfig
 from cha_bagan.core.ports import ReasoningReply, ReasoningRequest, ReasoningUnavailable, ToolCall, ToolSpec
-from cha_bagan.paths import REPO_ROOT
+from cha_bagan.paths import dotenv_value
 
 MAX_TOKENS = 8000
 EFFORT = "medium"  # Haiku 5.5's own default, set explicitly so a model change does not change it silently
@@ -70,14 +70,8 @@ def _api_key() -> str | None:
     key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if key not in _PLACEHOLDERS:
         return key
-    env_file = REPO_ROOT / ".env"
-    if env_file.exists():
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            name, _, value = line.partition("=")
-            if name.strip() == "ANTHROPIC_API_KEY":
-                value = value.strip().strip('"').strip("'")
-                return None if value in _PLACEHOLDERS else value
-    return None
+    key = dotenv_value("ANTHROPIC_API_KEY")
+    return None if key in _PLACEHOLDERS else key
 
 
 def to_anthropic_tools(specs: list[ToolSpec]) -> list[dict[str, Any]]:

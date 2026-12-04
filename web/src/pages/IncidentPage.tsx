@@ -11,6 +11,7 @@ import { BlastCard } from "./incident/BlastCard";
 import { BurnCard } from "./incident/BurnCard";
 import { CauseCard } from "./incident/CauseCard";
 import { ExplainCard } from "./incident/ExplainCard";
+import { GitChangeCard } from "./incident/GitChangeCard";
 import { HumanControls } from "./incident/HumanControls";
 import { IndicatorCard } from "./incident/IndicatorCard";
 import { PlanCard } from "./incident/PlanCard";
@@ -97,6 +98,7 @@ export function IncidentPage() {
               label={inc.labels.remediation}
               onChanged={refresh}
             />
+            <GitChangeCard incidentId={inc.id} events={history.data} />
             <VerifyCard
               incidentId={inc.id}
               status={inc.status}

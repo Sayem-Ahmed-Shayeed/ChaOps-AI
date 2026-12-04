@@ -209,48 +209,43 @@ class RetryBudget:
                     "ratio": self.ratio, "denied": self._denied}
 
 
+# One of each per adapter name for the whole process, so failures in one job count for the next.
 _BREAKERS: dict[str, CircuitBreaker] = {}
 _BULKHEADS: dict[str, Bulkhead] = {}
 _BUDGETS: dict[str, RetryBudget] = {}
-_BREAKERS_LOCK = threading.Lock()
+_REGISTRIES = {"breakers": _BREAKERS, "bulkheads": _BULKHEADS, "retry_budgets": _BUDGETS}
+_LOCK = threading.Lock()
+
+
+def _named[T](registry: dict[str, T], name: str, make: Callable[[], T]) -> T:
+    with _LOCK:
+        if name not in registry:
+            registry[name] = make()
+        return registry[name]
 
 
 def breaker_for(name: str) -> CircuitBreaker:
-    """One breaker per adapter name for the whole process, so failures in one job count for the next."""
-    with _BREAKERS_LOCK:
-        if name not in _BREAKERS:
-            _BREAKERS[name] = CircuitBreaker(name)
-        return _BREAKERS[name]
+    return _named(_BREAKERS, name, lambda: CircuitBreaker(name))
 
 
 def bulkhead_for(name: str, max_in_flight: int = 4, wait_s: float = 5.0) -> Bulkhead:
-    with _BREAKERS_LOCK:
-        if name not in _BULKHEADS:
-            _BULKHEADS[name] = Bulkhead(name, max_in_flight, wait_s)
-        return _BULKHEADS[name]
+    """The settings count only for the first call with this name."""
+    return _named(_BULKHEADS, name, lambda: Bulkhead(name, max_in_flight, wait_s))
 
 
 def retry_budget_for(name: str) -> RetryBudget:
-    with _BREAKERS_LOCK:
-        if name not in _BUDGETS:
-            _BUDGETS[name] = RetryBudget(name)
-        return _BUDGETS[name]
+    return _named(_BUDGETS, name, lambda: RetryBudget(name))
 
 
 def resilience_snapshot() -> dict[str, list[dict[str, Any]]]:
     """Every breaker, bulkhead and retry budget this process has made, for the platform page."""
-    with _BREAKERS_LOCK:
-        breakers, bulkheads, budgets = list(_BREAKERS.values()), list(_BULKHEADS.values()), list(_BUDGETS.values())
-    return {
-        "breakers": [b.snapshot() for b in breakers],
-        "bulkheads": [b.snapshot() for b in bulkheads],
-        "retry_budgets": [b.snapshot() for b in budgets],
-    }
+    with _LOCK:
+        guards = {kind: list(registry.values()) for kind, registry in _REGISTRIES.items()}
+    return {kind: [guard.snapshot() for guard in found] for kind, found in guards.items()}
 
 
 def reset_breakers() -> None:
     """For tests: forget every breaker, bulkhead and retry budget."""
-    with _BREAKERS_LOCK:
-        _BREAKERS.clear()
-        _BULKHEADS.clear()
-        _BUDGETS.clear()
+    with _LOCK:
+        for registry in _REGISTRIES.values():
+            registry.clear()

@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from cha_bagan.adapters.clock import WallClock
-from cha_bagan.adapters.notifier import set_reply
+from cha_bagan.adapters.notifier import notification_for_event, set_reply
 from cha_bagan.adapters.reasoning.texts import ask_author_draft
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.core.events import EventType, HistoryEvent
@@ -37,7 +37,8 @@ def ask_author(store: Store, incident_id: str, message: str, lang: str, actor: s
             ),
             tx=tx,
         )
-        [item] = [n for n in _for_event(store, tx, event.seq)]
+        item = notification_for_event(tx, event.seq)
+    assert item is not None, "the notifier writes one for every author_asked event"
     return item
 
 
@@ -49,7 +50,7 @@ def reply(store: Store, notification_id: str, text: str, actor: str, role: str) 
             raise Refused("NOT_FOUND", notification_id)
         if item["reply"] is not None:
             raise Refused("ALREADY_REPLIED", f"{item['id']} was answered by {item['reply']['actor']}")
-        set_reply(tx, item["seq"], text, actor, role, now)
+        answered = item | {"reply": set_reply(tx, item["seq"], text, actor, role, now)}
         if item["kind"] == "ask_author":
             store.append(
                 HistoryEvent(
@@ -59,11 +60,4 @@ def reply(store: Store, notification_id: str, text: str, actor: str, role: str) 
                 ),
                 tx=tx,
             )
-    found = store.notification(notification_id)
-    assert found is not None
-    return found
-
-
-def _for_event(store: Store, tx: Any, event_seq: int | None) -> list[dict[str, Any]]:
-    row = tx.execute("SELECT seq FROM notifications WHERE event_seq = ?", (event_seq,)).fetchone()
-    return [store.notification(f"NTF-{row[0]}", tx)] if row else []
+    return answered

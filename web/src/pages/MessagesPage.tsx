@@ -33,6 +33,11 @@ export function loadNotifications(): Promise<Notification[]> {
   return api<Notification[]>("/notifications?limit=500");
 }
 
+/** Still waits for a person: not answered yet, and not itself an answer. */
+export function needsAnswer(n: Notification): boolean {
+  return !n.reply && n.kind !== "author_replied";
+}
+
 function ReplyBox({ item, onDone }: { item: Notification; onDone: () => void }) {
   const [text, setText] = useState("");
   const { busy, error, send } = useCommand();
@@ -118,7 +123,7 @@ export function MessagesPage() {
                 {n.kind === "ask_author" ? "Answer" : "Acknowledged"} by {n.reply.actor} ({words(n.reply.role).toLowerCase()}),{" "}
                 {bstTime(n.reply.at, true)}: {n.reply.text}
               </p>
-            ) : n.kind !== "author_replied" ? (
+            ) : needsAnswer(n) ? (
               <ReplyBox item={n} onDone={list.reload} />
             ) : null}
           </li>
