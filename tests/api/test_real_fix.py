@@ -119,6 +119,20 @@ def test_a_direct_fix_is_a_real_commit_with_its_diff_and_the_kubectl_command(cli
     assert not any(e["data"].get("github") for e in history)
 
 
+def test_a_revert_run_on_the_simulated_cluster_is_also_a_real_commit(client, db):
+    """Claude often proposes the rollback as open_revert_pr. Without the Git remediation it still changes the
+    cluster, so it is still committed: any executed step that sets config fields is."""
+    g = _load(client, db, "G")
+    assert _offered(g)["action"] == "open_revert_pr"
+
+    history = _run_fix(client, db, g, publish=False)
+
+    executed = next(e for e in history if e["event_type"] == "action_executed")
+    change = executed["data"]["git_change"]
+    assert change["kind"] == "direct" and "error" not in change and change["commit"]
+    assert _adds(change["diff"], "maxConnections: 200")
+
+
 def test_with_a_github_repository_set_the_change_is_published_once(client, db, fake_github):
     a = _load(client, db, "A")
 

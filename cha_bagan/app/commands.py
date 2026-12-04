@@ -211,7 +211,7 @@ def execute(store: Store, item: dict[str, Any]) -> None:
             done["git_change"] = pull_request_change(store, incident_id, candidate, fix, who)
             sync = "sync waiting for the deny window" if fix.waiting else "sync simulated"
             how = f"merged from {fix.branch} in the local Git repository, {sync}"
-        elif candidate.action == "apply_simulated_action":
+        elif candidate.params.set:  # any step that changes config fields on the cluster goes into Git too
             done["git_change"] = _record_direct(store, incident, candidate, item["plan_id"], who)
             if done["git_change"].get("commit"):
                 how = f"simulated on the cluster, committed to Git as {done['git_change']['commit'][:7]}"
