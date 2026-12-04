@@ -306,6 +306,9 @@ def investigate(
             "unattributed": attribution.cause is None,
         }
         current["labels"] |= {"attribution": "implemented"} | ({"remediation": "simulated"} if plan else {})
+        from .commands import run_by_agent  # commands imports this module, so it is imported here
+
+        history += run_by_agent(store, current, tx)
         store.update_incident(current, tx)
         for item in history:
             store.append(item, tx=tx)

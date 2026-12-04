@@ -76,7 +76,15 @@ def save_slo(store: Store, document: dict[str, Any], actor: str, role: str) -> d
         store.put_setting("slo", document, tx)
         store.append(_event(EventType.CONFIG_CHANGED, "slo", actor, role, before, document), tx=tx)
         recompute_open_incidents(store, config, actor, role, tx)
+    _recheck_gates(store, actor, role)
     return slo_document(store)
+
+
+def _recheck_gates(store: Store, actor: str, role: str) -> None:
+    """Waiting fixes see the new values, once they are committed."""
+    from .commands import recheck_waiting  # commands imports this module, so it is imported here
+
+    recheck_waiting(store, actor, role)
 
 
 def current_settings(store: Store) -> dict[str, Any]:
@@ -141,4 +149,6 @@ def save_settings(store: Store, changes: dict[str, Any], actor: str, role: str) 
             store.append(_event(EventType.AUTONOMY_CHANGED, "settings", actor, role, old, changes), tx=tx)
         if slo_changes:
             recompute_open_incidents(store, config, actor, role, tx)
+    if slo_changes or OPERATOR_KEYS & changes.keys():
+        _recheck_gates(store, actor, role)
     return current_settings(store)
