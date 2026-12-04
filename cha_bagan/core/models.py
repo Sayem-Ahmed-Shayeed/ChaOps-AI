@@ -389,6 +389,7 @@ class SliResult:
     metrics_path: MetricsPath | None = None
     shed_rate: float | None = None
     canary: Counts | None = None
+    evidence_ids: list[str] = dfield(default_factory=list)  # metric series behind this result (metric route)
 
 
 @dataclass(frozen=True)
@@ -432,6 +433,9 @@ class BurnResult:
     tiers: list[TierResult]
     page: bool
     budget: BudgetResult | None = None
+    budgeting_method: str = "occurrences"  # occurrences | timeslices
+    indicator: str = "availability"  # availability | latency
+    notes: list[str] = dfield(default_factory=list)  # gaps, resets and guards met on the way
 
 
 # --------------------------------------------------------------------------- R2: attribution (section 6.5)
