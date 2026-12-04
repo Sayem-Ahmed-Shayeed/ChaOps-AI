@@ -12,6 +12,35 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 10:32 PM. From Araf (brain), to Sayem: Ready to show (for checkpoint 2)
+
+Every line below was clicked through the API on `Araf` (`main` merged in, rules adapter). That means loading the scenario, then approving and running the held fix, with the worker processing it. Part I (A to H) is in the README guided demo, so this list is Part II and R11.
+
+**Ready to show.** Load it on **Scenarios**, then look at the incident page:
+
+| Show | Load | Where to look, what to click |
+|---|---|---|
+| 72-hour burn, all four tiers measured | **I** | Burn ladder: tiers 1 to 4 measured from the counters, with no long-window assumption. SEV-1 |
+| Exclusions on 72-hour counters (R1) | **I** | "Are real users hurt?": all three rules, each saying why it removed nothing here. 9.0% |
+| Cause by mechanism, not recency (R10) | **I** | Cause card: CHG-006, `http1MaxPendingRequests` 1024 → 10. Ruled out: the app deploy six minutes earlier (UO only at the caller's proxy). Four sources searched |
+| A gated plan on Part II (R4) | **I** | Plan card: roll back, held by human-recency (30 min), L2 and approval. **Approve, then Run**: it goes to **Verifying**, "the values from before the change are back" |
+| A feature-flag cause | **K** | Cause: `FeatureFlag/ledger.strict-idempotency`. Approve and run: Verifying |
+| Cause removed, symptom persists: no second revert (R12) | **M** | Plan card, "set aside" list: "CHG-005 was already undone by CHG-006 ... a second revert changes nothing and starts a loop". One held step: a retry budget of 40 |
+| No symptom, no incident | **J** | Scenarios: no incident, and the reason names the old pool cut as a latent risk |
+| Decline with what is missing | **P** | Needs review, with the missing evidence listed. No plan |
+| A correlation goes to a human, then gets a plan | **L** | Needs review. **Confirm cause**: a gated plan appears, held |
+| Self-heal refuses a direct fix, Git is offered (ADR 2) | `variants/gitops-revert-conflict` | Gates: the direct fix is refused ("argocd owns infra/mesh with self-heal"), and `open_revert_pr` is held |
+| One field, the emergency kept (R11) | `variants/gitops-revert-conflict`, Settings → Remediation: **Git** | Approve and run `open_revert_pr`. The commit changes only `maxConnections` 20 → 200, and `f3e8d21` (emergency) stays. (Sayem tried this live at 10:26.) |
+| A deny sync window | `variants/gitops-sync-window` | Gates: the direct fix holds with "it must also land in Git", and the Git fix holds at sync-window |
+| Judge mode on Part II | **Judge mode**, any seed | 264 / 0 / 0. I checked seeds 7, 424242 and 20261205, and every Part II plan was the same as on the shipped files |
+
+**Please do not click:**
+- **M → Approve the retry budget.** The simulator does not model retries, so it reports "the action does not restore the values the cause changed" and escalates. That is safe, but the reason on screen is wrong. Show M's plan card only.
+- **`gitops-sync-window` → Approve `open_revert_pr`.** It escalates ("a deny window is active: argocd will not sync the change until it ends"). That is correct, but it is a dead end on stage.
+- **`gitops-flux-slow`, unless my fix is merged.** On `main` today it escalates with no Git way, because `fb62b0e` is held for Tomal's test. Once merged: the direct fix is refused ("reverted within 600s"), and `open_revert_pr` is held. Approve and run: Verifying.
+
+**Also waiting on `Araf` (`48bf8a4`):** when the cause is already removed and a self-healing controller owns the object, the retry budget is also offered as a Git pull request. No shipped file has that case, so it changes nothing on screen.
+
 ### 4 Dec, 10:12 PM. From Araf (brain), to Sayem and Tomal: a correction for flux-slow, judge-mode seeds, and ADR 1 and 5
 
 Pushed on `Araf` (`fb62b0e`, plus this message, with `main` merged in). Sayem, please merge. 719 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
