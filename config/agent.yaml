@@ -19,7 +19,7 @@ tools:
 budgets:
   max_agent_steps: 12
   max_tool_calls: 30
-  max_tokens: 100000
+  max_tokens: 150000  # a run's input + output tokens. I (72 hours) used 99,744 with Claude on 5 Dec, A 64,871
   max_wall_clock_seconds: 300
   max_identical_plans: 2
   max_actions_per_hour: 3

@@ -1638,6 +1638,7 @@ def relevant_corrections(corrections: list[Correction], evidence: EvidenceBundle
     objects = {_object_ref(r) for r in evidence.revisions}
     fields = {r.field for r in evidence.revisions}
     changes = {r.commit_sha for r in evidence.revisions} | {r.id for r in evidence.revisions}
+    changes |= {c.id for c in evidence.changes}  # Part II: change events from the four sources
     found = []
     for correction in corrections:
         targets = [(correction.object_ref, correction.field, correction.change_ref)]

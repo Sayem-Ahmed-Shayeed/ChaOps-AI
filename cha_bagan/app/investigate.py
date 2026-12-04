@@ -48,6 +48,7 @@ from cha_bagan.core.models import (
 )
 from cha_bagan.paths import REPO_ROOT
 
+from .corrections import stored as stored_corrections
 from .part2 import blast_72h, is_72_hour
 from .planning import gate, world
 from .settings_values import agent_config
@@ -172,6 +173,7 @@ def investigate(
         safety=config.safety,
         human_principals=run.context.get("human_principals"),
         run_context=run.context,
+        prior_corrections=stored_corrections(store),  # R14: earlier reviewer decisions, cited when relevant
     )
     steps: list[AgentStep] = []
 
