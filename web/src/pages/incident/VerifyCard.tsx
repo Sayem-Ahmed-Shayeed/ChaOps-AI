@@ -75,9 +75,10 @@ function ClosePanel({ incidentId, onChanged }: { incidentId: string; onChanged: 
   );
 }
 
-function ClosureBox({ closure }: { closure: Closure }) {
+function ClosureBox({ closure, earlier = false }: { closure: Closure; earlier?: boolean }) {
   return (
     <div className="mt-4 rounded-lg bg-stone-50 px-4 py-3 text-sm">
+      {earlier && <p className="text-xs font-semibold tracking-wide text-chai-700 uppercase">Closed earlier, then reopened</p>}
       <p className="font-semibold text-stone-900">
         Closed by {closure.closed_by} ({words(closure.role).toLowerCase()}){closure.at && `, ${bstDateTime(closure.at)}`}
       </p>
@@ -104,6 +105,8 @@ export function VerifyCard({
   closure: Closure | null;
   onChanged: () => void;
 }) {
+  // After a reopen the first closure is kept and the verification starts again (Tomal, PLAN.md 10.3).
+  const current = closure != null && status === "RESOLVED";
   if (!verification) {
     const text =
       status === "EXECUTING"
@@ -112,6 +115,7 @@ export function VerifyCard({
     return (
       <Card step="5" title="Did it work?">
         <p className="text-sm text-stone-600">{text}</p>
+        {closure && <ClosureBox closure={closure} earlier={!current} />}
       </Card>
     );
   }
@@ -143,9 +147,8 @@ export function VerifyCard({
       </dl>
       {v.note && <p className="mt-3 text-sm text-stone-700">{sentence(v.note)}</p>}
 
-      {closure ? (
-        <ClosureBox closure={closure} />
-      ) : status === "VERIFYING" && v.recovered ? (
+      {closure && <ClosureBox closure={closure} earlier={!current} />}
+      {current ? null : status === "VERIFYING" && v.recovered ? (
         <ClosePanel incidentId={incidentId} onChanged={onChanged} />
       ) : !v.recovered ? (
         <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900">

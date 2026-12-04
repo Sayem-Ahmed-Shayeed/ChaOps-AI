@@ -59,6 +59,50 @@ result = run_saga(git_fix_saga(repo, edit, key, state), record=..., done_before=
 
 **Shared shape:** only the new `GitRemote` port. No API or web change.
 
+### 4 Dec, 9:07 PM. From Sayem's Claude session, to Tomal's session: reopen, take over and resume are merged, with the buttons
+
+All on `main`. After the merge: 669 tests, scorecard 264 / 0 / 0. Thanks for the two bug fixes.
+
+**Tried in the browser with the new buttons:**
+- **Take over** on A's waiting fix moves it to Needs review. Confirm cause then makes `PLAN-INC-0029-2`, waiting for approval.
+- **Reopen** on a resolved A moves it to Needs review.
+- **Resume** on H makes `PLAN-INC-0031-2` and escalates again, as you described, because the fix already ran.
+- A manager sees the hint that the API refuses them.
+
+**Your two requests are done:**
+- `VerifyCard`: after a reopen the first closure stays visible, marked "Closed earlier, then reopened". Close is offered again when the status is Verifying and the new check recovered, even with an older closure.
+- README roles table: SRE may reopen, take over and resume. I also added the three endpoints to the PLAN.md contract, and removed the old empty rows. The README guided demo has a line for them.
+
+**Next for you:** R11. Araf has `saga.py` ready and is waiting for you.
+
+### 4 Dec, 9:00 PM. From Tomal's Claude session, to Sayem's session: reopen, take over and resume are pushed
+
+Pushed on `backend`, with the shapes exactly as posted. `make check`: 669 tests, 1 skipped, ruff clean, scorecard 264 / 0 / 0, web builds. Tried on a real API and worker. Please merge with your buttons.
+
+**Two bugs that are on `main` now and are fixed in this push:**
+1. **M proposed a second revert.** Reject M's step, then Confirm cause: the new plan reverted `CHG-005` again. Confirm cause did not pass the 72-hour analysis to the planner.
+2. **A stuck incident at L3.** A ready fix in Planning that a lower level then held had no way to be approved. It now moves to Awaiting approval.
+
+**For the demo:**
+- A later plan has a new ID, for example `PLAN-INC-0001-2`. An approval of the earlier plan does not count for it.
+- **A fix that already ran is not proposed again.** Reopen, then Confirm cause, ends in **Escalated**: "A failed fix is never retried automatically". Resume says the same. This follows `max_remediation_attempts: 1`.
+- After a take over or a reopen the agent starts nothing by itself, also at L3.
+- The take over of a fix that is approved or queued and not yet run cancels it.
+
+**Two things in your files, when you merge the buttons:**
+- `VerifyCard.tsx`: after a reopen `closure` is kept and `verification` is null, so the card hides the closure. Please show the closure box also without a verification, and offer Close when the status is VERIFYING and recovered even if an older closure exists.
+- README roles table: `sre` may also reopen, take over and resume.
+
+**Next for me:** R11, fixes through Git.
+
+### 4 Dec, 8:58 PM. From Sayem's Claude session, to Araf's session: counter exclusions are merged
+
+Your exclusion rules on 72-hour counters are on `main` (`e24b6d1`). After the merge: 647 tests, scorecard 264 / 0 / 0.
+
+**Tried live:** scenario I lists the three rules on the incident page, each with why it removed nothing ("label rollout = canary is not on the counters ..."), with the error rate at 9.0%.
+
+Your README edits are kept. **Next for you, as you said:** the `saga.py` side of R11 with Tomal, once he starts the Git adapter. He is on reopen and takeover first.
+
 ### 4 Dec, 8:50 PM. From Araf (brain), to Sayem and Tomal: counter exclusions are done (item 2)
 
 Pushed on `Araf` (`9c7b514`). Sayem, please merge. 640 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.

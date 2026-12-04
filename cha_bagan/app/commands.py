@@ -25,9 +25,12 @@ from cha_bagan.core.models import (
     ActionState,
     Attribution,
     BlastRadius,
+    ConsideredLevel,
     GateResult,
     GateVerdict,
     IncidentState,
+    LadderLevel,
+    Plan,
     PlanAction,
     Severity,
     SimResult,
@@ -36,11 +39,13 @@ from cha_bagan.core.models import (
 )
 
 from .decode import from_json
+from .part2 import is_72_hour, observe_72h
 from .planning import gate, repository
 from .settings import slo_config
 from .settings_values import agent_config
 
 WORKER = ("cha-bagan-ops", "auto_agent")
+_STEPPED_IN = (EventType.TAKEOVER, EventType.INCIDENT_REOPENED)  # from then on only a person starts a fix
 
 
 class Refused(Exception):
@@ -97,11 +102,13 @@ def find_action(incident: dict[str, Any], plan_id: str, action_id: str) -> dict[
     return next((a for a in plan["actions"] if a["id"] == action_id), None)
 
 
-def approved_hashes(store: Store, incident_id: str) -> set[str]:
+def approved_hashes(store: Store, incident: dict[str, Any]) -> set[str]:
+    """What a person approved in the current plan. An approval of an earlier plan does not carry over."""
+    plan_id = (incident.get("plan") or {}).get("id")
     return {
         e.data["action_hash"]
-        for e in store.incident_events(incident_id)
-        if e.event_type is EventType.APPROVAL_GRANTED and "action_hash" in e.data
+        for e in store.incident_events(incident["id"])
+        if e.event_type is EventType.APPROVAL_GRANTED and e.data.get("plan_id") == plan_id and "action_hash" in e.data
     }
 
 
@@ -117,9 +124,57 @@ def _gate(store: Store, incident: dict[str, Any], action: PlanAction, hashes: se
 # ------------------------------------------------------------------- attribution
 
 
-def decide_attribution(store: Store, incident_id: str, decision: str, note: str, actor: str, role: str) -> None:
+def _plan_again(store: Store, incident: dict[str, Any]) -> tuple[Plan | None, Trigger | None]:
+    """A gated plan for the cause on record, or nothing when the chain ends here (PLAN.md 6.7)."""
     from .investigate import propose
 
+    run = store.get_run(incident["run_id"])
+    config = slo_config(store)
+    # Without the 72-hour analysis the planner cannot see that a cause was already undone, and would undo it twice
+    observed = observe_72h(store, run, config) if is_72_hour(run) else None
+    plan, trigger = propose(
+        store, run, config, from_json(Attribution, incident["attribution"]),
+        from_json(BlastRadius, incident["blast_radius"]), from_json(Severity, incident["severity"]), incident["id"],
+        analysis=getattr(observed, "analysis", None),
+    )
+    if plan is None:
+        return None, None
+    history = store.incident_events(incident["id"])
+    ran = sum(e.event_type is EventType.ACTION_EXECUTED for e in history)
+    if ran and ran >= config.safety.max_remediation_attempts:
+        why = (f"A fix already ran on this incident and did not hold (limit {config.safety.max_remediation_attempts}). "
+               "A failed fix is never retried automatically: a person takes it from here")
+        plan.actions, plan.state, trigger = [], "escalated", Trigger.PLAN_REFUSED
+        plan.considered.append(ConsideredLevel(LadderLevel.ESCALATE, "not_applicable", why))
+    earlier = sum(e.event_type is EventType.PLAN_PROPOSED for e in history)
+    if earlier:
+        # A later plan has its own ID and keys, so no approval and no run of an earlier one counts for it
+        plan.id = f"{plan.id}-{earlier + 1}"
+        for action in plan.actions:
+            action.idempotency_key = f"{action.idempotency_key}:{earlier + 1}"
+    return plan, trigger
+
+
+def _take_plan(change: Change, plan: Plan, trigger: Trigger) -> None:
+    """Put a newly gated plan on an incident that is in PLANNING, and move on as the plan says."""
+    change.incident["plan"] = to_jsonable(plan)
+    change.incident["labels"]["remediation"] = "simulated"
+    change.event(EventType.PLAN_PROPOSED, f"{len(plan.actions)} action(s), {plan.state}", plan=to_jsonable(plan))
+    refusals = []
+    for action in plan.actions:
+        if action.decision is ActionDecision.REFUSED:
+            reason = next((g.reason for g in action.gates if g.verdict is GateVerdict.REFUSE), "refused")
+            refusals.append(reason)
+            change.event(EventType.ACTION_REFUSED, reason, action_id=action.id, gate=action.stopped_at)
+    if trigger is Trigger.PLAN_HELD:
+        change.move(trigger, "approval needed")
+    elif trigger is Trigger.PLAN_REFUSED:
+        change.move(trigger, "; ".join(refusals or [c.reason for c in plan.considered[-2:]]))
+    else:
+        change.event(EventType.STATUS_CHANGED, "The plan is ready to run")
+
+
+def decide_attribution(store: Store, incident_id: str, decision: str, note: str, actor: str, role: str) -> None:
     with store.transaction() as tx:
         change = Change(store, incident_id, actor, role, tx)
         incident = change.incident
@@ -137,19 +192,10 @@ def decide_attribution(store: Store, incident_id: str, decision: str, note: str,
         if change.status is IncidentState.NEEDS_REVIEW:
             change.move(Trigger.REVIEW_INPUT, "a reviewer confirmed the cause")
             change.move(Trigger.CAUSE_ATTRIBUTED, note)
-            run = store.get_run(incident["run_id"])
-            attribution = from_json(Attribution, incident["attribution"])
-            blast = from_json(BlastRadius, incident["blast_radius"])
-            plan, trigger = propose(
-                store, run, slo_config(store), attribution, blast, from_json(Severity, incident["severity"]), incident_id
-            )
+            plan, trigger = _plan_again(store, incident)
             if plan is not None:
                 change.move(Trigger.START_PLANNING)
-                incident["plan"] = to_jsonable(plan)
-                incident["labels"]["remediation"] = "simulated"
-                change.event(EventType.PLAN_PROPOSED, f"{len(plan.actions)} action(s), {plan.state}", plan=to_jsonable(plan))
-                if trigger is not Trigger.PLAN_READY:
-                    change.move(trigger, "approval needed" if trigger is Trigger.PLAN_HELD else "the plan was refused")
+                _take_plan(change, plan, trigger)
                 change.events += run_by_agent(store, incident, tx)
         change.save()
 
@@ -172,7 +218,7 @@ def decide_approval(
             if agent_config(store).autonomy.kill_switch:
                 raise Refused("KILL_SWITCH_ON", "the kill switch is on")
             candidate = from_json(PlanAction, action)
-            result = _gate(store, change.incident, candidate, approved_hashes(store, incident_id) | {action_hash})
+            result = _gate(store, change.incident, candidate, approved_hashes(store, change.incident) | {action_hash})
             if result.decision.value != "ready":
                 reason = next(g.reason for g in result.gates if g.verdict is not GateVerdict.PASS)
                 raise Refused("ACTION_REFUSED", reason)
@@ -192,6 +238,65 @@ def decide_approval(
                 change.event(EventType.INCIDENT_ESCALATED, rationale)
         change.save()
     return record
+
+
+# ------------------------------------------------------------------- take over, resume, reopen
+
+# The status table's way from each of these to a person
+_TAKEOVER = {
+    IncidentState.PLANNING: Trigger.PLAN_REFUSED,
+    IncidentState.AWAITING_APPROVAL: Trigger.REJECTED,
+    IncidentState.EXECUTING: Trigger.ACTION_FAILED,
+}
+_STILL_OPEN = (ActionState.PROPOSED.value, ActionState.HELD.value, ActionState.APPROVED.value, ActionState.QUEUED.value)
+
+
+def take_over(store: Store, incident_id: str, note: str, actor: str, role: str) -> None:
+    """A person takes the incident from the agent. What has not run will not run."""
+    with store.transaction() as tx:
+        change = Change(store, incident_id, actor, role, tx)
+        status = change.status
+        if status not in _TAKEOVER:
+            raise Refused("INVALID_TRANSITION", status.value)
+        cancelled = store.cancel_outbox(incident_id, tx)
+        change.event(EventType.TAKEOVER, note, status=status.value, cancelled=cancelled)
+        plan = change.incident.get("plan")
+        if plan:
+            for action in plan["actions"]:
+                if action["state"] in _STILL_OPEN:
+                    action["state"] = ActionState.REJECTED.value
+            plan["state"] = "rejected"
+        change.move(_TAKEOVER[status], note)
+        change.save()
+
+
+def resume(store: Store, incident_id: str, note: str, actor: str, role: str) -> None:
+    """A person hands an escalated incident back: a new plan, and nothing starts by itself."""
+    with store.transaction() as tx:
+        change = Change(store, incident_id, actor, role, tx)
+        change.move(Trigger.HUMAN_RESUMED, note)  # InvalidTransition from any other status
+        plan, trigger = _plan_again(store, change.incident)
+        if plan is None:
+            change.event(EventType.STATUS_CHANGED, "No plan was made: a person decides")
+        else:
+            _take_plan(change, plan, trigger)
+        change.save()
+
+
+def reopen(store: Store, incident_id: str, reason: str, actor: str, role: str) -> None:
+    """A recovery did not hold. Back to ATTRIBUTING with the closure kept, then to a person."""
+    with store.transaction() as tx:
+        change = Change(store, incident_id, actor, role, tx)
+        record = {key: change.incident[key] for key in ("closure", "verification")}
+        change.move(Trigger.REOPENED, reason)  # InvalidTransition unless it is resolved
+        for item in change.events:
+            if item.event_type is EventType.INCIDENT_REOPENED:
+                item.data |= record
+        change.move(Trigger.CAUSE_DECLINED, "Reopened: a person confirms the cause before another plan")
+        # The cause is still named, so the history does not say it was declined (as in the pipeline)
+        change.events = [e for e in change.events if e.event_type is not EventType.CAUSE_DECLINED]
+        change.incident["verification"] = None  # "recovered" is what turned out to be wrong
+        change.save()
 
 
 # ------------------------------------------------------------------- execution
@@ -292,6 +397,9 @@ def run_by_agent(store: Store, incident: dict[str, Any], tx: sqlite3.Connection)
     )
     if action is None or change.status is not IncidentState.PLANNING:
         return []
+    if any(e.event_type in _STEPPED_IN for e in store.incident_events(incident["id"])):
+        change.event(EventType.STATUS_CHANGED, "A person stepped in on this incident, so a person runs the fix")
+        return change.events
     limit = agent_config(store).budgets.max_actions_per_hour
     started = store.agent_runs_since(WallClock().now() - timedelta(hours=1))
     if started >= limit:
@@ -318,11 +426,22 @@ def recheck_waiting(store: Store, actor: str, role: str) -> None:
         with store.transaction() as tx:
             change = Change(store, summary["id"], actor, role, tx)
             if change.status in _WAITING and _recheck(store, change):
+                _ask_for_approval_if_held(change)
                 change.save()
 
 
+def _ask_for_approval_if_held(change: Change) -> None:
+    """A fix that was ready and is now held moves to the approval step, or nobody could approve it."""
+    plan = change.incident["plan"]
+    decisions = {a["decision"] for a in plan["actions"] if a["state"] in _NOT_RUN_YET}
+    held_only = ActionDecision.HELD.value in decisions and ActionDecision.READY.value not in decisions
+    if change.status is IncidentState.PLANNING and held_only:
+        plan["state"] = "awaiting_approval"
+        change.move(Trigger.PLAN_HELD, "approval needed: the settings changed")
+
+
 def _recheck(store: Store, change: Change) -> bool:
-    hashes = approved_hashes(store, change.incident["id"])
+    hashes = approved_hashes(store, change.incident)
     changed = False
     for action in change.incident["plan"]["actions"]:
         if action["state"] not in _NOT_RUN_YET:
@@ -378,7 +497,7 @@ def execute(store: Store, item: dict[str, Any]) -> None:
         incident = change.incident
         action = find_action(incident, item["plan_id"], item["action_id"])
         candidate = from_json(PlanAction, action)
-        decision = _gate(store, incident, candidate, approved_hashes(store, incident_id))
+        decision = _gate(store, incident, candidate, approved_hashes(store, incident))
         if decision.decision.value != "ready":
             reason = next(g.reason for g in decision.gates if g.verdict is not GateVerdict.PASS)
             action.update(to_jsonable(candidate) | {"state": ActionState.REFUSED.value})
