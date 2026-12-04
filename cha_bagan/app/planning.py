@@ -2,29 +2,19 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from cha_bagan.adapters.clock import ScenarioClock
-from cha_bagan.core.config import AgentConfig, SloConfig
-from cha_bagan.core.gates import GateContext, apply_decision, evaluate_gates, known_values
-from cha_bagan.core.models import (
-    BlastRadius,
-    Cause,
-    ChangeSource,
-    EvidenceBundle,
-    GateDecision,
-    PlanAction,
-    Run,
-)
+from cha_bagan.core.attribution72h import git_repository
+from cha_bagan.core.config import AgentConfig, ConfigError, SloConfig, parse_duration
+from cha_bagan.core.gates import GateContext, apply_decision, evaluate_gates, known_values, window_span
+from cha_bagan.core.models import BlastRadius, Cause, EvidenceBundle, GateDecision, PlanAction, Run
 
 # These put drift back on every interval, whether or not the file calls it self-heal (Flux)
 _INTERVAL_KINDS = ("Kustomization", "HelmRelease")
 _SELF_HEAL_SECONDS = 30  # Argo CD, when the file does not say (statement, corrected reading)
-_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
 def world(run: Run, config: SloConfig, evidence: EvidenceBundle, cause: Cause | None = None) -> dict:
@@ -40,17 +30,10 @@ def world(run: Run, config: SloConfig, evidence: EvidenceBundle, cause: Cause | 
 
 
 def repository(evidence: EvidenceBundle, cause: Cause | None = None) -> str | None:
-    """Where the causal object is declared: from its revision, or from the Git change that is the cause."""
+    """Where the causal object is declared: the config revisions (Part I), else the cause's Git change (Part II)."""
     if evidence.revisions:
         return evidence.revisions[0].repository
-    named = cause.change_event if cause else None
-    return next((c.data.get("repo") for c in evidence.changes if c.id == named and c.source is ChangeSource.GIT), None)
-
-
-def _seconds(duration: Any) -> int:
-    """"10m" or "1h30m" in seconds, and 0 for anything else."""
-    parts = re.findall(r"(\d+)([smhd])", str(duration or ""))
-    return sum(int(number) * _UNITS[unit] for number, unit in parts)
+    return git_repository(evidence.changes, cause.change_event if cause else None)
 
 
 def controllers(context: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -69,41 +52,33 @@ def controllers(context: Mapping[str, Any]) -> list[dict[str, Any]]:
     return found
 
 
-def _daily_start(window: Mapping[str, Any], now: datetime) -> datetime | None:
-    """The last start of a "minute hour * * *" schedule at or before now. Other schedules are not read."""
-    fields = str(window.get("schedule") or "").split()
-    if len(fields) != 5 or fields[2:] != ["*", "*", "*"]:
-        return None
+def _seconds(duration: Any) -> int:
     try:
-        local = now.astimezone(ZoneInfo(str(window.get("timezone") or "UTC")))
-        start = local.replace(hour=int(fields[1]), minute=int(fields[0]), second=0, microsecond=0)
-    except (ValueError, KeyError):
-        return None
-    return start if start <= local else start - timedelta(days=1)
+        return parse_duration(str(duration))
+    except ConfigError:
+        return 0
 
 
-def sync_windows(context: Mapping[str, Any], now: datetime) -> list[dict[str, Any]]:
-    """The sync windows that apply to this run's controllers, with the times each covers today."""
+def sync_windows(context: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The run's sync windows that apply to its controllers' applications."""
     apps = {c.get("app") for c in context.get("controllers") or [] if c.get("app")}
-    windows = []
-    for raw in context.get("sync_windows") or []:
-        window = dict(raw)
-        if apps and window.get("applications") and not apps & set(window["applications"]):
-            continue
-        start, length = _daily_start(window, now), _seconds(window.get("duration"))
-        if start and length:
-            window |= {"start": start, "end": start + timedelta(seconds=length)}
-        elif window.get("active_at_end"):
-            window |= {"start": now, "end": now + timedelta(seconds=length or 3600)}
-        windows.append(window)
-    return windows
+    return [
+        dict(w) for w in context.get("sync_windows") or []
+        if not apps or not w.get("applications") or apps & set(w["applications"])
+    ]
 
 
 def deny_window_active(context: Mapping[str, Any], now: datetime) -> bool:
-    return any(
-        str(w.get("kind", "deny")).lower() == "deny" and w.get("start") and w["start"] <= now < w["end"]
-        for w in sync_windows(context, now)
-    )
+    """The same reading of a window as the sync-window gate (core/gates.py)."""
+    for window in sync_windows(context):
+        if str(window.get("kind", "deny")).lower() != "deny":
+            continue
+        span = window_span(window, now)
+        if span and span[0] <= now < span[1]:
+            return True
+        if span is None and window.get("active_at_end"):
+            return True
+    return False
 
 
 def gate(
@@ -127,7 +102,7 @@ def gate(
         autonomy=agent.autonomy,
         cause=cause,
         controllers=controllers(context),
-        sync_windows=sync_windows(context, now),
+        sync_windows=sync_windows(context),
         blast_radius=blast,
         known_good_values=good,
         known_bad_values=bad,
