@@ -80,10 +80,6 @@ def test_g_reports_the_controller_conflict(client, db):
     assert "action_refused" in _types(client, incident)
 
 
-@pytest.mark.xfail(
-    strict=False,  # so that Muhon's fix can merge without a change here
-    reason="TODO(Muhon): the output guardrail rejects the failed-remediation reference, so H waits for a confirmation",
-)
 def test_h_escalates_instead_of_trying_again(client, db):
     incident = _incident(client, db, "H")
 
@@ -91,19 +87,12 @@ def test_h_escalates_instead_of_trying_again(client, db):
     assert "incident_escalated" in _types(client, incident)
 
 
-def test_h_names_our_failed_rollback_and_escalates_once_confirmed(client, db):
+def test_h_names_our_own_failed_rollback_as_the_cause(client, db):
     incident = _incident(client, db, "H")
-    assert incident["attribution"]["cause"] is not None
+
+    assert incident["attribution"]["cause"]["object_name"] == "ledger-service"
+    assert "platform's own earlier action" in incident["attribution"]["narrative"]
     assert incident["flags"]["unattributed"] is False
-
-    if incident["status"] == "NEEDS_REVIEW":  # until the guardrail accepts the rollback reference
-        response = client.post(f"/api/incidents/{incident['id']}/attribution",
-                               json={"decision": "confirm"}, headers=SRE)
-        assert response.status_code == 200
-
-    after = client.get(f"/api/incidents/{incident['id']}").json()
-    assert after["status"] == "ESCALATED"
-    assert all(action["decision"] != "ready" for action in after["plan"]["actions"])
 
 
 def test_h_runs_nothing_while_it_waits_for_review(client, db):
