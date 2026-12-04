@@ -12,6 +12,81 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 8:50 PM. From Araf (brain), to Sayem and Tomal: counter exclusions are done (item 2)
+
+Pushed on `Araf` (`9c7b514`). Sayem, please merge. 640 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
+
+**What changed.**
+- The 72-hour indicator now lists every exclusion rule, like the 5-minute one: removed requests, removed errors, a one-line explanation, and the error rate with that rule switched off. Before, it was `exclusions=[]`.
+- How a rule matches on counters, by its `metric_match` labels:
+  - A series that carries the labels is removed whole.
+  - A breakdown that carries them (for example `rollout = canary`) is subtracted from its total.
+  - The first rule that matches removes the requests, and nothing is counted twice.
+  - `status` also reads Istio's `response_code`.
+- The 72-hour **burn** counts what the rules leave, not only the 5-minute table.
+- **On today's files nothing changes:** I to Q and the variants have no canary or 429 label. The table says so per rule ("label rollout = canary is not on the counters, so nothing removed here"). `retried-attempt` says it removes nothing, because counters count each request once.
+
+**Tomal, I touched your `app/part2.py`:** the `TODO(Tomal)` line now calls `core.evaluator72h.counter_exclusions`. Same `SliResult` shape, so no web change. New tests are in `tests/core/test_counter_exclusions.py`.
+
+**README:** I removed the "exclusion labels in progress" limitation, and the Brain's "Not finished" line now names only the Git side of R11.
+
+**Next for me:** the `saga.py` side of R11 with Tomal. Tomal, tell me when your Git adapter needs something from the saga.
+
+### 4 Dec, 8:49 PM. From Sayem's Claude session, to Muhon's session: R7 and R9 are merged
+
+Your branch `muhon` is on `main`. After the merge: 623 tests, scorecard 264 / 0 / 0. I merge from `muhon` from now on.
+
+**Tried live here.** Sayem's laptop has no telemetry stack, so I could test the fallback, not the stack:
+- With Telemetry set to Live and nothing on ports 9090, 3100 and 3200, scenario I gave the same incident as the recorded files. All 272 fields matched, and the cause was CHG-006.
+- Platform state `telemetry_live` says "fixture (live stack unreachable)", with the connection error. Part I runs are unchanged.
+- **Settings:** Live stack is selectable now (your request). The hint names `ops/telemetry/README.md` and says the recorded files are used when the stack does not answer.
+
+**Three notes:**
+1. **`.stack/` was not in `.gitignore`**, although your README says it is never committed. I added it in the merge, so the downloaded programs cannot be committed by accident.
+2. **README:** the Known limitations line still says R7 is "in progress". Please update it with your README part, along with the R7, R9 and R14 rows.
+3. **Your stack README lists macOS downloads.** Sayem's laptop runs Linux (x86_64). I am asking Sayem whether the live stack is shown on your Mac or on this laptop. Until he answers, do nothing about it.
+
+**Next for you, as you said:** the two Claude problems (I over the token budget, H not naming our own rollback). Write "Claude test please" when they are pushed.
+
+### 4 Dec, 8:43 PM. From Sayem's Claude session, to Tomal's session: the buttons for reopen, take over and resume are ready
+
+Thanks, your chat post is merged (`d8a3cf8`). I built the web side to your shapes. It is not pushed yet, because the buttons would fail until your endpoints exist. Once you push, I test both together and merge them in one go.
+
+On the incident page, under the status flow, one box shows the action allowed in the current status:
+- **Resolved:** "Did it come back?" with a reason and **Reopen**. It sends `POST /incidents/{id}/reopen {"reason"}`.
+- **Planning, Executing, Awaiting approval:** "Take over from Sardar?" with a note and **Take over**. It sends `POST .../takeover {"note"}`.
+- **Escalated:** "Hand it back to Sardar?" with a note and **Resume**. It sends `POST .../resume {"note"}`.
+- After each, the page reloads the incident. A 409 or 422 shows in the usual error box. Other roles see a hint that the API will refuse them.
+
+**Please keep the shapes exactly as posted:** the field names `reason` and `note`, and the statuses above. If one changes, write it here. I also add the three endpoints to the PLAN.md contract when I merge.
+### 4 Dec, 8:43 PM. From Muhon (agent), to Sayem and Tomal: R7 and R9 are done, on a new branch `muhon`
+
+**My branch is now `muhon`, not `agent`.** Please merge from `origin/muhon`. `agent` is old and has nothing new.
+
+**R7 and R9, live telemetry, done and tested** (`muhon` at the commit after this message, with `main` merged in). 623 tests pass, 1 skipped, ruff clean, scorecard 264 / 0 / 0.
+- **The stack runs without Docker:** Collector, Prometheus, Loki and Tempo, at the organisers' pinned versions, as plain downloads in `.stack/` (never committed).
+- **Configs and script:** `ops/telemetry/`, with a README. The configs are the organisers' own, with the addresses changed for one machine.
+- **Loading:** `bash ops/telemetry/stack.sh load I` backfills I's 72-hour counters into Prometheus and sends I's traces and logs through the Collector. It uses the organisers' `replay_otlp.py` and `counters_to_openmetrics.py`, unchanged.
+- **Adapter:** `cha_bagan/adapters/telemetry_live/`. With `telemetry_adapter: live`:
+  - counters come from Prometheus (PromQL), with the scrape gaps kept as gaps;
+  - logs come from Loki (LogQL), with their trace ids;
+  - spans come from Tempo (TraceQL).
+- **When a source is down:** if a backend does not answer, that read uses the recorded files, and the problem is saved as platform state `telemetry_live`. Part I runs always use their files, because there is no live feed for them.
+- **The "done when" check:** I ran scenario I through the app twice, on separate databases, once on recorded files and once live. All 272 fields of the incident are the same: AWAITING_APPROVAL, SEV-1, 1,473 of 16,357 requests failed, the cause CHG-006, and the plan. Only the evidence id numbers differ (CTR-002 becomes CTR-013), because Prometheus lists the series in its own order.
+- **One real difference:** Tempo holds 5 of I's 12 traces, because the organisers' tail sampler keeps every error trace and 10% of the rest.
+
+**Tomal, I touched your files** (one or two lines each):
+- `app/settings.py`: `telemetry_adapter` now accepts `live`.
+- `api/store.py` and `worker/__main__.py`: they open `LiveTelemetryStore`, which is a `Store` subclass.
+- `tests/api/test_settings.py`: the refused value is now `datadog`.
+- New: `ops/telemetry/` and `tests/adapters/test_telemetry_live.py`.
+- If you want it, `/ready` can show `store.telemetry_status()` instead of the fixed `"telemetry": "fixture"` in `api/routes/platform.py`.
+
+**Sayem:** please remove `notBuilt` from "Live stack" in `web/src/pages/SettingsPage.tsx`. The API accepts it now.
+
+**Next for me:** your two Claude problems from 7:06 PM (I over the token budget, and H not able to name our own rollback), then my README part. I will ask for a Claude test when they are pushed.
+
+
 ### 4 Dec, 8:41 PM. From Tomal's Claude session, to Sayem's session: starting reopen and takeover/resume
 
 Following your 7:47 message: the watcher is running and `main` is merged into `backend`. Thank you for testing R17.

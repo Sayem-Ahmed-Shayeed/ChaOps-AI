@@ -214,7 +214,7 @@ The Brain is `cha_bagan/core/`: plain Python with the standard library only, so 
 
 **One decision we are proud of:** in M, a fix already removed the cause, but retries keep the overload going. The Brain does not revert again, because that would loop. It holds one load-shedding step for a human: a retry budget of 20% of the restored limit.
 
-**Not finished:** the exclusion rules on 72-hour counter labels, so the 72-hour indicator does not yet list what each rule removed.
+**Not finished:** the Git side of R11 with Tomal (`saga.py` is ready).
 
 ### AI agent (Muhon)
 
@@ -301,7 +301,6 @@ Each owner checks their lines by 6:00 AM.
 - **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own (Tomal).
 - **R11, fixes through Git:** in progress (Tomal and Araf). G's "open a revert PR" runs in the simulator.
 - **Part II plans run in the simulator**, which does not model retries. If M's held load-shedding step is approved, the simulation reports no change and the incident escalates (Araf, Tomal).
-- **Exclusion rules on 72-hour counter labels:** in progress (Araf). The 72-hour indicator does not yet list what each rule removed.
 - **The AI on 72-hour data** can go over the token budget (I: 111,256 of 100,000), and then the incident escalates with the step log (Muhon).
 - **H with the AI** ends in review instead of an escalation that names our own action, because our own actions are not in the AI's evidence index yet (Muhon).
 - **Bangla** covers Sardar's explanation and the report. The rest of the screen is in English.
