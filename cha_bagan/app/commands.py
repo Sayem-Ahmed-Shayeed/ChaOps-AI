@@ -39,9 +39,10 @@ from cha_bagan.core.models import (
 )
 
 from .decode import from_json
+from .git_fix import GitFix, approver, fix_through_git
 from .part2 import is_72_hour, observe_72h
 from .planning import controllers, deny_window_active, gate, repository
-from .settings import slo_config
+from .settings import current_settings, slo_config
 from .settings_values import agent_config
 
 WORKER = ("cha-bagan-ops", "auto_agent")
@@ -508,18 +509,47 @@ def execute(store: Store, item: dict[str, Any]) -> None:
             store.finish_outbox(item["id"], tx)
             return
 
+        done, how = {}, "simulated"
+        if candidate.action == "open_revert_pr" and current_settings(store)["remediation_adapter"] == "git":
+            fix = _through_git(store, change, candidate, item)
+            if not fix.ok:
+                action["state"] = ActionState.FAILED.value
+                why = f"the Git fix failed at {fix.failed_step}, {fix.left_behind}: {fix.error}"
+                change.move(Trigger.ACTION_FAILED, why)
+                change.save()
+                store.finish_outbox(item["id"], tx, status="failed")
+                return
+            done["pull_request"] = {"branch": fix.branch, "merge": fix.merge, "mode": fix.mode, "kept": fix.kept}
+            sync = "sync waiting for the deny window" if fix.waiting else "sync simulated"
+            how = f"merged from {fix.branch} in the local Git repository, {sync}"
+
         result = what_if(store, incident, action)
         action["state"] = ActionState.EXECUTED.value
         incident["plan"]["state"] = "executed"
         change.event(
-            EventType.ACTION_EXECUTED, f"{action['action']} on {action['target']} (simulated)", action_id=action["id"],
+            EventType.ACTION_EXECUTED, f"{action['action']} on {action['target']} ({how})", action_id=action["id"],
             requested_by=item["actor"], before={"error_rate": incident["indicator"]["user_visible"]["error_rate"]},
-            after={"error_rate": result.final_error_rate}, simulated=to_jsonable(result),
+            after={"error_rate": result.final_error_rate}, simulated=to_jsonable(result), **done,
         )
         change.move(Trigger.ACTION_COMPLETED)
         _verify(store, change, result)
         change.save()
         store.finish_outbox(item["id"], tx)
+
+
+def _through_git(store: Store, change: Change, action: PlanAction, item: dict[str, Any]) -> GitFix:
+    """The saga of a Git fix, one history line for each step and each undo (R11)."""
+    who = approver(store, item["incident_id"], item["plan_id"], item["action_id"], item["actor"])
+    fix = fix_through_git(store, change.incident, action, item["plan_id"], who)
+    for kind, step, detail in fix.log:
+        name = {"open_pr": "pull request", "ci": "CI checks"}.get(step, step)
+        said = {"executed": "done", "compensated": "undone", "compensation_failed": "could NOT be undone",
+                "resumed": "already merged"}.get(kind, kind)
+        if step == "sync" and kind == "executed" and fix.waiting:
+            said = "waiting"
+        change.event(EventType.STATUS_CHANGED, f"Git {name}: {said}" + (f". {detail}" if detail else ""),
+                     action_id=item["action_id"], saga_step=step, saga_kind=kind)
+    return fix
 
 
 def fail_action(store: Store, item: dict[str, Any], reason: str) -> None:

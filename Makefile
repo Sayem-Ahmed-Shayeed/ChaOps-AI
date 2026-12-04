@@ -30,6 +30,7 @@ scorecard:        ## every scenario against the expected answers
 
 reset:            ## delete the local database
 	rm -f data/platform.db data/platform.db-wal data/platform.db-shm
+	rm -rf data/gitops
 
 check: test scorecard   ## what the merger runs before every merge
 	cd web && npm run build

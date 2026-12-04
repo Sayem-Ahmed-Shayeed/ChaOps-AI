@@ -26,9 +26,8 @@ _CHOICES = {
     "reading": ("corrected", "part1"),
     "long_window_assumption": ("rate_held", "clean_before"),
     "reasoning_adapter": ("llm", "rules", "fault"),
-    # the Git adapter is listed in the plan but not built yet
     "telemetry_adapter": ("fixture", "live"),
-    "remediation_adapter": ("simulator",),
+    "remediation_adapter": ("simulator", "git"),
     "language": ("en", "bn"),
     "autonomy_default": tuple(level.value for level in AutonomyLevel),
 }
