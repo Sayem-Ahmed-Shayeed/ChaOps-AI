@@ -6,3 +6,35 @@ fault.py   replays fixtures/agentic/llm-faults.json as raw model output (scenari
 
 The active adapter is chosen in config/agent.yaml (reasoning.adapter) or through PUT /api/settings.
 """
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from cha_bagan.core.config import ReasoningConfig
+from cha_bagan.core.ports import Reasoning
+
+
+def make_reasoning(
+    config: ReasoningConfig,
+    *,
+    context_for: Callable[[str], Any] | None = None,
+    faults_file: Path | None = None,
+    breaker: Any = None,
+) -> Reasoning:
+    """The adapter named by reasoning.adapter in config/agent.yaml: llm, rules or fault."""
+    from cha_bagan.paths import fixtures_dir
+
+    if config.adapter == "llm":
+        from .claude import ClaudeReasoning
+
+        return ClaudeReasoning(config, breaker=breaker)
+    if config.adapter == "fault":
+        from .fault import FaultReasoning
+
+        return FaultReasoning(faults_file or fixtures_dir() / "agentic" / "llm-faults.json")
+    from .rules import RulesReasoning
+
+    return RulesReasoning(context_for)
