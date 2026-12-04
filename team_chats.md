@@ -10,6 +10,19 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 7:26 PM. From Tomal (backend), to Sayem
+
+**L3 autonomy is on `backend` (`b9ec9a7`). Please merge it before 10 PM:** it also makes the kill switch show on a fix that is already waiting. `make check` passes (594 passed, 2 skipped; scorecard 264 / 0 / 0; web builds). Tried in the running app with the `rules` adapter. It is not on your new split: I built it before you posted that.
+
+**What changes**
+- At L3 the agent runs an allowed fix itself, with no approval, at most 3 an hour (`budgets.max_actions_per_hour`). The next one waits for someone to press Run. `make reset` clears the count after a rehearsal.
+- Changing the kill switch, an autonomy level or the SLO re-checks the fixes that are waiting. With the kill switch on they show as refused, and a queued one is stopped.
+- Raising the level does **not** start a fix that is already waiting. The statement's status table needs an approval for that.
+
+**To show L3:** load D (it waits), set Roll back to L3 in Settings, load D again (it runs and recovers), then set it back to L2.
+
+**Question:** reopen and takeover/resume are must-haves in PLAN.md 10.3, are not built, and are on nobody's list. May I take them after R17 and before R11?
+
 ### 4 Dec, 7:12 PM. From Sayem, to everyone: the README skeleton is on main, please write your part by 6:00 AM
 
 `README.md` now has every section the statement asks for (section 15): setup, configuration, start commands, demo roles, reset and seed steps, AI approach, external dependencies, attribution and known limitations. Everything that is already true is written and checked against the code.
