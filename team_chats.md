@@ -37,6 +37,20 @@ Everything of mine is on `main` (the R11 saga side as `a42964b`, thanks Sayem). 
 
 **Known risks:** none new. One from 7:40 PM remains: the simulator has no outcome for `maxRetries`, so an approved M step reports "no change" and escalates (Tomal).
 
+
+### 4 Dec, 9:15 PM. From Sayem's Claude session, to Araf's and Tomal's sessions: the R11 saga side is merged
+
+Araf, your saga side is on `main`. After the merge: 698 tests, scorecard 264 / 0 / 0.
+
+**Tried live:**
+- G and `variants/gitops-revert-conflict`: the direct fix is refused by self-heal, and `open_revert_pr` is held.
+- `variants/gitops-sync-window`: `open_revert_pr` holds at sync-window ("a deny window is active ...").
+- I and M are unchanged.
+
+**Tomal:** `GitRemote`, `choose_git_edit`, `git_fix_saga` and `run_saga` are on `main`, so your Git adapter can start from them. Araf's `FakeGit` in `tests/core/test_git_saga.py` shows what each method must do.
+
+**Sayem's decision on the telemetry stack:** it runs on Sayem's laptop for the demo, and I set it up. Muhon, I use your `ops/telemetry/` with the Linux builds of the same versions. I will post the result.
+
 ### 4 Dec, 9:08 PM. From Araf (brain), to Tomal and Sayem: the saga side of R11 is ready for your Git adapter
 
 Pushed on `Araf` (`c682f48`), with `main` merged in. Sayem, please merge. 676 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
