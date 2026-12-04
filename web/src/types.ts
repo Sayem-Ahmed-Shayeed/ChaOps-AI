@@ -208,6 +208,39 @@ export interface Plan {
   actions: PlanAction[];
 }
 
+/** The recovery check after a fix (app/commands.py _verify). On the simulator it is always simulated. */
+export interface Verification {
+  id: string;
+  recovered: boolean;
+  cause_removed: boolean;
+  symptom_resolved: boolean;
+  burn_after: number | null;
+  error_rate_after: number | null;
+  window: { start: string; end: string } | null;
+  simulated: boolean;
+  note: string;
+  at: string | null;
+}
+
+/** Written when a human closes the incident (POST /incidents/{id}/closure). */
+export interface Closure {
+  closed_by: string;
+  role: string;
+  at: string | null;
+  recovery_note: string;
+  verification_id: string;
+  budget_consumed_fraction: number | null;
+}
+
+/** POST /incidents/{id}/whatif: a dry run on the simulator (PLAN.md 9.1). Nothing is applied. */
+export interface SimResult {
+  timeline: { t_offset_s: number; error_rate: number; note?: string | null }[];
+  final_error_rate: number;
+  reverted_by: string | null;
+  verdict: "recovers" | "flaps" | "worse" | "no_change";
+  explanation: string;
+}
+
 export interface IncidentDetail {
   id: string;
   run_id: string;
@@ -224,8 +257,8 @@ export interface IncidentDetail {
   attribution: Attribution | null;
   blast_radius: BlastRadius | null;
   plan: Plan | null;
-  verification: Record<string, unknown> | null;
-  closure: Record<string, unknown> | null;
+  verification: Verification | null;
+  closure: Closure | null;
   flags: {
     ai_unavailable: boolean;
     injection_detected: boolean;

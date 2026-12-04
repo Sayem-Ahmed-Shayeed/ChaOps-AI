@@ -81,6 +81,12 @@ export function words(token: string | null | undefined): string {
 }
 
 /** "assumed:rate_held" -> "assumed, rate held" */
+/** Text from the API as a sentence: the first letter in capitals. The rest is left as the API wrote it. */
+export function sentence(text: string | null | undefined): string {
+  if (!text) return "";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function sourceLabel(source: string | null | undefined): string {
   if (!source) return "";
   const [kind, detail] = source.split(":");

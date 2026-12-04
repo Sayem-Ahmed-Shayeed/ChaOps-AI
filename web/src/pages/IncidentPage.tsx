@@ -14,6 +14,7 @@ import { IndicatorCard } from "./incident/IndicatorCard";
 import { PlanCard } from "./incident/PlanCard";
 import { ReplayCard } from "./incident/ReplayCard";
 import { StatusFlow } from "./incident/StatusFlow";
+import { VerifyCard } from "./incident/VerifyCard";
 import { Timeline } from "./incident/Timeline";
 
 const POLL_MS = 4000;
@@ -74,10 +75,13 @@ export function IncidentPage() {
             <IndicatorCard indicator={inc.indicator} label={inc.labels.indicator} onEvidence={setEvidenceId} />
             <BurnCard burn={inc.burn} />
             <CauseCard
+              incidentId={inc.id}
               attribution={inc.attribution}
               status={inc.status}
+              aiUnavailable={inc.flags.ai_unavailable}
               label={inc.labels.attribution}
               onEvidence={setEvidenceId}
+              onChanged={refresh}
             />
             <BlastCard blast={inc.blast_radius} />
             <PlanCard
@@ -85,6 +89,13 @@ export function IncidentPage() {
               plan={inc.plan}
               status={inc.status}
               label={inc.labels.remediation}
+              onChanged={refresh}
+            />
+            <VerifyCard
+              incidentId={inc.id}
+              status={inc.status}
+              verification={inc.verification}
+              closure={inc.closure}
               onChanged={refresh}
             />
             <ReplayCard

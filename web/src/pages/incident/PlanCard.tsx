@@ -6,7 +6,8 @@ import { api, getIdentity } from "../../api";
 import { Badge, Card, ErrorBox, HonestyChip, type Tone } from "../../components/ui";
 import { useSource } from "../../data";
 import { words } from "../../format";
-import type { GateResult, HonestyLabel, IncidentStatus, LadderLevel, Plan, PlanAction } from "../../types";
+import type { ActionState, GateResult, HonestyLabel, IncidentStatus, LadderLevel, Plan, PlanAction } from "../../types";
+import { WhatIf } from "./WhatIf";
 
 const LADDER: LadderLevel[] = [
   "retry_with_backoff",
@@ -19,6 +20,9 @@ const LADDER: LadderLevel[] = [
 ];
 
 const APPROVER_ROLES = ["sre", "platform_engineer"];
+
+// Once an action has run or was stopped, "Ready to run" or "Held" no longer describes it: only its state does.
+const FINISHED: ActionState[] = ["executing", "executed", "failed", "refused", "rejected", "compensated"];
 
 const VERDICT_STYLE: Record<GateResult["verdict"], string> = {
   pass: "border-leaf-300 bg-leaf-50 text-leaf-800",
@@ -253,14 +257,17 @@ function ActionBlock({
   onChanged: () => void;
 }) {
   const decision = DECISION[action.decision];
+  const finished = FINISHED.includes(action.state);
   return (
     <div className="mt-4 rounded-lg border border-stone-200 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone="leaf">{words(action.ladder_level)}</Badge>
         <span className="font-mono text-sm text-stone-900">{action.target}</span>
         <span className="ml-auto flex items-center gap-2">
-          <Badge tone={decision.tone}>{decision.text}</Badge>
-          <Badge>{words(action.state)}</Badge>
+          {!finished && <Badge tone={decision.tone}>{decision.text}</Badge>}
+          <Badge tone={action.state === "executed" ? "leaf" : action.state === "failed" ? "red" : "stone"}>
+            {words(action.state)}
+          </Badge>
         </span>
       </div>
       <p className="mt-1 text-xs text-stone-500">
@@ -290,6 +297,7 @@ function ActionBlock({
 
       <h3 className="mt-4 mb-2 text-sm font-semibold text-stone-800">Safety gates</h3>
       <GatesStrip action={action} />
+      {!finished && <WhatIf incidentId={incidentId} actionId={action.id} />}
       <DecisionPanel incidentId={incidentId} plan={plan} action={action} onChanged={onChanged} />
     </div>
   );
