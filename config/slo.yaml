@@ -1,0 +1,41 @@
+# slo.yaml: see PLAN.md section 6.2. Owner: Tomal. Ask in the team chat before changing a key.
+reading: corrected                 # corrected | part1
+services:
+  payments-api:
+    edge_path: true
+    measured_at: gateway-edge
+    objective: 0.999
+    window_days: 30
+    budgeting_method: occurrences  # occurrences | timeslices (R8)
+    latency_slo: { threshold_ms: 300, objective: 0.95 }   # used on 72-hour data
+    min_requests_to_page: 100      # low-traffic guard, per short window
+exclusions:                        # applied in this order; the first matching rule removes the request
+  - id: canary-route
+    enabled: true
+    match: { is_canary: true }
+    metric_match: { rollout: canary }
+  - id: mesh-local-rate-limit
+    enabled: true
+    match: { mesh_rejected: true }
+    metric_match: { status: "429" }
+  - id: retried-attempt
+    enabled: true
+    match: { attempt_number_gt: 1 }  # no metric_match: the edge counters already count each user request once
+burn_rate_ladder:
+  - { tier: 1, long: 1h, short: 5m,  factor: 14.4, action: page }
+  - { tier: 2, long: 6h, short: 30m, factor: 6,    action: page }
+  - { tier: 3, long: 1d, short: 2h,  factor: 3,    action: ticket }
+  - { tier: 4, long: 3d, short: 6h,  factor: 1,    action: ticket }
+long_window_assumption: rate_held  # rate_held | clean_before
+paths_tolerance: 0.001
+safety:
+  human_change_hold_minutes: 30    # 30 minutes or less counts as recent
+  emergency_pattern: "^EMERGENCY-" # the run's own declared_emergency_pattern overrides this
+  bot_authors: ["ci-bot@", "renovate[bot]", "system:serviceaccount:"]
+  our_identities: ["cha-bagan-ops"]
+  max_remediation_attempts: 1      # a failed fix is never retried automatically
+verify:
+  window_seconds: 300
+  hold_seconds: 660                # longer than the slowest controller interval (Flux, 10 minutes)
+  recovered_max_burn: 1.0
+timezone: { store: UTC, display: "+06:00" }

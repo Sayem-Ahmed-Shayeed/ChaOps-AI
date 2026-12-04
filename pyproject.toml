@@ -1,0 +1,39 @@
+[project]
+name = "cha-bagan"
+version = "0.1.0"
+description = "ChaOps-AI: an AI incident commander for a service mesh (CHA-BAGAN OPS AI)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "anthropic>=0.40",
+    "python-multipart>=0.0.9",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+    "httpx>=0.27",
+]
+
+# The app runs from the repo root (uvicorn and "python -m" put it on the path), so it is not built as a package.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--import-mode=importlib -q"
+norecursedirs = ["vendor", "fixtures", "web", "phone", "node_modules", ".venv", "data"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["vendor", "fixtures", "web", "phone", "data"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]

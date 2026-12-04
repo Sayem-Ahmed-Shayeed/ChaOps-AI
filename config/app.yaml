@@ -1,0 +1,8 @@
+# app.yaml: see PLAN.md section 6.2. Owner: Tomal. Ask in the team chat before changing a key.
+adapters:
+  telemetry: fixture               # fixture | live
+  remediation: simulator           # simulator | git
+  notification: store              # store | none
+database_url: sqlite:///./data/platform.db
+simulator: { healthy_error_rate: 0.0007, step_seconds: 10 }
+language: en                       # en | bn
