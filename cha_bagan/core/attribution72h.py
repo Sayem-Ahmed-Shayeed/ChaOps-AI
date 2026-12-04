@@ -23,6 +23,7 @@ The steps, all from the data and the settings (never a record ID, a file name or
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -31,8 +32,9 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from .attribution import _DIRECTION, _MISTAKE_MARKERS, _REASON_MARKERS, author_kind, is_emergency
+from .blast import assign_severity
 from .config import SafetyConfig, ServiceSlo, SloConfig, VerifyConfig
-from .evaluator72h import BREAKDOWN_LABELS, REQUESTS, evaluate_72h, gaps, latency_share
+from .evaluator72h import BREAKDOWN_LABELS, REQUESTS, _le, _service_series, evaluate_72h, gaps, latency_share
 from .mechanisms import MECHANISMS, field_can_explain, mechanism_for, service_of_cluster
 from .models import (
     Attribution,
@@ -55,6 +57,9 @@ from .models import (
     LogLine,
     ProducedBy,
     ServiceInfo,
+    Severity,
+    SeverityLevel,
+    TraceSpan,
     Wording,
 )
 
@@ -722,6 +727,109 @@ def verify_72h(attribution: Attribution | None, phases: Sequence[Phase], views: 
                            f"cause removed at {_hhmm(at)}, symptom gone and stayed gone through the hold")
 
 
+# --------------------------------------------------------------------------- user impact
+
+
+@dataclass(frozen=True)
+class UserImpact:
+    """What the users of the edge service saw: the series behind its availability, and why."""
+
+    series_ids: list[str]
+    added_dependencies: list[str]  # outbound calls counted as user errors
+    propagation: str  # "own counters" | "traced" | "assumed (no traces)"
+    note: str
+
+
+def _propagates(spans: Sequence[TraceSpan], service: str, dependency: str) -> bool | None:
+    """Do failed calls to `dependency` fail the user request? None when there are no traces to tell."""
+    mine = [s for s in spans if s.service == service]
+    if not mine:
+        return None
+    servers = {(s.trace_id, s.span_id): s for s in mine if s.span_kind == "SERVER"}
+
+    def failed(span: TraceSpan) -> bool:
+        status = span.attributes.get("http.response.status_code")
+        return span.status_code == "ERROR" or (isinstance(status, int) and status >= 500)
+
+    for span in mine:
+        if span.span_kind != "CLIENT" or not failed(span):
+            continue
+        callee = service_of_cluster(span.attributes.get("upstream_cluster")) or span.attributes.get("server.address")
+        parent = servers.get((span.trace_id, span.parent_span_id or ""))
+        if callee == dependency and parent is not None and failed(parent):
+            return True
+    return False
+
+
+def user_series(counters: Sequence[CounterSeries], spans: Sequence[TraceSpan], service: str,
+                timeline: Timeline) -> tuple[list[CounterSeries], UserImpact]:
+    """The edge service's own totals, plus failed outbound calls its own counters never recorded.
+
+    A call refused by the caller's proxy (UO) or failed by the callee never reaches the caller's
+    own request counter as a 5xx: it simply goes missing from the 200s. When the service's own 5xx
+    stay at their normal level while its calls to a dependency fail, and the traces show those
+    failures failing the user request, the failed calls are user errors and part of the total.
+    """
+    own = _service_series(counters, service)
+    own_ids = {s.id for s in own}
+    rising_own = any(s.series_id in own_ids for s in find_symptoms(own, timeline))
+    outbound = [s for s in counters if s.name == REQUESTS and s.type == "counter"
+                and s.labels.get("reporter") in SOURCE_SIDE and s.labels.get("source_workload") == service
+                and str(s.labels.get("response_code", "")).startswith("5") and not BREAKDOWN_LABELS & set(s.labels)]
+    if rising_own or not outbound:
+        why = "its own 5xx already show the failures" if rising_own else "no failed outbound calls"
+        return own, UserImpact([s.id for s in own], [], "own counters", f"{service}'s own counters: {why}")
+    added, skipped, modes = [], [], set()
+    for dependency in sorted({s.labels.get("destination_service", "") for s in outbound}):
+        verdict = _propagates(spans, service, dependency)
+        if verdict is False:
+            skipped.append(dependency)
+            continue
+        added.append(dependency)
+        modes.add("traced" if verdict else "assumed (no traces)")
+    chosen = own + [s for s in outbound if s.labels.get("destination_service") in added]
+    propagation = "assumed (no traces)" if "assumed (no traces)" in modes else ("traced" if added else "own counters")
+    note = (f"{service}'s own 5xx stay normal while its calls to {', '.join(added) or 'nothing'} fail; those failures "
+            f"never reach its own counters, so they are counted as user errors and added to the total "
+            f"({propagation})") if added else f"{service}'s own counters"
+    if skipped:
+        note += f"; calls to {', '.join(skipped)} fail without failing the user request (traced), so they are left out"
+    return chosen, UserImpact([s.id for s in chosen], added, propagation, note)
+
+
+def latency_series(counters: Sequence[CounterSeries], service: str, threshold_ms: float) -> list[CounterSeries]:
+    """Slow requests as a cumulative "error" series beside the +Inf total, per route.
+
+    The +Inf bucket is the total. Slow = total minus the largest bucket at or under the threshold,
+    never below 0 (the histogram has out-of-order buckets).
+    """
+    out = []
+    buckets = [s for s in counters if s.name.endswith("_bucket") and s.labels.get("destination_service") == service]
+    for route in sorted({s.labels.get("route") for s in buckets}, key=lambda r: r or ""):
+        mine = [s for s in buckets if s.labels.get("route") == route]
+        inf = next((s for s in mine if s.labels.get("le") in ("+Inf", "inf", "Inf")), None)
+        under = [s for s in mine if _le(s) is not None and _le(s) <= threshold_ms]
+        if inf is None or not under:
+            continue
+        good = max(under, key=_le)
+        d_inf, d_good = _increments(inf.values), _increments(good.values)
+        slow: list[float | None] = []
+        total = 0.0
+        for i, (a, b) in enumerate(zip(d_inf, d_good, strict=False)):
+            if i == 0:
+                slow.append(0.0 if inf.values[0] is not None else None)
+                continue
+            if a is None or b is None:
+                slow.append(None)
+                continue
+            total += max(a - b, 0.0)
+            slow.append(total)
+        labels = {"destination_service": service, "reporter": "destination"}
+        out.append(CounterSeries(inf.id, inf.name, {**labels, "response_code": "200"}, "counter", list(inf.values)))
+        out.append(CounterSeries(good.id, f"{inf.name}:slow", {**labels, "response_code": "5xx-slow"}, "counter", slow))
+    return out
+
+
 # --------------------------------------------------------------------------- the analysis
 
 
@@ -735,6 +843,9 @@ class Analysis72h:
     judged: list[Judged]
     attribution: Attribution | None  # None when nothing is wrong now
     availability: BurnResult | None
+    latency_burn: BurnResult | None = None
+    severity: Severity | None = None
+    user_impact: UserImpact | None = None
     latent_risks: list[Candidate] = dfield(default_factory=list)
     discriminator: str = ""
     alerts: AlertGroup | None = None
@@ -843,7 +954,14 @@ def analyse_72h(
     root = phases[0] if phases else None
     judged = [judge(v, root, known, timeline) for v in views]
     judged.sort(key=lambda j: (j.is_cause, j.score), reverse=True)
-    availability = evaluate_72h(counters, slo, config, series=None) if counters else None
+    users, impact = user_series(counters, evidence.spans, slo.service, timeline)
+    availability = evaluate_72h(counters, slo, config, series=users) if users else None
+    latency_burn = None
+    if slo.latency_slo is not None:
+        slow = latency_series(counters, slo.service, slo.latency_slo.threshold_ms)
+        if slow:
+            latency_slo = dataclasses.replace(slo, objective=slo.latency_slo.objective)
+            latency_burn = evaluate_72h(counters, latency_slo, config, series=slow, indicator="latency")
     flags = injection_flags(evidence, views)
     sources = sorted({ChangeSource(s) for s in ChangeSource}, key=lambda s: list(ChangeSource).index(s))
 
@@ -860,7 +978,8 @@ def analyse_72h(
             if hidden:
                 notes.append(f"a scrape gap hides the minute of {j.change.id}")
 
-    analysis = Analysis72h(timeline.now, symptoms, latency, phases, views, judged, None, availability, notes=notes)
+    analysis = Analysis72h(timeline.now, symptoms, latency, phases, views, judged, None, availability,
+                           latency_burn=latency_burn, user_impact=impact, notes=notes)
     analysis.alerts = group_alerts(evidence.logs, root, known, timeline)
 
     if root is None:
@@ -884,6 +1003,7 @@ def analyse_72h(
         analysis.ruled_out = ruled
         if analysis.latency_fires:
             analysis.attribution = _latency_only(analysis, judged, flags, sources)
+        analysis.severity = severity_72h(analysis)
         return analysis
 
     mode = root.failure_mode
@@ -1021,10 +1141,37 @@ def analyse_72h(
     analysis.attribution = attribution
     analysis.ruled_out = list(attribution.ruled_out)
     analysis.verification = verify_72h(attribution, phases, views, timeline, config.verify)
+    analysis.severity = severity_72h(analysis)
     if len(phases) > 1:
         analysis.notes.append("; ".join(f"{p.failure_mode.value} {_hhmm(p.onset)}-{_hhmm(p.ended) if p.ended else 'now'}"
                                         for p in phases))
     return analysis
+
+
+def severity_72h(analysis: Analysis72h) -> Severity | None:
+    """The Part I policy (blast.assign_severity) on the worse of availability and latency."""
+    if analysis.attribution is None and not analysis.phases and not analysis.latency_fires:
+        return None  # nothing is wrong now: no incident, no severity
+    burns = [b for b in (analysis.availability, analysis.latency_burn) if b is not None]
+    if not burns:
+        return assign_severity(None, None, analysis.attribution)
+
+    def rank(b: BurnResult) -> tuple[bool, float]:
+        return b.page, b.single_window.burn or 0.0
+
+    worst = max(burns, key=rank)
+    threshold = next((t.factor for t in worst.tiers if t.action == "page"), None)
+    if worst.indicator == "latency" and not worst.page:
+        # every request succeeds, but slowly: that is user-visible impact below the page threshold
+        availability = analysis.availability.single_window.burn if analysis.availability else None
+        reason = (f"latency objective breached on {', '.join(analysis.slow_routes) or 'the service'}: slow-request "
+                  f"burn {worst.single_window.burn or 0:.1f}x, below the {threshold:g}x page threshold"
+                  + (f"; availability burn {availability:.1f}x" if availability is not None else ""))
+        return Severity(SeverityLevel.SEV2, reason, threshold)
+    severity = assign_severity(worst, None, analysis.attribution)
+    if worst.indicator == "latency":
+        severity = dataclasses.replace(severity, reason=f"latency: {severity.reason}")
+    return severity
 
 
 def _latency_only(analysis: Analysis72h, judged: list[Judged], flags, sources) -> Attribution:

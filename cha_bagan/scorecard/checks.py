@@ -276,6 +276,13 @@ def check_part2_case(case: dict[str, Any], root: Path, config: SloConfig, direct
             a.verification.verdict if a.verification else "")
     else:
         out.append(Check(sid, "part2", "expected behaviour", "todo", case.get("expected", "")))
+        return out
+    if a.phases or a.latency_fires:
+        add("severity set with a reason", bool(a.severity and a.severity.reason),
+            f"{a.severity.level.value}: {a.severity.reason}" if a.severity else "")
+    if a.phases:
+        add("users' failures page (the caller's view of failed calls)", bool(a.availability and a.availability.page),
+            a.user_impact.note if a.user_impact else "")
     return out
 
 
