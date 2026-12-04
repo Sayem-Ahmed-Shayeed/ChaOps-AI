@@ -40,6 +40,7 @@ from cha_bagan.core.sli import compute_sli, compute_sli_from_metrics, with_metri
 
 from .decode import from_json
 from .investigate import investigate
+from .part2 import is_72_hour, observe_72h
 
 STAGES: tuple[str, ...] = (
     "collect",
@@ -123,6 +124,9 @@ def recompute_open_incidents(
         if incident["status"] == IncidentState.RESOLVED.value or slo is None:
             continue
         run = store.get_run(incident["run_id"])
+        if is_72_hour(run):
+            _remeasure_72h(store, run, config, incident, actor, role, tx)
+            continue
         sli, _ = _measure(store, run, store.requests(run.run_id), slo, config)
         burn, severity = reassess(
             sli,
@@ -171,6 +175,32 @@ def recompute_open_incidents(
         )
 
 
+def _remeasure_72h(
+    store: Store, run: Run, config: SloConfig, incident: dict, actor: str, role: str, tx: sqlite3.Connection
+) -> None:
+    observed = observe_72h(store, run, config)
+    if isinstance(observed, str):
+        return
+    changed = severity_event(
+        from_json(Severity, incident["severity"]),
+        observed.analysis.severity,
+        incident_id=incident["id"],
+        actor=actor,
+        role=role,
+        at=WallClock().now(),
+        because="the settings changed",
+    )
+    incident.update(
+        indicator=to_jsonable(observed.sli),
+        burn=to_jsonable(observed.burn),
+        severity=to_jsonable(observed.analysis.severity),
+        version=incident["version"] + 1,
+    )
+    store.update_incident(incident, tx)
+    if changed:
+        store.append(changed, tx=tx)
+
+
 def analyse_run(store: Store, run_id: str, config: SloConfig) -> AnalysisResult:
     """Observe, open an incident when needed, then investigate it.
 
@@ -180,6 +210,8 @@ def analyse_run(store: Store, run_id: str, config: SloConfig) -> AnalysisResult:
     run = store.get_run(run_id)
     if run is None:
         raise ValueError(f"unknown run {run_id!r}")
+    if is_72_hour(run):
+        return _analyse_72h_run(store, run, config)
     requests = store.requests(run_id)
     unready = _unready_pods(store, run)
     errors = Counter(r.service for r in requests if r.outcome is Outcome.ERROR)
@@ -201,6 +233,20 @@ def analyse_run(store: Store, run_id: str, config: SloConfig) -> AnalysisResult:
     incident_id = _open_incident(store, run, service, summary, sli, burn)
     if store.incident(incident_id)["status"] == IncidentState.DETECTED.value:
         investigate(store, incident_id, config, sli, burn)
+    return AnalysisResult([incident_id])
+
+
+def _analyse_72h_run(store: Store, run: Run, config: SloConfig) -> AnalysisResult:
+    observed = observe_72h(store, run, config)
+    if isinstance(observed, str):
+        return AnalysisResult([], observed)
+    rate = observed.sli.user_visible.error_rate or 0.0
+    summary = f"{observed.service}: {rate:.2%} of user requests failing now"
+    if observed.burn.indicator == "latency":
+        summary = f"{observed.service}: requests are slow, latency objective breached"
+    incident_id = _open_incident(store, run, observed.service, summary, observed.sli, observed.burn)
+    if store.incident(incident_id)["status"] == IncidentState.DETECTED.value:
+        investigate(store, incident_id, config, observed.sli, observed.burn, analysis=observed.analysis)
     return AnalysisResult([incident_id])
 
 
