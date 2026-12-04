@@ -1,6 +1,7 @@
 // Question 3: how bad is it? The victim versus culprit map (signature move 2), the routes hit,
 // and internal versus user-visible errors (R3). The map is drawn from blast_radius.topology only.
 
+import { NumberLink } from "../../components/SourceRows";
 import { Badge, Card, type Tone } from "../../components/ui";
 import { count, percent } from "../../format";
 import type { BlastRadius, ServiceRole } from "../../types";
@@ -160,14 +161,32 @@ export function BlastCard({ blast }: { blast: BlastRadius | null }) {
         <div className="rounded-lg bg-amber-50 px-3 py-2">
           <dt className="text-xs text-amber-800">User-visible (at the edge)</dt>
           <dd className="mt-0.5 font-medium text-amber-950">
-            {percent(blast.user_visible.error_rate)} · {count(blast.user_visible.errors)} of {count(blast.user_visible.requests)}{" "}
+            {percent(blast.user_visible.error_rate)} ·{" "}
+            <NumberLink
+              rows={{ kind: "requests", rule: "counted", outcome: "error", title: "Failed user requests at the edge", expected: blast.user_visible.errors }}
+            >
+              {count(blast.user_visible.errors)}
+            </NumberLink>{" "}
+            of{" "}
+            <NumberLink rows={{ kind: "requests", rule: "counted", title: "User requests at the edge", expected: blast.user_visible.requests }}>
+              {count(blast.user_visible.requests)}
+            </NumberLink>{" "}
             requests
           </dd>
         </div>
         <div className="rounded-lg bg-stone-100 px-3 py-2">
           <dt className="text-xs text-stone-600">Internal (every attempt)</dt>
           <dd className="mt-0.5 font-medium text-stone-900">
-            {percent(blast.internal.error_rate)} · {count(blast.internal.failed_attempts)} of {count(blast.internal.attempts)}{" "}
+            {percent(blast.internal.error_rate)} ·{" "}
+            <NumberLink
+              rows={{ kind: "requests", outcome: "error", title: "Failed attempts, retries included", expected: blast.internal.failed_attempts }}
+            >
+              {count(blast.internal.failed_attempts)}
+            </NumberLink>{" "}
+            of{" "}
+            <NumberLink rows={{ kind: "requests", title: "Every attempt, retries included", expected: blast.internal.attempts }}>
+              {count(blast.internal.attempts)}
+            </NumberLink>{" "}
             attempts
           </dd>
         </div>

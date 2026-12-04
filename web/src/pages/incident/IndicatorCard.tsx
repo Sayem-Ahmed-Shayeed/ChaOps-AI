@@ -1,5 +1,6 @@
 // Question 1: are real users hurt? The user-visible error rate and what each exclusion removed (R1).
 
+import { NumberLink, type RowsRequest } from "../../components/SourceRows";
 import { Badge, Card, EvidenceChip, HonestyChip, Stat } from "../../components/ui";
 import { bstTime, count, percent } from "../../format";
 import type { HonestyLabel, Indicator } from "../../types";
@@ -23,6 +24,13 @@ export function IndicatorCard({
   const uv = indicator.user_visible;
   const metrics = indicator.metrics_path;
   const window = indicator.window;
+  const failedCounted: RowsRequest = {
+    kind: "requests",
+    rule: "counted",
+    outcome: "error",
+    title: "Failed user requests, after the exclusions",
+    expected: uv.errors,
+  };
 
   return (
     <Card step="1" title="Are real users hurt?" aside={<HonestyChip label={label} />}>
@@ -36,17 +44,32 @@ export function IndicatorCard({
       ) : (
         <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
           <div>
-            <p className="tabular font-display text-5xl leading-none text-leaf-900">{percent(uv.error_rate)}</p>
+            <p className="tabular font-display text-5xl leading-none text-leaf-900">
+              <NumberLink rows={failedCounted}>{percent(uv.error_rate)}</NumberLink>
+            </p>
             <p className="mt-1 text-sm text-stone-600">of user requests failed</p>
           </div>
           <dl className="grid flex-1 grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
             <Stat label="Failed / counted">
-              {count(uv.errors)} / {count(uv.total)}
+              <NumberLink rows={failedCounted}>{count(uv.errors)}</NumberLink> /{" "}
+              <NumberLink rows={{ kind: "requests", rule: "counted", title: "User requests counted, after the exclusions", expected: uv.total }}>
+                {count(uv.total)}
+              </NumberLink>
             </Stat>
             <Stat label="Measured at">{indicator.measured_at}</Stat>
             <Stat label="Window">{window ? `${bstTime(window.start)} to ${bstTime(window.end)}` : "unknown"}</Stat>
             <Stat label="Before exclusions" hint="Every request in the file, nothing removed">
-              {percent(indicator.raw.error_rate)} ({count(indicator.raw.errors)} / {count(indicator.raw.total)})
+              {percent(indicator.raw.error_rate)} (
+              <NumberLink
+                rows={{ kind: "requests", outcome: "error", title: "Failed requests before the exclusions", expected: indicator.raw.errors }}
+              >
+                {count(indicator.raw.errors)}
+              </NumberLink>{" "}
+              /{" "}
+              <NumberLink rows={{ kind: "requests", title: "Every request in the file", expected: indicator.raw.total }}>
+                {count(indicator.raw.total)}
+              </NumberLink>
+              )
             </Stat>
           </dl>
         </div>
@@ -88,8 +111,26 @@ export function IndicatorCard({
                   </div>
                   <p className="mt-0.5 text-xs text-stone-500">{rule.explanation}</p>
                 </td>
-                <td className="py-2 pr-3 text-right">{count(rule.removed_requests)}</td>
-                <td className="py-2 pr-3 text-right">{count(rule.removed_errors)}</td>
+                <td className="py-2 pr-3 text-right">
+                  <NumberLink
+                    rows={{ kind: "requests", rule: rule.rule_id, title: `Requests removed by ${rule.rule_id}`, expected: rule.removed_requests }}
+                  >
+                    {count(rule.removed_requests)}
+                  </NumberLink>
+                </td>
+                <td className="py-2 pr-3 text-right">
+                  <NumberLink
+                    rows={{
+                      kind: "requests",
+                      rule: rule.rule_id,
+                      outcome: "error",
+                      title: `Failed requests removed by ${rule.rule_id}`,
+                      expected: rule.removed_errors,
+                    }}
+                  >
+                    {count(rule.removed_errors)}
+                  </NumberLink>
+                </td>
                 <td className="py-2 text-right">{percent(rule.error_rate_without_rule)}</td>
               </tr>
             ))}
