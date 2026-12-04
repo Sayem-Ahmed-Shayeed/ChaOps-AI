@@ -250,3 +250,65 @@ def test_partial_ejection_is_latency_only_and_full_ejection_is_uh() -> None:
     full = analyse("variants/outlier-full").attribution
     assert full.failure_mode is FailureMode.NO_HEALTHY_UPSTREAM
     assert full.distinguishing_signal.name.endswith("ejections_active")
+
+
+# --------------------------------------------------------------------------- user impact, burn and severity
+
+
+@pytest.mark.parametrize("scenario", list("IKLMOQ"))
+def test_failed_calls_to_ledger_page_as_user_errors(scenario: str) -> None:
+    result = analyse(scenario)
+    assert result.user_impact.added_dependencies == ["ledger-service"]
+    assert result.user_impact.propagation == "traced"
+    assert result.availability.page
+    assert result.severity.level.value == "SEV-1" and "Tier 1 fired" in result.severity.reason
+
+
+def test_the_added_calls_were_missing_from_the_own_counters_not_double_counted() -> None:
+    from cha_bagan.core.evaluator72h import window_counts
+
+    def hourly_total(name: str) -> float:
+        r = read_scenario(f"scenario-{name}")
+        series, _ = a72.user_series(r.evidence.counters, r.evidence.spans, "payments-api", r.timeline)
+        return window_counts(series, r.timeline.last, 60).total
+
+    quiet = hourly_total("J")  # same traffic, nothing failing
+    for scenario in "IKMOQ":
+        assert hourly_total(scenario) == pytest.approx(quiet, rel=0.01)
+
+
+def test_without_traces_the_propagation_is_an_assumption_and_says_so() -> None:
+    result = analyse("P")
+    assert result.user_impact.propagation == "assumed (no traces)"
+    assert "assumed" in result.user_impact.note and result.availability.page
+
+
+def test_nothing_wrong_means_no_severity_and_no_page() -> None:
+    result = analyse("J")
+    assert result.severity is None and not result.availability.page
+    assert result.user_impact.added_dependencies == []
+
+
+def test_n_is_sev2_on_latency_while_availability_stays_quiet() -> None:
+    result = analyse("N")
+    assert result.latency_burn.indicator == "latency" and result.latency_burn.single_window.burn > 1
+    assert not result.availability.page
+    assert result.severity.level.value == "SEV-2" and "latency objective breached" in result.severity.reason
+
+
+def test_a_failed_call_that_does_not_fail_the_user_request_is_left_out() -> None:
+    from cha_bagan.core.models import TraceSpan
+
+    server = TraceSpan("S1", "t", "a", None, "svc", "SERVER", "UNSET", {"http.response.status_code": 200})
+    client = TraceSpan("S2", "t", "b", "a", "svc", "CLIENT", "ERROR", {"server.address": "dep", "http.response.status_code": 503})
+    assert a72._propagates([server, client], "svc", "dep") is False
+    failed_server = dataclasses.replace(server, status_code="ERROR", attributes={"http.response.status_code": 503})
+    assert a72._propagates([failed_server, client], "svc", "dep") is True
+    assert a72._propagates([], "svc", "dep") is None
+
+
+def test_slow_requests_never_go_negative_on_out_of_order_buckets() -> None:
+    inf = CounterSeries("1", "h_bucket", {"destination_service": "s", "le": "+Inf"}, "counter", [0, 100, 200, 300])
+    fast = CounterSeries("2", "h_bucket", {"destination_service": "s", "le": "300"}, "counter", [0, 120, 150, 260])
+    total, slow = a72.latency_series([inf, fast], "s", 300)
+    assert slow.values == [0.0, 0.0, 70.0, 70.0]  # point 1 would be -20: clamped to 0 and total.values == inf.values
