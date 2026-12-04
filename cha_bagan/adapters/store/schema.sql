@@ -83,3 +83,6 @@ CREATE TABLE IF NOT EXISTS incidents (
     version INTEGER NOT NULL,
     data TEXT NOT NULL
 );
+
+-- Values changed through the API. They win over the config files.
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);

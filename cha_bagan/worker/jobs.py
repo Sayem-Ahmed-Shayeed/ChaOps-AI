@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 
-from cha_bagan.adapters.config_files import load_slo
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.app.pipeline import analyse_run
+from cha_bagan.app.settings import slo_config
 
 log = logging.getLogger("cha_bagan.worker")
 
@@ -19,7 +19,7 @@ def process_next_job(store: Store) -> bool:
     try:
         if job.kind != "analysis":
             raise ValueError(f"unknown job kind {job.kind!r}")
-        result = analyse_run(store, job.run_id, load_slo())
+        result = analyse_run(store, job.run_id, slo_config(store))
     except Exception as exc:  # one bad job must not stop the worker
         log.exception("job %s (%s %s) failed", job.id, job.kind, job.run_id)
         store.finish_job(job.id, error=f"{type(exc).__name__}: {exc}")
