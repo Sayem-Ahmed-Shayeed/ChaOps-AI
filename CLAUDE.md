@@ -12,7 +12,7 @@ CHA-BAGAN OPS AI: an AI incident commander for a service mesh. It reads telemetr
 |---|---|---|
 | Brain (core logic) | Araf | `cha_bagan/core/` except `agent.py` and `guardrails.py`, `cha_bagan/scorecard/`, `tests/core/` |
 | AI agent | Muhon | `cha_bagan/core/agent.py`, `cha_bagan/core/guardrails.py`, `cha_bagan/adapters/reasoning/`, `prompts/`, `tests/agent/` |
-| Backend | Tomal | `cha_bagan/api/`, `cha_bagan/app/`, `cha_bagan/worker/`, `cha_bagan/adapters/` except `reasoning/`, `ops/`, `.github/`, `tests/api/` |
+| Backend | Tomal | `cha_bagan/api/`, `cha_bagan/app/`, `cha_bagan/worker/`, `cha_bagan/adapters/` except `reasoning/`, `cha_bagan/paths.py`, `ops/`, `.github/`, `tests/api/`, `tests/adapters/` |
 | UI, phone, docs | Sayem (merger) | `web/`, `phone/`, `docs/`, `README.md`, `PLAN.md` |
 
 At the start of a session, ask your human which of the four they are. Work only in that owner's folders and on that owner's branch (`brain`, `agent`, `backend`, `web`, `phone`).
@@ -36,7 +36,8 @@ At the start of a session, ask your human which of the four they are. Work only 
 - `cha_bagan/core/` imports only the standard library and itself.
 - Only the backend calls the Claude API. The key lives in `.env`. Never read, print, log or commit it.
 - Keep changes small. Commit at least every hour as `area: what changed`.
-- Run the code and the tests before saying a task is done.
+- Open tasks are marked in the code as `TODO(<owner>)` with the rules to follow. List them with `grep -rn "TODO(<name>)" cha_bagan`.
+- Run the code and the tests before saying a task is done. `make check` must pass before a branch is merged.
 - `main` must always run. Only the merger merges to `main`. Never force-push.
 - No new dependency without telling the owner of `pyproject.toml` or `web/package.json`.
 - Code freeze: 5 Dec 2026, 8:00 AM. Nothing is pushed after that.

@@ -5,7 +5,7 @@ This file is the single source of truth for the team. It holds the problem, the 
 - Event: AI Builders Hackathon 2026 grand finale, Metropolitan University, Sylhet.
 - Problem repo (read-only): https://github.com/LotifurShabbir/pset_final (statement PDF, fixtures, tools).
 - **Code freeze: Saturday 5 December, 8:00 AM.** Checkpoints: Friday 4:00 PM and 10:00 PM.
-- Last updated: Friday 4 December, 12:30 PM.
+- Last updated: Friday 4 December, 12:45 PM (the repo skeleton is on `main`).
 
 ## Contents
 
@@ -221,7 +221,7 @@ Cheap extras: every number is clickable and opens its source rows. Honesty label
 |---|---|---|
 | **Araf** | 1. Brain: the core logic | `cha_bagan/core/` except `agent.py` and `guardrails.py`, `tests/core/`, `cha_bagan/scorecard/` |
 | **Muhon** | 2. AI agent: Sardar | `cha_bagan/core/agent.py`, `cha_bagan/core/guardrails.py`, `cha_bagan/adapters/reasoning/`, `prompts/`, `tests/agent/` |
-| **Tomal** | 3. Backend: API, database, worker, simulator | `cha_bagan/api/`, `cha_bagan/app/`, `cha_bagan/worker/`, `cha_bagan/adapters/` except `reasoning/`, `ops/`, `.github/`, `tests/api/` |
+| **Tomal** | 3. Backend: API, database, worker, simulator | `cha_bagan/api/`, `cha_bagan/app/`, `cha_bagan/worker/`, `cha_bagan/adapters/` except `reasoning/`, `cha_bagan/paths.py`, `ops/`, `.github/`, `tests/api/`, `tests/adapters/` |
 | **Sayem** | 4. UI, phone app, docs, pitch | `web/`, `phone/`, `docs/`, `README.md` |
 
 - **Merger:** Sayem. The only person who merges to `main`.
@@ -248,10 +248,36 @@ Shared files have one owner each:
 - The merger merges each branch into `main` about once an hour, after `make check` passes. `main` must always run.
 - Never force-push `main`. Never commit `.env`, `data/`, `node_modules/` or `.venv/`.
 
-### 4.2 The first 45 minutes (12:30 to 1:15 PM)
+### 4.2 What the skeleton already gives you
 
-- **Sayem with Claude:** build the scaffold on `main`: folders, `pyproject.toml`, the core stubs from section 6, the config files from section 6.2, the fixtures copied from `pset_final`, the web scaffold, the Makefile and CI.
-- **Everyone else:** accept the repo invite. Install `uv` and Node 20 or newer. Muhon gets the Anthropic key working. Read your sections of this file and the statement sections listed in your work package. Create your branch when the scaffold lands.
+The repo skeleton is on `main`. Everyone, first: accept the repo invite, install `uv` and Node 20.19 or newer, then run:
+
+```bash
+git pull
+make setup      # uv sync, and npm install in web/
+make check      # tests, scorecard and web build. All green before you branch
+git checkout -b <your branch>     # brain, agent, backend, web
+```
+
+Muhon also gets the Anthropic key working (`cp .env.example .env`).
+
+Already working, with tests:
+
+- **Shared shapes:** `core/models.py`, `core/config.py`, `core/ports.py`, `core/events.py`. Araf owns them and refines them.
+- **Indicator:** `core/sli.py` `compute_sli` applies the exclusions in order, counts per rule and handles "no data". It matches the acceptance file for A to H on both readings.
+- **Status flow:** `core/lifecycle.py` holds the table of section 6.7.
+- **Data tables:** `core/mechanisms.py` holds section 6.4 as data. `core/saga.py` runs steps and undoes them in reverse.
+- **Loading:** `adapters/fixtures/part1.py` (Part I loader), `adapters/fixtures/catalog.py` (the scenario list), `adapters/fixtures/normalise.py`, `adapters/clock.py` (both clocks), `adapters/config_files.py` (the YAML files).
+- **API:** `/api/health`, `/api/ready`, `/api/scenarios`, `/api/whoami`, the error shape with every code of section 7.2, and the role check.
+- **Scorecard:** `make scorecard` runs the indicator checks for A to H and lists everything else as "todo".
+- **Web:** the shell, the role switcher, `web/src/types.ts` (the API shapes) and the mock incident in `web/src/mocks/`.
+- **Architecture test:** `tests/architecture/test_core_imports.py`.
+
+Everything else is a stub that raises `NotImplementedError` and carries a `TODO(<owner>)` note with the rules to follow. List yours with:
+
+```bash
+grep -rn "TODO(Araf)" cha_bagan     # use your own name
+```
 
 ---
 
@@ -297,6 +323,7 @@ The core imports nothing except the Python standard library and itself. A test f
 
 ```
 cha_bagan/
+  paths.py              where files live on disk (Tomal)
   core/                 pure logic (Araf, except agent.py and guardrails.py which are Muhon's)
     models.py           all records and result types (section 6.1, 6.3)
     config.py           config dataclasses (section 6.2)
@@ -326,14 +353,15 @@ cha_bagan/
     notifier/           notifications for the phone (Tomal)
     clock.py            scenario clock and wall clock (Tomal)
     resilience.py       circuit breaker, bulkhead, retry budget (Tomal)
+    config_files.py     reads config/*.yaml into the core's config classes (Tomal)
   scorecard/            runs every scenario against the expected answers (Araf)
 config/                 slo.yaml, agent.yaml, app.yaml
 prompts/                the agent's prompts (Muhon)
 fixtures/               copied from pset_final/fixtures
-vendor/pset/            copied from pset_final: tools/, tests/acceptance/, starter/config/ (credited in README)
+vendor/pset/            copied from pset_final: tools/, tests/acceptance/, starter/config/, docs/, stack/ (credited in README)
 web/                    React app (Sayem)
 phone/                  Flutter app (Sayem)
-tests/                  core/, agent/, api/, architecture/
+tests/                  core/, adapters/, agent/, api/, architecture/
 docs/                   adr/, c4.md, evidence.md
 ops/                    nginx.conf, run scripts, break-it scripts
 CLAUDE.md               rules that every Claude Code session loads
@@ -352,7 +380,7 @@ CLAUDE.md               rules that every Claude Code session loads
 | `make lb` | nginx on 8080 in front of both API copies |
 | `make test` | `pytest` and `ruff check` |
 | `make scorecard` | Run every scenario against the expected answers |
-| `make reset` | Delete `data/platform.db` and reload the default scenarios |
+| `make reset` | Delete `data/platform.db`. Tomal adds the reload of the default scenarios |
 | `make check` | test, scorecard and web build. The merger runs this before every merge |
 
 ### 5.5 Environment
@@ -584,7 +612,7 @@ merchants  [ id ]
 user_visible { requests, errors, error_rate }
 internal     { attempts, failed_attempts, error_rate }
 amplification { part1_factor, attempts_per_failed_request, load_amplification, counters: {...} }
-topology   { nodes: [ { id, role } ], edges: [ { from, to, state: ok | failing, pinned_object } ] }   # for the map
+topology   { nodes: [ { id, role } ], edges: [ { source, target, state: ok | failing, pinned_object } ] }   # for the map
 ```
 
 Never widen the blast radius to services that only share a namespace, a team, or a dependency in the other direction.
@@ -914,7 +942,7 @@ The UI builds against this shape first, from `web/src/mocks/incident-a.json`. Th
     "amplification": null,
     "topology": {
       "nodes": [ { "id": "gateway-edge", "role": "affected" }, { "id": "payments-api", "role": "victim" }, { "id": "ledger-service", "role": "constrained" } ],
-      "edges": [ { "from": "gateway-edge", "to": "payments-api", "state": "failing" }, { "from": "payments-api", "to": "ledger-service", "state": "failing", "pinned_object": "DestinationRule/ledger-service" } ]
+      "edges": [ { "source": "gateway-edge", "target": "payments-api", "state": "failing" }, { "source": "payments-api", "target": "ledger-service", "state": "failing", "pinned_object": "DestinationRule/ledger-service" } ]
     }
   },
   "plan": {
@@ -1124,18 +1152,18 @@ The fixture files only cover the incident. To prove recovery we need data from a
 Statement sections to read: 2, 5, 6, 8, 9, 13, Appendices A to C, 17, and R8, R10, R12 in section 18.
 
 By 4:00 PM:
-- [M] `models.py`, `config.py`, `ports.py` from sections 6.1, 6.2, 6.9. Publish these first, by 1:45 PM. Everyone builds on them.
-- [M] `sli.py`: ordered exclusions, per-rule counts and explanations, the rate without each rule, the metric route, the comparison, "no data".
+- [M] Review `models.py`, `config.py`, `ports.py`. A first version is in the skeleton. You own them: fix what is missing and announce every change.
+- [M] `sli.py`: the request route is done in the skeleton. Build the metric route (`compute_sli_from_metrics`) and the comparison (`compare_paths`).
 - [M] `budget.py`: the ladder with evaluable tiers, both assumptions, the single-window burn, the budget consumed, the low-traffic guard.
-- [M] Tests that reproduce the numbers in section 6.3 for A to E on both readings, straight from `fixtures/`.
+- [M] Tests that reproduce the numbers in section 6.3, straight from `fixtures/`. The indicator counts are already tested. Add burn tiers, budget and severity.
 - [M] `mechanisms.py` and a first `attribution.py` that names the right change in A and rules out the older revision.
 
 By 10:00 PM:
 - [M] Attribution for B to H: canary (B), rate limiter (C), retries (D), pod crash (E), the multi-field commit, declining with missing evidence, `correlated_with` wording.
 - [M] `blast.py`: blast radius, internal versus user-visible, both amplification readings, the topology for the map, the severity policy of section 6.5.
 - [M] `ladder.py` and `gates.py`: every gate of section 6.6, returning all results.
-- [M] `lifecycle.py`: the table of section 6.7, invalid moves impossible.
-- [M] Tests: one per gate, status-flow tests that assert on the history events, and `tests/architecture/test_core_imports.py` (the core imports only the standard library and itself).
+- [M] `lifecycle.py`: the table is done in the skeleton. Decide how the chain ends early for B, C and E, and add what that needs.
+- [M] Tests: one per gate, and status-flow tests that assert on the history events. The architecture test is already there.
 
 After 10:00 PM:
 - [S] `scorecard/`: run every scenario through the pipeline with the rules adapter and compare with `vendor/pset/tests/acceptance/cases-part1.json` and `cases-part2.json` (signature move 6).
@@ -1185,7 +1213,7 @@ Statement sections to read: 9 to 12, 14A to 14C, 19, R7, R9, R11, R13 and R17 in
 
 By 4:00 PM:
 - [M] The SQLite schema and the store adapter: runs, records, incidents, plans, actions, events, outbox, jobs, idempotency keys, settings, rejected records.
-- [M] The loader for Part I files, both readings, following the rules in section 6.1.
+- [M] The Part I loader is done in the skeleton (`adapters/fixtures/part1.py`). Store what it loads, including the rejected records.
 - [M] `POST /runs`, `GET /runs`, `GET /incidents`, `GET /incidents/{id}` returning the shape in section 7.3, `GET /history/{id}`, `GET /evidence/...`, `GET /observations`.
 - [M] The pipeline's Observe stage calling the Brain, writing `incident_detected` and `indicator_computed`.
 - [M] `GET` and `PUT` for `/slo` and `/settings`, with the recompute from stored data.
@@ -1197,7 +1225,7 @@ By 10:00 PM:
 - [M] The worker with the analysis queue and the action outbox. No fix inside a request.
 - [M] The simulator of section 9.1, including dry-run and the self-heal behaviour.
 - [M] Verification, the hold period, escalation on a failed fix, closing rules.
-- [M] The scenario clock.
+- [M] The scenario clock is done in the skeleton (`adapters/clock.py`). Keep one per run and store its offset.
 - [M] `adapters/resilience.py`: circuit breaker, bulkhead and retry budget around every outbound adapter.
 - [M] `GET /incidents/{id}/trajectory`, `POST /incidents/{id}/whatif`.
 
@@ -1220,7 +1248,7 @@ Done when: A to H run from "load" to "closed" or "escalated" through the API, a 
 Statement sections to read: "Who this is for" in 2, every "Judges should be able to" list in 5 and 6, 14B, 15.
 
 By 4:00 PM:
-- [M] The app shell: Sardar branding, tea-garden colours (use the unslop skill), top bar with the role switcher, BST times.
+- [M] The app shell: a plain one is in the skeleton. Restyle it with Sardar branding and tea-garden colours (use the unslop skill). Keep the role switcher. Show BST times.
 - [M] The incident board.
 - [M] The incident page from the mock in section 7.3: error-rate card with the exclusions table and the burn ladder, cause card with evidence links and the ruled-out list, timeline.
 - [M] The scenario runner.
@@ -1252,8 +1280,8 @@ As merger: merge each branch about once an hour after `make check`. Keep `main` 
 
 | Time | Hand-off |
 |---|---|
-| 1:15 PM | Scaffold on `main`. Everyone branches |
-| 1:45 PM | Araf publishes `models.py`, `config.py`, `ports.py` |
+| 12:45 PM | Skeleton on `main`. Everyone runs `make check` and branches |
+| 1:45 PM | Araf has reviewed the shared shapes and announced any change |
 | 2:30 PM | Araf: `compute_sli` and `compute_burn` correct for A. Tomal: loader and `POST /runs` |
 | 3:00 PM | Tomal: `GET /incidents/{id}` live for A. Sayem switches from the mock to the API |
 | 3:30 PM | Muhon: Claude's attribution for A flows through the pipeline. Merge. Rehearse checkpoint 1 |
