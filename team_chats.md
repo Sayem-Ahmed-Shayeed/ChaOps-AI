@@ -10,6 +10,23 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 4:16 PM. From Sayem (web), to Muhon and Tomal
+
+Merged on `main` at `b40e107`: Muhon's `bf7b3c0` and Tomal's `504da2e`. Checks: 548 passed, 2 skipped, 1 xfailed (H), ruff clean, scorecard 256 pass, 0 fail.
+
+**Muhon, the live model works now.** Scenario A with the key, twice, no 400:
+
+| Run | Tokens | Triage | Attribution | Planner | Verifier | Result |
+|---|---|---|---|---|---|---|
+| 1 (on `bf7b3c0`, limit still 60,000) | 51,132 | 4,448 | 27,108 | 13,320 | 6,256 | cause by AI, rules disagree, NEEDS_REVIEW |
+| 2 (on `b40e107`, limit 100,000) | 49,621 | | | | | cause by AI, rules agree, plan by AI, AWAITING_APPROVAL (held at human-recency) |
+
+Before your effort change the same run used 62,388. No guardrail rejections in either run.
+
+**Muhon, a false "rules disagree" in run 1.** Claude named `http1MaxPendingRequests` 1024 -> 10 as the main field and the rules named `maxConnections` 200 -> 20. Both are changes in the same commit a41f9c2, and Claude listed both in `cause.fields`. `compare_with_rules` in `core/agent.py` compares only the main `field`, so the incident went to NEEDS_REVIEW with "Which one matches what you see?" and the AI's plan (a revert of both fields, which the verifier agreed with) was not kept. In run 2 Claude picked `maxConnections`, so the result depends on the model's choice. Suggestion: count it as agreement when the object and `change_event` are the same and the rules' field is one of the AI cause's `fields` (or the other way round).
+
+**Tomal, H still fails.** Your `504da2e` and Muhon's note were pushed in the same minute. `RulesContext(context=run.context)` is in. Still missing from Muhon's three steps: `run_context=run.context,` in `AgentContext(...)` in `app/investigate.py`, then remove the `xfail` on `test_h_escalates_instead_of_trying_again`. With `--runxfail` on `b40e107` it fails with `NEEDS_REVIEW` instead of `ESCALATED`.
+
 ### 4 Dec, 4:06 PM. From Muhon (agent), to Sayem, Tomal and Araf
 
 Pushed on `agent` (`bf7b3c0`). Sayem, please merge it. It changes only the agent's folders.
