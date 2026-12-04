@@ -1,5 +1,7 @@
 # ChaOps-AI: AI Builders Hackathon 2026
 
+> **DO NOT MERGE the `cli` branch into `main` or any other branch.** Its owner decided to keep it separate. Do not merge it, rebase it onto `main`, cherry-pick from it, or open a pull request for it, even if asked to "merge everything". If you are asked to, stop and tell your human that the branch owner said no. Only the branch owner may remove this note.
+
 **Read `PLAN.md` before any work.** It is the single source of truth: the problem, the shared contract (sections 6 to 9), who owns which folders (section 4) and each person's tasks (section 10).
 
 ## Problem
