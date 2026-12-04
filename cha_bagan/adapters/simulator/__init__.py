@@ -5,9 +5,9 @@ and the simulator provides it. Everything it produces is labelled "simulated". I
 the attributed cause and the run's own context, never from a scenario letter.
 
 Done: invalid value, healthy value restored, self-heal revert with the controller's backoff
-list, a Git change the controller does not fight.
+list, a Git change the controller does not fight, undoing a deliberate mitigation ("worse").
 
-TODO(Tomal): interval controllers (Flux), deny windows, undoing a real mitigation ("worse").
+TODO(Tomal): interval controllers (Flux), deny windows.
 """
 
 from __future__ import annotations
@@ -16,7 +16,15 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from cha_bagan.core.ladder import is_known_invalid, owned_by_self_heal
-from cha_bagan.core.models import Cause, PlanAction, SimPoint, SimResult, SimVerdict
+from cha_bagan.core.models import (
+    Cause,
+    Intent,
+    IntentReading,
+    PlanAction,
+    SimPoint,
+    SimResult,
+    SimVerdict,
+)
 
 _BACKOFF = (2, 6, 18, 54, 162, 300)
 
@@ -29,6 +37,7 @@ def simulate(
     healthy_rate: float,
     controllers: Sequence[Mapping[str, Any]] | None,
     repository: str | None,
+    intent: Intent | None = None,
 ) -> SimResult:
     """What this action would do. It changes nothing."""
     start = SimPoint(0, broken_rate, "before the action")
@@ -47,6 +56,14 @@ def simulate(
         return SimResult(
             [start, SimPoint(10, broken_rate, "no change")], broken_rate, None, SimVerdict.NO_CHANGE,
             "the action does not restore the values the cause changed",
+        )
+
+    if intent is not None and intent.reading is IntentReading.DELIBERATE_MITIGATION:
+        # Modelled assumption: whatever the limit was holding back returns and the failures double
+        worse = min(1.0, broken_rate * 2)
+        return SimResult(
+            [start, SimPoint(10, worse, "the load the limit was holding back returns")], worse, None, SimVerdict.WORSE,
+            "this undoes a deliberate mitigation: " + "; ".join(intent.reasons),
         )
 
     controller = owned_by_self_heal(list(controllers or []), repository)

@@ -217,3 +217,24 @@ def test_a_second_copy_arriving_at_the_same_moment_gets_the_same_answer(client, 
     assert second["replayed"] is True
     process_next_action(Store(db))
     assert process_next_action(Store(db)) is False
+
+
+def test_undoing_a_deliberate_mitigation_makes_it_worse_and_escalates(client, db):
+    incident = _incident(client, db, "F")
+    action = _action(incident)
+    broken = incident["indicator"]["user_visible"]["error_rate"]
+
+    preview = client.post(f"/api/incidents/{incident['id']}/whatif", json={"action_id": action["id"]}, headers=SRE).json()
+    assert preview["verdict"] == "worse"
+    assert preview["final_error_rate"] > broken
+
+    _approve(client, incident, action)
+    _run(client, incident, action)
+    process_next_action(Store(db))
+
+    after = _get(client)
+    assert after["status"] == "ESCALATED"
+    assert after["verification"]["recovered"] is False
+    assert after["verification"]["cause_removed"] is False
+    assert "recovery_verified" not in _types(client, after)
+    assert _close(client, after).json()["error"] == "VERIFICATION_REQUIRED"
