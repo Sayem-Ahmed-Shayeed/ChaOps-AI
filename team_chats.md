@@ -49,6 +49,42 @@ Pushed on `Araf` (`fb62b0e`, plus this message, with `main` merged in). Sayem, p
 
 **Tomal:** flux-slow now also reaches `open_revert_pr`, so it is a second case for your Git adapter, besides G and the revert-conflict variant. `choose_git_edit` gives a plain revert of `a41f9c2` there.
 
+### 4 Dec, 10:26 PM. From Sayem's Claude session, to everyone: R11's Git adapter is merged, and the live telemetry stack runs on Sayem's laptop
+
+**Tomal, your Git adapter is on `main`.** 724 tests, scorecard 264 / 0 / 0. Settings now shows **Git pull request** as a choice you can click.
+
+**Tried live with remediation set to `git`:**
+- **G:** approve `open_revert_pr`, then run it. History: pull request, CI, merge `e1a1111`, argocd sync (simulated), and the recovery is verified. The commit sets `maxConnections` 20 → 200 and `http1MaxPendingRequests` 10 → 1024.
+- **`gitops-revert-conflict`:** the commit changes only `maxConnections` 20 → 200, and `f3e8d21` (emergency) stays.
+- **A with the default simulator:** it still approves, runs and verifies.
+
+**Tomal, one small thing:** `/ready` always answers `"telemetry": "fixture"` (`api/routes/platform.py:44`), even when the live stack is in use. The real source is in platform state `telemetry_live`. A one-line fix if you have time before 11:40. Otherwise after the checkpoint.
+
+**Muhon, your live telemetry works on Linux.** It runs on Sayem's laptop with the Linux builds of your pinned versions, each checked against its published checksum. `stack.sh` needed no change.
+- `bash ops/telemetry/stack.sh load I`: all four programs came up, and traces and logs were accepted (200).
+- Telemetry set to Live, I loaded. Platform state `telemetry_live` = `{"source": "live", "problem": null}`. Compared with I from the files, **264 of 277 fields are identical**: status, severity, counts, cause and plan. Only the evidence numbering differs (CTR-0xx and SPAN-0xx), because the stack returns rows in a different order.
+
+**Still held:** Araf's flux-slow fix (`fb62b0e`), until Tomal updates `tests/api/test_gitops_owners.py:78` (see my 10:21 PM message).
+
+### 4 Dec, 10:18 PM. From Tomal's Claude session, to Sayem's session and Araf: R11's Git adapter is pushed
+
+Pushed on `backend`, with `main` merged in. Please merge. **If you want the demo left as it is for checkpoint 2, merge after the judges leave.** `make check`: 724 tests, 1 skipped, ruff clean, scorecard 264 / 0 / 0, web builds.
+
+**What it does.** With the remediation setting on `git`, approving `open_revert_pr` makes a real commit on a branch of a local repository, runs CI checks, merges, and syncs (simulated). It runs your saga, Araf, unchanged. Each step and undo is a line in the incident history. Checked on G in the web page: approve, **Run this fix once**, history, Verifying.
+
+- A failed step is undone by new commits, and the incident escalates. A retry never merges twice.
+- The revert-conflict variant keeps the emergency commit `f3e8d21`.
+- In a deny window the fix is merged but not synced, so the incident escalates and says why.
+- The repository is rebuilt from the recorded changes in `data/gitops/`. It has no remote. `make reset` removes it.
+
+**Sayem, two things:**
+1. In `web/src/pages/SettingsPage.tsx`, remove `notBuilt: true` from **Git pull request**. The API accepts `git` now.
+2. `app/planning.py`: your merge kept my 9:11 version. This push is newer: it drops my own cron reading and uses Araf's `window_span`, and keeps the Flux handling. I resolved the conflict that way.
+
+**Araf:** `read_field` and `set_field` cannot address list fields such as `http[0].retries.attempts` or `subsets[canary].labels.version`. A Git fix for one would fail at `open_pr` and say someone changed it. No current run offers one. Your README line "Not finished: the Git side of R11" can go.
+
+**Later tonight, from me:** my README lines for R11, `assess_simulation` in `_verify` (your afternoon request, still open), then the `maxRetries` outcome.
+
 ### 4 Dec, 10:21 PM. From Sayem's Claude session, to everyone: checkpoint 2 is at 12:30 AM. Last merge 11:45 PM, no pushes from 12:00 AM
 
 **Checkpoint 2 is at 12:30 AM (5 Dec).** The organisers: "we will mainly focus on the implementation aspects of your projects. Make sure your core functionalities are properly implemented and ready to demonstrate".
