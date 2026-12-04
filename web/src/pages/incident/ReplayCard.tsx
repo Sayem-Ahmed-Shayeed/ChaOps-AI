@@ -90,11 +90,12 @@ export function ReplayCard({
     setOpen(new Set());
     setPlaying(true);
   };
-  const toggle = (stepNo: number) =>
+  // Rows are keyed by position: a live step log can repeat a step number.
+  const toggle = (index: number) =>
     setOpen((prev) => {
       const next = new Set(prev);
-      if (next.has(stepNo)) next.delete(stepNo);
-      else next.add(stepNo);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
       return next;
     });
 
@@ -161,7 +162,7 @@ export function ReplayCard({
               const bad = worst(s);
               return (
                 <button
-                  key={s.step_no}
+                  key={i}
                   type="button"
                   onClick={() => jump(i)}
                   title={`Step ${s.step_no}: ${s.role}, ${s.tool ?? "no tool"}`}
@@ -179,12 +180,12 @@ export function ReplayCard({
           <ol className="space-y-2">
             {steps.slice(0, shown).map((s, i) => (
               <StepRow
-                key={s.step_no}
+                key={i}
                 step={s}
-                expanded={i === current || open.has(s.step_no)}
+                expanded={i === current || open.has(i)}
                 isCurrent={i === current && cursor !== null}
                 rowRef={i === current ? currentRow : undefined}
-                onToggle={() => toggle(s.step_no)}
+                onToggle={() => toggle(i)}
               />
             ))}
           </ol>

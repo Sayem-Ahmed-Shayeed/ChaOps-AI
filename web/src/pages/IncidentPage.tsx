@@ -80,7 +80,13 @@ export function IncidentPage() {
               onEvidence={setEvidenceId}
             />
             <BlastCard blast={inc.blast_radius} />
-            <PlanCard incidentId={inc.id} plan={inc.plan} label={inc.labels.remediation} onChanged={refresh} />
+            <PlanCard
+              incidentId={inc.id}
+              plan={inc.plan}
+              status={inc.status}
+              label={inc.labels.remediation}
+              onChanged={refresh}
+            />
             <ReplayCard
               steps={trajectory.data}
               error={trajectory.error}

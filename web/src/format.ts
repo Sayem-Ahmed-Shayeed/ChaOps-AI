@@ -66,9 +66,17 @@ export function count(n: number | null | undefined): string {
 }
 
 /** "AWAITING_APPROVAL" -> "Awaiting approval", "pool_overflow" -> "Pool overflow" */
+// Kept in capitals by words(): "ai_unavailable" reads "AI unavailable", not "Ai unavailable".
+const ACRONYMS = new Set(["ai", "slo", "sli", "pr", "id", "llm"]);
+
 export function words(token: string | null | undefined): string {
   if (!token) return "";
-  const s = token.replace(/[_-]+/g, " ").toLowerCase();
+  const s = token
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+    .split(" ")
+    .map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w))
+    .join(" ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
