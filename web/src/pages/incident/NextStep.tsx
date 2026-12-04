@@ -6,9 +6,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge } from "../../components/ui";
 import { bstDateTime, bstTime, burnX, percent, sentence, words } from "../../format";
 import type { HistoryEvent, IncidentDetail, PlanAction } from "../../types";
-import { ReviewPanel } from "./CauseCard";
+import { ReviewPanel } from "./ReviewPanel";
 import { controlFor, HumanControls } from "./HumanControls";
-import { DecisionPanel, pendingAction } from "./PlanCard";
+import { DecisionPanel, pendingAction } from "./DecisionPanel";
 import { Check, ClosePanel } from "./VerifyCard";
 
 type Kind = "review" | "reviewed" | "approve" | "run" | "close" | "not_recovered" | "resume" | "reopen" | "running" | "waiting";

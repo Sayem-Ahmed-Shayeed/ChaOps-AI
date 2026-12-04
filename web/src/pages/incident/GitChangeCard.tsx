@@ -2,6 +2,7 @@
 // request, and the same change as one kubectl command for a live cluster. From the incident's history.
 
 import { useState } from "react";
+import { DiffView } from "../../components/DiffView";
 import { Badge, Card } from "../../components/ui";
 import type { HistoryEvent } from "../../types";
 
@@ -26,28 +27,8 @@ interface Published {
   error?: string;
 }
 
-const BUTTON = "rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm text-stone-800 hover:bg-stone-50";
-
-function lineTone(line: string): string {
-  if (line.startsWith("+++") || line.startsWith("---")) return "text-stone-500";
-  if (line.startsWith("+")) return "bg-leaf-100 text-leaf-900";
-  if (line.startsWith("-")) return "bg-red-50 text-red-800";
-  if (line.startsWith("@@")) return "text-sky-700";
-  return "text-stone-700";
-}
-
-function DiffView({ diff }: { diff: string }) {
-  const lines = diff.split("\n").filter((l) => !l.startsWith("index ") && !l.startsWith("diff --git"));
-  return (
-    <pre className="mt-2 max-h-80 overflow-auto rounded-md border border-stone-200 bg-stone-50 py-2 text-xs leading-5">
-      {lines.map((line, i) => (
-        <div key={i} className={`px-3 font-mono whitespace-pre ${lineTone(line)}`}>
-          {line || " "}
-        </div>
-      ))}
-    </pre>
-  );
-}
+const BUTTON =
+  "rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-50";
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/x-diff" }));
@@ -140,7 +121,7 @@ export function GitChangeCard({ incidentId, events }: { incidentId: string; even
             The cluster in this demo is simulated. On a real one, run this with your kubectl context (add -n for the
             namespace).
           </p>
-          <pre className="mt-1 overflow-x-auto rounded-md bg-leaf-950 px-3 py-2 font-mono text-xs text-leaf-100">
+          <pre className="mt-1 overflow-x-auto rounded-lg bg-pine px-3 py-2 font-mono text-xs text-snow">
             {change.kubectl}
           </pre>
         </div>
