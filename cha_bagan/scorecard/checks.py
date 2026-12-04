@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ from cha_bagan.core.models import (
     SeverityLevel,
     Wording,
 )
+from cha_bagan.core.recovery import assess_recovery, points_from_requests
 from cha_bagan.paths import ACCEPTANCE_DIR, fixtures_dir
 
 from .brain import Brain, run_file
@@ -195,6 +197,14 @@ def check_part1_behaviour(case: dict[str, Any], reading: str, root: Path) -> lis
             "; ".join(c.reason for c in plan.considered))
         add("cause is the failed remediation", bool(a.cause and a.cause.author_kind is AuthorKind.OURS),
             a.narrative)
+        attempt = brain.loaded.run.context.get("remediation_attempt") or {}
+        if attempt.get("at"):
+            before, after = points_from_requests(brain.loaded.requests, datetime.fromisoformat(attempt["at"]))
+            config = load_slo()
+            verdict = assess_recovery(after, before, config.services["payments-api"], config.verify,
+                                      extrapolate=False, cause_removed=False)
+            add("worse after our action detected, escalate", verdict.worse and verdict.trigger is not None,
+                verdict.reason)
     add("severity set with a reason", a.status is AttributionStatus.ATTRIBUTED and bool(sev.reason), sev.level.value)
     return out
 
