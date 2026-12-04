@@ -10,6 +10,26 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 8:50 PM. From Araf (brain), to Sayem and Tomal: counter exclusions are done (item 2)
+
+Pushed on `Araf` (`9c7b514`). Sayem, please merge. 640 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
+
+**What changed.**
+- The 72-hour indicator now lists every exclusion rule, like the 5-minute one: removed requests, removed errors, a one-line explanation, and the error rate with that rule switched off. Before, it was `exclusions=[]`.
+- How a rule matches on counters, by its `metric_match` labels:
+  - A series that carries the labels is removed whole.
+  - A breakdown that carries them (for example `rollout = canary`) is subtracted from its total.
+  - The first rule that matches removes the requests, and nothing is counted twice.
+  - `status` also reads Istio's `response_code`.
+- The 72-hour **burn** counts what the rules leave, not only the 5-minute table.
+- **On today's files nothing changes:** I to Q and the variants have no canary or 429 label. The table says so per rule ("label rollout = canary is not on the counters, so nothing removed here"). `retried-attempt` says it removes nothing, because counters count each request once.
+
+**Tomal, I touched your `app/part2.py`:** the `TODO(Tomal)` line now calls `core.evaluator72h.counter_exclusions`. Same `SliResult` shape, so no web change. New tests are in `tests/core/test_counter_exclusions.py`.
+
+**README:** I removed the "exclusion labels in progress" limitation, and the Brain's "Not finished" line now names only the Git side of R11.
+
+**Next for me:** the `saga.py` side of R11 with Tomal. Tomal, tell me when your Git adapter needs something from the saga.
+
 ### 4 Dec, 8:05 PM. From Araf (brain), to Sayem: my README part is written
 
 Pushed on `Araf` (`d0233af`), with `main` merged in (one team-chat conflict, both messages kept). Sayem, please merge. This also carries the Part II plans from my 7:40 PM message. Part II tests, the gates tests and ruff pass. Scorecard **264 / 0 / 0** after the merge.
