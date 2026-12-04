@@ -485,6 +485,15 @@ def evidence_index(ctx: AgentContext, now: datetime, limit: int = 40) -> str:
         )
     if ev.changes:
         lines.append(f"Change events: {len(ev.changes)} (use list_changes)")
+    ours = platform_actions(ctx)
+    if ours:
+        # Without these the verifier reads "only these IDs exist" and calls a cause of ours unproven (H)
+        lines.append("Fixes the platform itself already applied in this run (author: ours, cite them by these IDs):")
+        lines += [
+            f"- {a['id']} {a.get('action')} on {a.get('target')} applied_value={a.get('applied_value')} "
+            f"{g.wrap_untrusted(a['id'], str(a.get('note') or ''))}"
+            for a in ours
+        ]
     return "\n".join(lines)
 
 
@@ -671,6 +680,27 @@ def _object_parts(raw_cause: Mapping[str, Any]) -> tuple[str, str]:
     if "/" in name:
         kind, name = name.split("/", 1)
     return kind, name
+
+
+def canonical_target(target: Any, blast_targets: set[str]) -> Any:
+    """The blast-radius entry a model's target clearly means, or the target unchanged.
+
+    Forgives what Claude writes on 72-hour runs: the kind in lower case ("destinationrule/ledger-service"),
+    a file path in brackets after it ("... (infra/mesh, destinationrules/ledger-service.yaml)"), and a bare
+    name when exactly one object in the blast radius has it. Anything else is returned as it was, so the
+    tool guardrail still rejects it. This never adds an object to the blast radius.
+    """
+    if not isinstance(target, str):
+        return target
+    text = target.strip()
+    if text.endswith(")") and " (" in text:
+        text = text[: text.index(" (")].strip()
+    if "/" in text:
+        wanted = text.lower()
+        matches = [t for t in blast_targets if t.lower() == wanted]
+    else:
+        matches = [t for t in blast_targets if "/" in t and t.split("/", 1)[1].lower() == text.lower()]
+    return matches[0] if len(matches) == 1 else target
 
 
 def _cause_from_platform_action(
@@ -904,6 +934,9 @@ class _Run:
     proposals: dict[str, dict[str, Any]] = dfield(default_factory=dict)  # action id -> accepted proposal
     flags: list[InjectionFlag] = dfield(default_factory=list)
     findings: dict[str, Any] = dfield(default_factory=dict)
+    # The reply whose tokens a step already carries. One reply can make several tool calls, and each
+    # becomes a step: only the first carries the reply's tokens, so adding up the steps gives the real total.
+    counted_reply: ReasoningReply | None = None
 
     # ---- bookkeeping
 
@@ -920,6 +953,9 @@ class _Run:
         started: float | None = None,
         digest_of: Any = None,
     ) -> AgentStep:
+        first_of_reply = reply is not None and reply is not self.counted_reply
+        if reply is not None:
+            self.counted_reply = reply
         step = AgentStep(
             step_no=len(self.steps) + 1,
             role=role,
@@ -930,8 +966,8 @@ class _Run:
             result_summary=result[:1000],
             guardrail_decisions=decisions or [],
             duration_ms=int(((self.monotonic() - started) if started is not None else 0) * 1000),
-            tokens_in=reply.tokens_in if reply else 0,
-            tokens_out=reply.tokens_out if reply else 0,
+            tokens_in=reply.tokens_in if first_of_reply else 0,
+            tokens_out=reply.tokens_out if first_of_reply else 0,
             at=self.clock.now(),
         )
         self.steps.append(step)
@@ -1033,6 +1069,11 @@ class _Run:
         self.tool_calls += 1
         decisions: list[GuardrailDecision] = []
         args = call.arguments or {}
+        if call.arguments is not None and "target" in args:
+            target = canonical_target(args["target"], self.blast_targets())
+            if target != args["target"]:
+                args = {**args, "target": target}
+                call = ToolCall(id=call.id, name=call.name, arguments=args, raw_arguments=call.raw_arguments)
 
         def reject(verdict: Verdict) -> dict[str, Any]:
             decisions.append(GuardrailDecision(verdict.layer, "reject", verdict.reason))
@@ -1392,6 +1433,22 @@ def run_agent(
         if attribution.wording == Wording.CORRELATED_WITH:
             why = attribution.missing_evidence or attribution.unknowns or ["no change event in this run proves it"]
             return outcome("needs_review", "the cause is only correlated: " + "; ".join(why))
+        cause = attribution.cause
+        if cause is not None and cause.author_kind is AuthorKind.OURS:
+            # R6: a failed fix of ours is escalated, never followed by another automatic one. The attribution is
+            # already checked against the run's record of that fix, so neither a plan nor a verifier is asked for.
+            reason = (
+                f"the cause is the platform's own earlier fix ({cause.change_event}). A failed fix is never retried "
+                "automatically, so no new fix is planned and a person takes it from here"
+            )
+            run.record(
+                AgentRole.PLANNER,
+                tool=None,
+                arguments={"cause": cause.change_event, "author_kind": cause.author_kind.value},
+                result=reason,
+                digest_of=cause.change_event,
+            )
+            return outcome("completed", reason)
         run.phase(AgentRole.PLANNER)
         run.phase(AgentRole.VERIFIER)
         verdict = run.findings.get(AgentRole.VERIFIER.value, {})

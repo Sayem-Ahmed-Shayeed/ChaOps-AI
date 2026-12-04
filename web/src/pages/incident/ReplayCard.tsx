@@ -404,7 +404,7 @@ function StepRow({
             <span>{seconds(step.duration_ms ?? 0)}</span>
             <span>
               {noTokens
-                ? "No model call"
+                ? "No new model call"
                 : `${count(step.tokens_in)} tokens in, ${count(step.tokens_out)} out`}
             </span>
             <span className="font-mono">input {step.input_digest}</span>
