@@ -163,6 +163,7 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 - **Judge mode**: type any seed. In about 30 seconds the server regenerates the data with the organisers' generator and runs every check on it.
 - **Scorecard**: every check against the organisers' expected answers, grouped by part and requirement.
 - **Full autonomy (L3)**: load **D** and it waits for approval. In **Settings**, set **Roll back** to **L3** and load D again: Sardar runs the fix itself and verifies it. Set it back to **L2**. At most 3 such fixes run in an hour. `make reset` clears the count.
+- **The human steps in**: on a fix that waits for approval, write a note and press **Take over**. The incident goes to Needs review, and confirming the cause makes a new plan with a new ID. On a resolved incident, press **Reopen**: the first closure stays on the page, marked "Closed earlier, then reopened". On an escalated incident, **Resume** asks Sardar for a new plan. A fix that already ran is never proposed again.
 - **Restart**: stop the API and the worker, start them again, and refresh. Every incident, closure note and timeline is still there.
 
 ## Where to see each requirement
