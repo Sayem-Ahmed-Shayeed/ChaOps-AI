@@ -383,6 +383,10 @@ export function PlatformPage() {
                 ),
               ],
               ["When it is down", "The rules answer, and the incident is marked “AI unavailable”"],
+              [
+                "Other guards",
+                "At most 4 AI calls in flight (bulkhead). A timeout or server error is retried once, only while retries stay under 20% of the calls in the last minute (retry budget)",
+              ],
             ]}
           />
         </Tile>
@@ -410,6 +414,10 @@ export function PlatformPage() {
               ],
               ["Files", ready?.checks.fixtures ?? "–"],
               ["Live stack", "72-hour runs read Prometheus, Loki and Tempo through the same three ports (Settings, Telemetry)"],
+              [
+                "Guards",
+                "Each backend has its own breaker, bulkhead and retry budget. One that fails 3 reads in a row is skipped for 60 s, and the recorded files answer",
+              ],
             ]}
           />
         </Tile>

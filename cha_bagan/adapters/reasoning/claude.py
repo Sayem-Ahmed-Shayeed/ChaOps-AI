@@ -17,8 +17,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import time
 from typing import Any, Protocol
 
 from cha_bagan.core.config import ReasoningConfig
@@ -40,6 +42,27 @@ class Breaker(Protocol):
     def record_success(self) -> None: ...
 
     def record_failure(self) -> None: ...
+
+
+class Bulkhead(Protocol):
+    """A bulkhead from adapters/resilience.py: slot() raises when every slot stays busy."""
+
+    def slot(self) -> contextlib.AbstractContextManager[None]: ...
+
+
+class RetryBudget(Protocol):
+    def record_call(self) -> None: ...
+
+    def try_retry(self) -> bool: ...
+
+
+def _retryable(exc: Exception) -> bool:
+    """A timeout, a lost connection, a rate limit or a server error may pass. A bad request or key will not."""
+    import anthropic
+
+    if isinstance(exc, anthropic.APIConnectionError):  # includes the timeout
+        return True
+    return isinstance(exc, anthropic.APIStatusError) and (exc.status_code == 429 or exc.status_code >= 500)
 
 
 def _api_key() -> str | None:
@@ -151,10 +174,21 @@ def from_anthropic_response(response: Any) -> ReasoningReply:
 class ClaudeReasoning:
     name = "claude"
 
-    def __init__(self, config: ReasoningConfig, client: Any = None, breaker: Breaker | None = None) -> None:
+    retry_pause_s = 0.5
+
+    def __init__(
+        self,
+        config: ReasoningConfig,
+        client: Any = None,
+        breaker: Breaker | None = None,
+        bulkhead: Bulkhead | None = None,
+        retry_budget: RetryBudget | None = None,
+    ) -> None:
         self.config = config
         self._client = client
         self.breaker = breaker
+        self.bulkhead = bulkhead
+        self.retry_budget = retry_budget
         self.calls = 0
         self.failures = 0
 
@@ -168,20 +202,44 @@ class ClaudeReasoning:
                 raise ReasoningUnavailable("no Anthropic API key: set ANTHROPIC_API_KEY in .env")
             try:
                 self._client = anthropic.Anthropic(
-                    **({"api_key": key} if key else {}), timeout=float(self.config.timeout_seconds), max_retries=1
+                    # our own single retry below, counted against the retry budget
+                    **({"api_key": key} if key else {}), timeout=float(self.config.timeout_seconds), max_retries=0
                 )
             except anthropic.AnthropicError as exc:  # no credentials of any kind
                 raise ReasoningUnavailable(f"no Anthropic credentials: {type(exc).__name__}") from None
         return self._client
 
     def complete(self, request: ReasoningRequest) -> ReasoningReply:
+        from cha_bagan.adapters.resilience import BulkheadFull
+
+        with contextlib.ExitStack() as stack:
+            if self.bulkhead is not None:  # taken before the breaker, so a half-open trial is never stranded
+                try:
+                    stack.enter_context(self.bulkhead.slot())
+                except BulkheadFull:
+                    raise ReasoningUnavailable("too many AI calls in flight (bulkhead full)") from None
+            return self._complete(request)
+
+    def _create(self, **kwargs: Any) -> Any:
+        """One call, and at most one retry of a passing failure, when the retry budget allows it."""
+        if self.retry_budget is not None:
+            self.retry_budget.record_call()
+        try:
+            return self._get_client().messages.create(**kwargs)
+        except Exception as exc:
+            if not _retryable(exc) or (self.retry_budget is not None and not self.retry_budget.try_retry()):
+                raise
+        time.sleep(self.retry_pause_s)
+        return self._get_client().messages.create(**kwargs)
+
+    def _complete(self, request: ReasoningRequest) -> ReasoningReply:
         import anthropic
 
         if self.breaker is not None and not self.breaker.allow():
             raise ReasoningUnavailable("the AI circuit breaker is open")
         self.calls += 1
         try:
-            response = self._get_client().messages.create(
+            response = self._create(
                 model=self.config.model,
                 max_tokens=MAX_TOKENS,
                 system=request.system,

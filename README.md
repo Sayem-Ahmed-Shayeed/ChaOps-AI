@@ -248,7 +248,7 @@ _This section was written by Sayem's Claude session from the code, on 5 Dec at 2
 - **Worker** (`cha_bagan/worker/`, a separate process): analysis jobs and approved actions from the outbox. It runs the safety gates again right before an action, so the kill switch or a new human change still stops it. A request sent twice runs once. Its heartbeat every 2 s feeds `/api/ready` and the "worker stalled" alert.
 - **Simulator and what-if** (`adapters/simulator/`): what a fix would do, built from the cause and the run's context, never from a scenario letter. It covers invalid values, a restored healthy value, a controller that reverts a direct change (with its backoff, or on its interval for Flux), deny windows, undoing a deliberate mitigation while a resource is near its limit, and a retry budget that sheds a retry storm. Every result is labelled simulated.
 - **Git remediation** (`adapters/git_remediation/`, `app/git_fix.py`): with Remediation = Git, an approved pull-request fix is a real commit on a branch of a local repository, then CI checks, a merge and a simulated sync, each with an undo (Araf's saga).
-- **Resilience** (`adapters/resilience.py`): a circuit breaker around Claude. It opens after 3 failures in a row, and the rules answer while it is open.
+- **Resilience** (`adapters/resilience.py`): a circuit breaker, a bulkhead and a retry budget around Claude and around each live telemetry backend. A breaker opens after 3 failures in a row, and the rules or the recorded files answer while it is open. A bulkhead caps the calls in flight, and a retry budget allows one retry of a timeout or server error only while retries stay under 20% of the calls in the last minute (`tests/adapters/test_resilience.py`).
 
 _This section was written by Sayem's Claude session from the code, on 5 Dec at 2 AM._
 
@@ -328,7 +328,7 @@ ops/                  nginx config
 - **The live telemetry stack** holds one 72-hour estate at a time, its counters are backfilled with `promtool` rather than scraped, and Part I runs have no live feed. The Collector outage faults and Grafana are not built.
 - **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own.
 - **Take over** works from Planning, Awaiting approval and Executing. It does not interrupt an investigation that is still running: the kill switch does that.
-- **Resilience** is a circuit breaker around Claude. A bulkhead and a retry budget around the other adapters are not built.
+- **Resilience** (circuit breaker, bulkhead, retry budget) guards the two adapters that call out: Claude and each live telemetry backend. The Git adapter works on a local repository and has none.
 - **Phone notifications** are not built. Nothing is sent to a person's phone.
 - **Corrections** are kept only for **Confirm cause** and **Decline**, which a reviewer can press while a cause is proposed or in review. On Part II runs a correction is found again by its change event ID only, not by object and field.
 - **Bangla** covers Sardar's explanation and the report. The rest of the screen is in English.

@@ -11,7 +11,7 @@ from dataclasses import replace
 from cha_bagan.adapters.clock import ScenarioClock, WallClock
 from cha_bagan.adapters.reasoning import make_reasoning
 from cha_bagan.adapters.reasoning.rules import RulesContext, RulesReasoning
-from cha_bagan.adapters.resilience import FallbackSafeReasoning, breaker_for
+from cha_bagan.adapters.resilience import FallbackSafeReasoning, breaker_for, bulkhead_for, retry_budget_for
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.app.live_state import LLM_BREAKER_KEY
 from cha_bagan.core.agent import (
@@ -188,7 +188,12 @@ def investigate(
     llm_breaker = breaker_for("llm")  # shared by every job in this process (PLAN.md 8.7)
     outcome, ai_unavailable = run_with_fallback(
         agent_context,
-        FallbackSafeReasoning(make_reasoning(agent.reasoning, context_for=context_for, breaker=llm_breaker)),
+        FallbackSafeReasoning(
+            make_reasoning(
+                agent.reasoning, context_for=context_for, breaker=llm_breaker,
+                bulkhead=bulkhead_for("llm"), retry_budget=retry_budget_for("llm"),
+            )
+        ),
         RulesReasoning(context_for),
         toolbox=evidence_toolbox(agent_context, agent.tools, clock.now),
         budgets=agent.budgets,
