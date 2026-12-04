@@ -1,10 +1,11 @@
 """Run with:  make worker   (python -m cha_bagan.worker)
 
-Runs analysis jobs today. TODO(Tomal), rules from PLAN.md section 9.3:
-- Poll the `jobs` table (analysis, verification) and the `outbox` table (actions, notifications).
-- Write a heartbeat every few seconds. GET /api/ready and the dead-man's switch read it.
+What it does (PLAN.md section 9.3):
+- Polls the `jobs` table (analysis) and the `outbox` table (approved actions: each is run, then its
+  recovery is verified). Phone notifications are not built, so nothing else goes through the outbox.
+- Writes a heartbeat every 2 s. GET /api/ready and the dead-man's switch read it.
 - An interrupted action is retried without a second effect (idempotency key).
-- Run the safety gates again right before an action executes.
+- Runs the safety gates again right before an action executes.
 - If this process is stopped, the API stays up and queued work resumes when it returns.
 """
 from __future__ import annotations

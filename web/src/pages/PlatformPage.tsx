@@ -390,13 +390,26 @@ export function PlatformPage() {
         <Tile
           title="Telemetry"
           tone={ready?.checks.fixtures === "ok" ? "leaf" : ready ? "red" : "stone"}
-          state={ready?.checks.telemetry === "live" ? "Live" : "Recorded files"}
+          state={
+            ready?.checks.telemetry === "live"
+              ? "Live"
+              : ready?.checks.telemetry?.includes("unreachable")
+                ? "Recorded files (live stack down)"
+                : "Recorded files"
+          }
         >
           <Facts
             rows={[
-              ["Source", ready?.checks.telemetry === "live" ? "Live stack" : "The organisers' recorded files (fixtures)"],
+              [
+                "Source",
+                ready?.checks.telemetry === "live"
+                  ? "Live stack: Prometheus, Loki and Tempo"
+                  : ready?.checks.telemetry?.includes("unreachable")
+                    ? "Live is on, but the stack did not answer, so the recorded files are used"
+                    : "The organisers' recorded files (fixtures)",
+              ],
               ["Files", ready?.checks.fixtures ?? "–"],
-              ["Live stack", "Prometheus, Loki and Tempo through the same three ports. Not built yet"],
+              ["Live stack", "72-hour runs read Prometheus, Loki and Tempo through the same three ports (Settings, Telemetry)"],
             ]}
           />
         </Tile>

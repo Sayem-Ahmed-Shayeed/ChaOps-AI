@@ -204,8 +204,8 @@ def _remeasure_72h(
 def analyse_run(store: Store, run_id: str, config: SloConfig) -> AnalysisResult:
     """Observe, open an incident when needed, then investigate it.
 
-    Running it again for the same run opens nothing new, so a retried job is safe.
-    TODO(Tomal): Remediate, Verify and Learn.
+    Running it again for the same run opens nothing new, so a retried job is safe. Remediate and Verify
+    run later, from an approved action (app/commands.py and the worker's outbox).
     """
     run = store.get_run(run_id)
     if run is None:
