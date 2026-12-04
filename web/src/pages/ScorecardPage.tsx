@@ -130,7 +130,7 @@ export function ScorecardPage() {
     ].filter((g) => g.rows.length > 0);
   }, [card.data, filter]);
 
-  if (card.loading && !card.data) return <Loading what="the scorecard (every scenario is checked, about 10 s)" />;
+  if (card.loading && !card.data) return <Loading what="the scorecard (every scenario is checked, about 20 s)" />;
   if (!card.data) return <ErrorBox error={card.error} onRetry={card.reload} />;
 
   return (

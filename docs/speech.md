@@ -107,7 +107,7 @@ The **map** shows payments-api in amber as the **victim**, and the broken limit 
 
 An incident closes **only** after recovery is verified, and **only by a human**. The closure records how much of the monthly error budget it used: **1.6%** for scenario A.
 
-How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **256 checks pass, zero fail**, plus **560 automated tests**.
+How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **264 checks pass, zero fail**, plus **578 automated tests**.
 
 So in one line: **Sardar does the work. The Malik, the human, makes the decisions.**
 
@@ -123,7 +123,7 @@ At two in the morning, one number in a config file changes from 200 to 20, and 1
 
 Sardar makes three decisions. Are real customers hurt? It removes test traffic, intentional rejections and retries, and shows what each rule removed. What exactly broke? It names the object, the field, the old and new value and the commit, with evidence and a ruled-out list, or says "I don't know". Is it safe to fix? Nine safety gates stop it when a human changed it recently, when it was an emergency, or when another robot would undo the fix.
 
-Claude does the detective work, but code checks every claim, and the rules give a **second opinion** on every answer. Every number on screen opens its source rows, every refusal names its gate, and every fix can be dry-run before a human approves it. A scorecard checks all scenarios: 256 pass, zero fail.
+Claude does the detective work, but code checks every claim, and the rules give a **second opinion** on every answer. Every number on screen opens its source rows, every refusal names its gate, and every fix can be dry-run before a human approves it. A scorecard checks all scenarios: 264 pass, zero fail.
 
 **Sardar works. The Malik decides.**
 

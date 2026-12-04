@@ -114,7 +114,7 @@ function SeedPanel() {
           disabled={busy || !valid}
           className="rounded-md bg-leaf-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-leaf-800 disabled:opacity-50"
         >
-          {busy ? "Generating and checking, about 15 s…" : "Generate and check"}
+          {busy ? "Generating and checking, about 30 s…" : "Generate and check"}
         </button>
         {!valid && <span className="text-xs text-red-700">A whole number, up to 9 digits.</span>}
       </div>
