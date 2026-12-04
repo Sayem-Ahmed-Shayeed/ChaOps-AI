@@ -38,6 +38,7 @@ from cha_bagan.core.models import (
     to_jsonable,
 )
 
+from .corrections import remember as remember_correction
 from .decode import from_json
 from .git_fix import GitFix, approver, fix_through_git
 from .part2 import is_72_hour, observe_72h
@@ -176,15 +177,24 @@ def _take_plan(change: Change, plan: Plan, trigger: Trigger) -> None:
 
 
 def decide_attribution(store: Store, incident_id: str, decision: str, note: str, actor: str, role: str) -> None:
+    attribution = _decide_attribution(store, incident_id, decision, note, actor, role)
+    # Kept for later runs (R14), once the decision itself is committed. A refused decision raised above.
+    remember_correction(store, incident_id, decision, attribution, note=note, actor=actor, role=role)
+
+
+def _decide_attribution(
+    store: Store, incident_id: str, decision: str, note: str, actor: str, role: str
+) -> Attribution | None:
     with store.transaction() as tx:
         change = Change(store, incident_id, actor, role, tx)
         incident = change.incident
+        attribution = from_json(Attribution, incident["attribution"]) if incident.get("attribution") else None
         if decision == "decline":
             if change.status not in (IncidentState.NEEDS_REVIEW, IncidentState.ATTRIBUTED):
                 raise Refused("INVALID_TRANSITION", change.status.value)
             change.event(EventType.CAUSE_DECLINED, note or "declined by the reviewer")
             change.save()
-            return
+            return attribution
         if not incident["attribution"] or not incident["attribution"]["cause"]:
             raise Refused("NO_CAUSE", "there is no proposed cause to confirm")
         if change.status not in (IncidentState.NEEDS_REVIEW, IncidentState.ATTRIBUTED):
@@ -199,6 +209,7 @@ def decide_attribution(store: Store, incident_id: str, decision: str, note: str,
                 _take_plan(change, plan, trigger)
                 change.events += run_by_agent(store, incident, tx)
         change.save()
+        return attribution
 
 
 # ------------------------------------------------------------------- approval

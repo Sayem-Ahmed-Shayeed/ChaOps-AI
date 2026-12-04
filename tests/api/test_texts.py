@@ -61,3 +61,22 @@ def test_unknown_language_and_incident_use_the_error_shape(tmp_path):
 
     assert bad.status_code == 422 and bad.json()["error"] == "VALIDATION_ERROR"
     assert missing.status_code == 404 and missing.json()["error"] == "NOT_FOUND"
+
+
+def test_the_narrative_follows_the_fix_once_a_person_approves_it(tmp_path):
+    client, incident_id = _incident(tmp_path)
+    plan = client.get(f"/api/incidents/{incident_id}").json()["plan"]
+    action = plan["actions"][0]
+    before = client.get(f"/api/incidents/{incident_id}/narrative", params={"lang": "en"}).json()["text"]
+    assert "held for human approval" in before
+
+    client.post(
+        f"/api/incidents/{incident_id}/approvals",
+        json={"plan_id": plan["id"], "action_id": action["id"], "decision": "approve",
+              "action_hash": action["action_hash"], "rationale": "checked the dry run"},
+        headers=SRE,
+    )
+    en = client.get(f"/api/incidents/{incident_id}/narrative", params={"lang": "en"}).json()["text"]
+    bn = client.get(f"/api/incidents/{incident_id}/narrative", params={"lang": "bn"}).json()["text"]
+    assert "approved, not run yet" in en and "ready to run" not in en and "Stopped at gate" not in en
+    assert "অনুমোদিত, এখনও চালানো হয়নি" in bn

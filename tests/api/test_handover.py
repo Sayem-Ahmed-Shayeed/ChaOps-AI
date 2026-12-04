@@ -141,7 +141,7 @@ def test_after_a_reopen_the_fix_that_did_not_hold_is_not_proposed_again(client, 
 
 
 def test_a_fix_that_ran_and_did_not_recover_is_not_proposed_again_after_a_resume(client, db):
-    incident = _load(client, db, "M")  # the simulator cannot make this step recover
+    incident = _load(client, db, "F")  # undoing F's emergency fix makes things worse, so it does not recover
     _approve_and_queue(client, incident)
     process_next_action(Store(db))
     assert _now(client, incident)["status"] == "ESCALATED"

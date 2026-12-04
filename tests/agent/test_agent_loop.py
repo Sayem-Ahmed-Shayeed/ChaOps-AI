@@ -278,3 +278,17 @@ def test_empty_run_declines_or_asks(run):
     }
     outcome = run(ctx, ScriptedReasoning(script))
     assert outcome.status == "needs_review" and "no traces" in outcome.reason
+
+
+def test_one_reply_with_two_tool_calls_counts_its_tokens_once(ctx_a, run):
+    script = happy_script()
+    script[AgentRole.ATTRIBUTION][0] = call_reply(
+        ("query_logs", {"service": "payments-api", "contains": "overflow", "trace_id": None}),
+        ("query_logs", {"service": "ledger-service", "contains": "pool", "trace_id": None}),
+    )
+    reasoning = ScriptedReasoning(script)
+    outcome = run(ctx_a, reasoning)
+    assert outcome.status == "completed", outcome.reason
+    first, second = [s for s in outcome.steps if s.tool == "query_logs"][:2]
+    assert (first.tokens_in, first.tokens_out) == (200, 80)
+    assert (second.tokens_in, second.tokens_out) == (0, 0)  # the same reply, already counted

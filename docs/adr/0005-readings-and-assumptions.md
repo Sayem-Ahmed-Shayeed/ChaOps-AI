@@ -39,4 +39,4 @@ Updated 4 December 2026.
 8. **Latency on 72-hour data.** 300 ms with a 95% objective. The `+Inf` bucket is the total, and shares are clamped to 0..1.
 9. **Recovery.** Recovered means a burn at or below 1x through the whole 660 s hold, which is longer than a 10-minute controller interval. "Worse after our action" means the error rate rose by a quarter and by more than the allowed error rate. Cause removed and symptom resolved are recorded separately.
 
-PLAN.md section 15 lists the first set of assumptions. Items 1 to 9 above should be added there too.
+PLAN.md section 15 lists the first set of assumptions, and items 1 to 9 above in short form.

@@ -30,7 +30,7 @@ _T: dict[str, dict[str, str]] = {
         "no_data": "No user requests are left after the exclusions, so there is no data. This is not 0% and not 100%.",
         "victim": "{victim} shows the errors but is the victim; the limit sits on its calls to {constrained}.",
         "victim_only": "{victim} shows the errors.",
-        "cause": "Cause: {object} field {field}, changed from {prev} to {curr} in {change} by {author}, {age} minutes ago.",
+        "cause": "Cause: {object} field {field}, changed from {prev} to {curr} in {change} by {author}. It took effect {age} minutes ago.",
         "correlated": "Correlated with, not proven: {object} field {field}, changed from {prev} to {curr} in {change}.",
         "cause_no_change": "Failure type: {mode}. No configuration change explains it.",
         "declined": "Sardar could not name a cause from the evidence in this run. Missing: {missing}.",
@@ -43,6 +43,12 @@ _T: dict[str, dict[str, str]] = {
         "ready": "ready to run",
         "held": "held for human approval",
         "refused": "refused by the safety gates",
+        "state_approved": "approved, not run yet",
+        "state_running": "running now",
+        "state_executed": "run once",
+        "state_failed": "run once, and it failed",
+        "state_compensated": "run once, then undone",
+        "state_rejected": "rejected by a person",
         "deliberate_mitigation": "a deliberate mitigation",
         "likely_mistake": "likely a mistake",
         "unclear": "unclear",
@@ -53,7 +59,7 @@ _T: dict[str, dict[str, str]] = {
         "no_data": "বাদ দেওয়ার নিয়মগুলো প্রয়োগের পর কোনো ব্যবহারকারী-অনুরোধ বাকি নেই, তাই কোনো ডেটা নেই। এটি ০% বা ১০০% নয়।",
         "victim": "{victim}-এ ত্রুটি দেখা যাচ্ছে, কিন্তু এটি ভুক্তভোগী; সীমাটি {constrained}-এ যাওয়া কলগুলোর ওপর।",
         "victim_only": "{victim}-এ ত্রুটি দেখা যাচ্ছে।",
-        "cause": "কারণ: {object}-এর {field} ফিল্ড, {change} কমিটে {prev} থেকে {curr} করা হয়েছে ({author}, {age} মিনিট আগে)।",
+        "cause": "কারণ: {object}-এর {field} ফিল্ড, {change} কমিটে {prev} থেকে {curr} করা হয়েছে ({author})। পরিবর্তনটি {age} মিনিট আগে কার্যকর হয়েছে।",
         "correlated": "সম্পর্কিত, তবে প্রমাণিত নয়: {object}-এর {field} ফিল্ড, {change} কমিটে {prev} থেকে {curr} করা হয়েছে।",
         "cause_no_change": "ব্যর্থতার ধরন: {mode}। কোনো কনফিগারেশন পরিবর্তন এর ব্যাখ্যা দেয় না।",
         "declined": "এই রানের প্রমাণ থেকে সর্দার কোনো কারণ নির্দিষ্ট করতে পারেনি। যা পাওয়া যায়নি: {missing}।",
@@ -66,6 +72,12 @@ _T: dict[str, dict[str, str]] = {
         "ready": "চালানোর জন্য প্রস্তুত",
         "held": "মানুষের অনুমোদনের অপেক্ষায়",
         "refused": "নিরাপত্তা গেটে প্রত্যাখ্যাত",
+        "state_approved": "অনুমোদিত, এখনও চালানো হয়নি",
+        "state_running": "এখন চলছে",
+        "state_executed": "একবার চালানো হয়েছে",
+        "state_failed": "একবার চালানো হয়েছে, কিন্তু ব্যর্থ হয়েছে",
+        "state_compensated": "একবার চালানো হয়েছে, পরে ফিরিয়ে নেওয়া হয়েছে",
+        "state_rejected": "একজন মানুষ প্রত্যাখ্যান করেছেন",
         "deliberate_mitigation": "ইচ্ছাকৃত প্রতিরোধ ব্যবস্থা",
         "likely_mistake": "সম্ভবত ভুল",
         "unclear": "অস্পষ্ট",
@@ -318,18 +330,31 @@ def severity_sentence(detail: IncidentDetail, lang: str = "en") -> str:
     return f"{level} — {why} (উৎস, ইংরেজিতে: {sev.reason})"
 
 
+_STATE_WORDS = {
+    "approved": "state_approved",
+    "queued": "state_running",
+    "executing": "state_running",
+    "executed": "state_executed",
+    "failed": "state_failed",
+    "compensated": "state_compensated",
+    "rejected": "state_rejected",
+}
+
+
 def plan_sentence(detail: IncidentDetail, lang: str = "en") -> str | None:
     t = _T[_lang(lang)]
     if detail.plan is None or not detail.plan.actions:
         return None
     action = detail.plan.actions[0]
+    # What happened to the fix wins over the gates' first decision: after a run it is no longer "ready to run"
+    moved_on = _STATE_WORDS.get(str(getattr(action.state, "value", action.state)))
     text = t["plan"].format(
         ladder=_LADDER[lang].get(action.ladder_level.value, action.ladder_level.value),
         target=action.target,
-        decision=t.get(action.decision.value, action.decision.value),
+        decision=t[moved_on] if moved_on else t.get(action.decision.value, action.decision.value),
     )
     stop = next((gate for gate in action.gates if gate.gate == action.stopped_at), None)
-    if stop is not None:
+    if stop is not None and moved_on is None:
         text += t["stopped"].format(gate=stop.gate, reason=stop.reason)
     return text
 
