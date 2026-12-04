@@ -170,6 +170,10 @@ Claude does the detective work, but code checks every claim, and the rules give 
 - **"How would a company use it?"** Install it with one command, run `sardar init` to point it at their monitoring, then use `sardar up` for the team's dashboard, or `sardar investigate` in a terminal or a script. `--json` gives the whole incident to other tools.
 - **"Where is the API key kept?"** In `.env` in the user's own Sardar folder. It is typed hidden, and Sardar never prints it: `sardar doctor` says only whether it is set.
 - **"Does it work on Mac and Linux?"** It is plain Python, with no Windows-only parts, but we tested it on Windows only. Say exactly that.
+- **"Can I use this on my own website?"** Answer in this order: who has the problem, who does not, what carries over.
+  > "If your website is one app, you don't have this problem. When it breaks, you know what broke. Sardar is for companies like bKash or Pathao, with hundreds of services, where the service showing the errors usually isn't the one that's broken. The ideas inside it, like the honest number and safety gates before any fix, apply to any system. A lighter version for single apps would be a future product."
+
+  Do not say it works on any website, or that it reads an app's code. It reads the traffic and the config changes between services, and needs a service mesh, Prometheus, Loki and Tempo, and config kept in Git.
 
 ## Delivery tips
 
