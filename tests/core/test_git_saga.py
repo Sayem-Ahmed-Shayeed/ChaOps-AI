@@ -14,6 +14,7 @@ from cha_bagan.core.saga import (
     GitEdit,
     branch_for,
     choose_git_edit,
+    field_problem,
     git_fix_saga,
     read_field,
     revision_commits,
@@ -336,3 +337,65 @@ def test_without_a_self_healing_controller_the_retry_budget_stays_one_direct_ste
              "repository": "infra/mesh"} | a72_plan_inputs(analysis)
     [action] = propose_plan("INC-T", analysis.attribution, None, world).actions
     assert action.action == "apply_simulated_action"
+
+
+# --------------------------------------------------------------------------- fields inside lists (Tomal, 10:18 PM)
+
+VS = """kind: VirtualService
+spec:
+  hosts:
+  - ledger-service
+  http:
+  - match:
+    - uri:
+        prefix: /v1
+    retries:
+      attempts: 3
+    timeout: 3s
+  - route:
+    - destination:
+        host: ledger-service
+    retries:
+      attempts: 5
+"""
+SUBSETS = """spec:
+  host: ledger
+  subsets:
+    - name: stable
+      labels:
+        version: v1
+    - name: canary
+      labels:
+        version: v2
+"""
+
+
+def test_a_list_item_is_reached_by_its_position() -> None:
+    assert read_field(VS, "http[0].retries.attempts") == "3"
+    assert read_field(VS, "http[1].retries.attempts") == "5"
+    assert read_field(VS, "http[0].match[0].uri.prefix") == "/v1"
+    out = set_field(VS, "http[1].retries.attempts", "2")
+    assert read_field(out, "http[1].retries.attempts") == "2" and read_field(out, "http[0].retries.attempts") == "3"
+    assert sum(a != b for a, b in zip(VS.split("\n"), out.split("\n"))) == 1
+
+
+def test_a_list_item_with_a_name_is_reached_by_it() -> None:
+    assert read_field(SUBSETS, "subsets[canary].labels.version") == "v2"
+    assert read_field(SUBSETS, "subsets[0].labels.version") == "v1"
+    out = set_field(SUBSETS, "subsets[canary].labels.version", "v3")
+    assert read_field(out, "subsets[stable].labels.version") == "v1" and read_field(out, "subsets[canary].labels.version") == "v3"
+
+
+def test_a_field_in_more_than_one_item_is_never_guessed() -> None:
+    assert field_problem(VS, "retries.attempts") == "retries.attempts is in the file more than once"
+    assert field_problem(VS, "http[1].retries.attempts") is None
+
+
+def test_a_field_the_edit_cannot_address_is_not_called_a_human_change() -> None:
+    repo = FakeGit({PATH: VS})
+    edit = GitEdit("field", "VirtualService/ledger", PATH, [FieldSet("retries.attempts", "2")],
+                   [FieldSet("retries.attempts", "5")], "set attempts = 2 only")
+    result, _, _ = saga(repo, edit)
+    assert result.failed_step == "open_pr" and not repo.opened
+    assert "more than once" in (result.error or "") and "A human edits the file" in (result.error or "")
+    assert "someone changed it" not in (result.error or "")

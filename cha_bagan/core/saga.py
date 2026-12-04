@@ -194,28 +194,71 @@ def git_edit_for_action(action: PlanAction, cause: Cause, commits: Sequence[Comm
 _LINE = re.compile(r"^(?P<indent>\s*)(?P<dash>-\s+)?(?P<key>[A-Za-z0-9_.\-/]+):(?P<gap>\s*)(?P<value>[^#]*?)(?P<tail>\s+#.*)?$")
 
 
+def _join(segments: Sequence[str]) -> str:
+    """Key segments as one path: `http[0].retries.attempts`."""
+    path = ""
+    for seg in segments:
+        path += seg if seg.startswith("[") else ("." if path else "") + seg
+    return path
+
+
 def _paths(text: str) -> list[tuple[int, str, re.Match[str]]]:
-    """(line number, dotted key path, match) for every `key: value` line of a block-style YAML document."""
-    out, stack = [], []  # stack of (indent, key)
+    """(line number, key path, match) for every `key: value` line of a block-style YAML document.
+
+    A list item is `[i]`, counted from 0 (`http[0].retries.attempts`). An item that has a `name`
+    is also reachable by it (`subsets[canary].labels.version`), so a line can have two paths.
+    """
+    rows: list[tuple[int, tuple[str, ...], re.Match[str]]] = []
+    stack: list[tuple[int, str]] = []  # (indent, segment); a list item's segment is "[i]"
+    items: dict[tuple[tuple[str, ...], int], int] = {}  # (parent path, dash indent) -> items seen
     for number, line in enumerate(text.split("\n")):
         if not line.strip() or line.lstrip().startswith("#") or line.strip() == "---":
             continue
         m = _LINE.match(line)
         if not m:
             continue
-        indent = len(m.group("indent")) + (len(m.group("dash")) if m.group("dash") else 0)
+        indent = len(m.group("indent"))
+        if m.group("dash"):
+            # A new item: close the previous item at this indent, keep the list's own key.
+            while stack and (stack[-1][0] > indent or (stack[-1][0] == indent and stack[-1][1].startswith("["))):
+                stack.pop()
+            parent = tuple(seg for _, seg in stack)
+            index = items.get((parent, indent), 0)
+            items[(parent, indent)] = index + 1
+            stack.append((indent, f"[{index}]"))
+            indent += len(m.group("dash"))
         while stack and stack[-1][0] >= indent:
             stack.pop()
         stack.append((indent, m.group("key")))
-        out.append((number, ".".join(k for _, k in stack), m))
+        rows.append((number, tuple(seg for _, seg in stack), m))
+    names = {segs[:-1]: m.group("value").strip().strip("\"'") for _, segs, m in rows
+             if len(segs) > 1 and segs[-1] == "name" and segs[-2].startswith("[") and m.group("value").strip()}
+    out = []
+    for number, segs, m in rows:
+        out.append((number, _join(segs), m))
+        named = list(segs)
+        for i, seg in enumerate(segs):
+            if seg.startswith("[") and segs[:i + 1] in names:
+                named[i] = f"[{names[segs[:i + 1]]}]"
+        if named != list(segs):
+            out.append((number, _join(named), m))
     return out
 
 
 def _find(text: str, field: str) -> tuple[int, re.Match[str]]:
-    hits = [(n, m) for n, path, m in _paths(text) if path == field or path.endswith("." + field)]
+    hits = {n: m for n, path, m in _paths(text) if path == field or path.endswith("." + field)}
     if len(hits) != 1:
         raise KeyError(f"{field} is {'not in the file' if not hits else 'in the file more than once'}")
-    return hits[0]
+    return next(iter(hits.items()))
+
+
+def field_problem(text: str, field: str) -> str | None:
+    """Why a field cannot be read or set exactly once in this file, or None when it can."""
+    try:
+        _find(text, field)
+    except KeyError as exc:
+        return str(exc.args[0])
+    return None
 
 
 def read_field(text: str, field: str) -> str | None:
@@ -291,6 +334,10 @@ def git_fix_saga(repo: GitRemote, edit: GitEdit, idempotency_key: str,
 
     def unchanged() -> bool:
         text = repo.read(path)
+        for e in edit.expect:
+            problem = field_problem(text, e.field)
+            if problem:  # not a human change: the edit cannot address this field, so a human edits the file
+                raise RuntimeError(f"cannot edit {path}: {problem}. A human edits the file")
         stale = [e for e in edit.expect if read_field(text, e.field) != e.to_value]
         if stale:
             e = stale[0]

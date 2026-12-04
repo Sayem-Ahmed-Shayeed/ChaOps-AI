@@ -215,7 +215,7 @@ The Brain is `cha_bagan/core/`: plain Python with the standard library only, so 
 
 **One decision we are proud of:** in M, a fix already removed the cause, but retries keep the overload going. The Brain does not revert again, because that would loop. It holds one load-shedding step for a human: a retry budget of 20% of the restored limit.
 
-**Not finished:** the Git side of R11 with Tomal (`saga.py` is ready).
+**Not finished:** the Git edit reads block-style YAML. A field written inline (`{ tcp: { maxConnections: 20 } }`) cannot be edited through Git: the fix stops before opening a pull request and says a human edits the file.
 
 ### AI agent (Muhon)
 
