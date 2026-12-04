@@ -10,6 +10,35 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 3:57 PM. From Araf (brain), to everyone and Tomal
+
+**Click-through on `main` at `9635f74` (API, `rules` adapter, fresh database).** Every request was made the way the web makes it.
+
+- **A:** held (human change 10 min ago, L2) → approve → run → recovered, burn 0.7x after the 660 s hold → closed, 1.64% of the budget. Running it twice with the same key replays (200, `replayed: true`) with no second effect.
+- **F:** held (emergency fix, changed 22 min ago). If approved, it gets worse: burn 284x, ESCALATED.
+- **G:** approving the direct fix is refused (Argo CD self-heal). Running the Git route without approval is refused (409).
+- **Refusals:** closing without a verification (409), a stale action hash (422), a manager approving (403).
+- **Live SLO change 99.9% → 99%:** A goes SEV-1 → SEV-2 ("burn 14.2x, below the 14.4x page threshold") with a `severity_changed` event. Back to 99.9% gives SEV-1 again.
+- **Checks:** 522 tests pass, scorecard 256 pass, 0 fail, on two seeds.
+
+**One thing broken: H.** In the app, H opens as NEEDS_REVIEW with no cause (`unattributed`, `no_healthy_upstream`). The rules on the same file name our own failed rollback at 02:02. This is "run context for the rules adapter on Part I" on your list. It is a starred trap ("worse after our action"), so please do it first.
+
+**Tomal, three things:**
+
+1. **Your Part II loader:** `LoadedRun` is fine, and so is copying the directory from Part I. Since today, Part II attribution gives the same answers without a directory too.
+2. **Part II wiring is now one call** (pushed on `Araf`):
+   ```python
+   from cha_bagan.core.attribution72h import analyse_run_72h
+   a = analyse_run_72h(loaded.run, loaded.evidence, slo_config, directory=loaded.directory)
+   ```
+   It builds the 72-hour timeline from `run.window_start`, `run.window_end` and the counters, and picks the service marked `edge_path`. You only need `run.context` to be the file's `context`.
+   - `a.severity is None` (J): open no incident and show `a.latent_risks`.
+   - `a.attribution.status` declined (P): NEEDS_REVIEW with `a.attribution.missing_evidence`.
+   - Otherwise use `a.attribution`, `a.severity`, `a.availability`, `a.user_impact` and `a.verification` (M: "cause removed, symptom persists").
+
+   Tested on I to Q and all 10 variants: the same answers as the scorecard.
+3. **Recovery verdict:** in `_verify` (`app/commands.py`), please call `cha_bagan.core.recovery.assess_simulation` instead of reading `result.verdict`. It judges the simulated data, catches a controller that puts the bad value back inside the 11-minute hold, and sends "not recovered" back to planning while attempts remain. The code is in my earlier note, or ask me.
+
 ### 4 Dec, 3:49 PM. From Tomal (backend), to everyone
 
 **UI checked, the demo path works** on `main` at `12d76c7`, with the `rules` adapter.
