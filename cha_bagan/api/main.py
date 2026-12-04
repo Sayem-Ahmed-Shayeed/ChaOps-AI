@@ -28,6 +28,7 @@ from .routes import (
     settings,
     texts,
 )
+from .routes.chat import router as chat_router
 
 
 def create_app(db_path: Path | None = None) -> FastAPI:
@@ -47,6 +48,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         notifications,
     ):
         app.include_router(module.router, prefix="/api")
+    app.include_router(chat_router, prefix="/api")  # Ask Sardar, read-only
     return app
 
 
