@@ -40,7 +40,7 @@ from cha_bagan.core.models import (
 
 from .decode import from_json
 from .part2 import is_72_hour, observe_72h
-from .planning import gate, repository
+from .planning import controllers, deny_window_active, gate, repository
 from .settings import slo_config
 from .settings_values import agent_config
 
@@ -480,8 +480,9 @@ def what_if(store: Store, incident: dict[str, Any], action: dict[str, Any]) -> S
         attribution.cause,
         broken_rate=incident["indicator"]["user_visible"]["error_rate"] or 0.0,
         healthy_rate=healthy,
-        controllers=run.context.get("controllers"),
-        repository=repository(evidence),
+        controllers=controllers(run.context),
+        repository=repository(evidence, attribution.cause),
+        deny_window=deny_window_active(run.context, ScenarioClock.for_run(run).now()),
         intent=attribution.intent,
         saturated=near_limit(evidence.spans),
     )
