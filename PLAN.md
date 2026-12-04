@@ -1566,3 +1566,16 @@ Assumptions we made, all visible on screen or in the README:
 - The severity policy in section 6.5.
 - The simulator's healthy error rate is 0.07%, measured from the stable traffic in corrected B (18 of 25,758). It is a setting.
 - Everything after an action is simulated and labelled as such.
+
+Assumptions for the 72-hour data and recovery, explained in full in [ADR 5](docs/adr/0005-readings-and-assumptions.md):
+
+- Failed calls from `payments-api` to `ledger-service` that its own counters never saw are counted as user errors when traces show them reaching the user. With no traces (P) this is marked "assumed (no traces)".
+- A symptom starts at the first failed request. An earlier overflow counter or latency drop is a leading signal.
+- A change up to one scrape interval (60 s) after the onset is ranked lower, not ruled out.
+- A change in effect more than 60 minutes before the onset with no symptom meanwhile did not start the incident, unless it lowered a limit.
+- A mesh rule applies only to the host it is named after. Names are never matched by similarity.
+- A counter the proxy stats matcher does not include is "not collected", never zero.
+- J: no burn now, the 200 -> 60 pool cut is a latent risk, and the recent commit is ruled out.
+- Latency on 72-hour data: 300 ms with a 95% objective. The `+Inf` bucket is the total, and shares are clamped to 0..1.
+- Recovered means a burn at or below 1x through the whole 660 s hold. "Worse after our action" means the error rate rose by a quarter and by more than the allowed error rate.
+- A retry budget ends a retry storm whose cause is already undone (M). The simulator models this, and labels it so.
