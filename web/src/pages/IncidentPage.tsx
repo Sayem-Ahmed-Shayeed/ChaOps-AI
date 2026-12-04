@@ -10,6 +10,7 @@ import { bstDateTime, bstTime, words } from "../format";
 import { BlastCard } from "./incident/BlastCard";
 import { BurnCard } from "./incident/BurnCard";
 import { CauseCard } from "./incident/CauseCard";
+import { ExplainCard } from "./incident/ExplainCard";
 import { IndicatorCard } from "./incident/IndicatorCard";
 import { PlanCard } from "./incident/PlanCard";
 import { ReplayCard } from "./incident/ReplayCard";
@@ -69,6 +70,8 @@ export function IncidentPage() {
         </div>
 
         <StatusFlow status={inc.status} />
+
+        <ExplainCard incidentId={inc.id} version={`${inc.status}|${inc.version}`} />
 
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
