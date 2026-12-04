@@ -6,7 +6,10 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { api, ApiError } from "./api";
 import mockHistory from "./mocks/history-incident-a.json";
 import mockIncident from "./mocks/incident-a.json";
-import type { HistoryEvent, IncidentDetail, IncidentSummary } from "./types";
+import mockSettings from "./mocks/settings.json";
+import mockSlo from "./mocks/slo.json";
+import mockTrajectories from "./mocks/trajectory-incident-a.json";
+import type { AgentStep, HistoryEvent, IncidentDetail, IncidentSummary, Settings, SloConfig } from "./types";
 
 export type DataSource = "mock" | "live";
 
@@ -59,6 +62,15 @@ export async function loadHistory(source: DataSource, incidentId: string): Promi
   return api<HistoryEvent[]>(`/history/${encodeURIComponent(incidentId)}`);
 }
 
+export async function loadTrajectory(source: DataSource, incidentId: string): Promise<AgentStep[]> {
+  if (source === "mock") {
+    const steps = (mockTrajectories as Record<string, AgentStep[]>)[incidentId];
+    if (!steps) throw mockNotFound("step log", incidentId);
+    return steps;
+  }
+  return api<AgentStep[]>(`/incidents/${encodeURIComponent(incidentId)}/trajectory`);
+}
+
 export async function loadEvidence(source: DataSource, runId: string, evidenceId: string): Promise<unknown> {
   if (source === "mock") {
     throw new ApiError(404, {
@@ -68,6 +80,45 @@ export async function loadEvidence(source: DataSource, runId: string, evidenceId
     });
   }
   return api<unknown>(`/evidence/${encodeURIComponent(runId)}/${encodeURIComponent(evidenceId)}`);
+}
+
+// Mock settings live in memory for this tab only, so the page can be tried without the API.
+let mockSettingsState = structuredClone(mockSettings) as Settings;
+let mockSloState = structuredClone(mockSlo) as SloConfig;
+
+export async function loadSettings(source: DataSource): Promise<Settings> {
+  if (source === "mock") return structuredClone(mockSettingsState);
+  return api<Settings>("/settings");
+}
+
+export async function saveSettings(source: DataSource, next: Settings): Promise<Settings> {
+  if (source === "mock") {
+    mockSettingsState = structuredClone(next);
+    return structuredClone(mockSettingsState);
+  }
+  return api<Settings>("/settings", { method: "PUT", body: next });
+}
+
+export async function loadSlo(source: DataSource): Promise<SloConfig> {
+  if (source === "mock") return structuredClone(mockSloState);
+  return api<SloConfig>("/slo");
+}
+
+export async function saveSlo(source: DataSource, next: SloConfig): Promise<SloConfig> {
+  if (source === "mock") {
+    for (const [name, svc] of Object.entries(next.services)) {
+      if (!(svc.objective > 0 && svc.objective < 1)) {
+        throw new ApiError(422, {
+          error: "VALIDATION_ERROR",
+          message: "The settings were refused. The last good settings stay active",
+          detail: `slo.services.${name}.objective must be above 0 and below 1. An objective of 100% leaves no error budget and is refused`,
+        });
+      }
+    }
+    mockSloState = structuredClone(next);
+    return structuredClone(mockSloState);
+  }
+  return api<SloConfig>("/slo", { method: "PUT", body: next });
 }
 
 export interface AsyncState<T> {
@@ -106,11 +157,15 @@ export function useAsync<T>(load: () => Promise<T>, key: string, pollMs?: number
   }, []);
 
   const [tick, setTick] = useState(0);
+  const lastKey = useRef<string | null>(null);
   useEffect(() => {
     let alive = true;
     const isAlive = () => alive;
-    setData(undefined);
-    run(false, isAlive);
+    // A new key loads from scratch. A reload of the same key refreshes quietly.
+    const fresh = lastKey.current !== key;
+    lastKey.current = key;
+    if (fresh) setData(undefined);
+    run(!fresh, isAlive);
     const timer = pollMs ? setInterval(() => run(true, isAlive), pollMs) : undefined;
     return () => {
       alive = false;

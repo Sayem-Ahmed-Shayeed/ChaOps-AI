@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
 import { api, getIdentity, setIdentity, type Role } from "./api";
-import { Empty, ErrorBox, Loading } from "./components/ui";
+import { Empty } from "./components/ui";
 import { type DataSource, initialSource, saveSource, SourceContext } from "./data";
 import { bstTime } from "./format";
 import { IncidentBoard } from "./pages/IncidentBoard";
 import { IncidentPage } from "./pages/IncidentPage";
-import type { ScenarioInfo } from "./types";
+import { ScenarioRunner } from "./pages/ScenarioRunner";
+import { SettingsPage } from "./pages/SettingsPage";
 
 // The app shell: brand, navigation, data source, API status, BST clock and the role switcher.
 
@@ -66,30 +67,6 @@ function TeaLeaf() {
 
 function Placeholder({ title, note }: { title: string; note: string }) {
   return <Empty title={title}>{note}</Empty>;
-}
-
-function ScenarioList() {
-  const [items, setItems] = useState<ScenarioInfo[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  useEffect(() => {
-    api<ScenarioInfo[]>("/scenarios").then(setItems).catch(setError);
-  }, []);
-  if (error) return <ErrorBox error={error} />;
-  if (!items) return <Loading what="scenarios" />;
-  return (
-    <section className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
-      <h1 className="font-display text-2xl text-leaf-950">Scenarios found in fixtures/</h1>
-      <ul className="mt-3 divide-y divide-stone-100 text-sm">
-        {items.map((s) => (
-          <li key={s.path} className="flex justify-between gap-4 py-2">
-            <span className="font-mono">{s.id}</span>
-            <span className="flex-1 text-stone-700">{s.title ?? ""}</span>
-            <span className="text-stone-500">{s.reading ?? s.part}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
 }
 
 export default function App() {
@@ -174,8 +151,8 @@ export default function App() {
           <Routes>
             <Route path="/" element={<IncidentBoard />} />
             <Route path="/incidents/:id" element={<IncidentPage />} />
-            <Route path="/scenarios" element={<ScenarioList />} />
-            <Route path="/settings" element={<Placeholder title="Settings" note="SLO, exclusions, ladder, reading, autonomy, kill switch" />} />
+            <Route path="/scenarios" element={<ScenarioRunner />} />
+            <Route path="/settings" element={<SettingsPage />} />
             <Route path="/platform" element={<Placeholder title="Platform health" note="API copies, worker, queue, AI breaker, alerts" />} />
             <Route path="/judge" element={<Placeholder title="Judge mode" note="New seed, edit a commit, inject text, advance the clock" />} />
             <Route path="/scorecard" element={<Placeholder title="Scorecard" note="Every scenario against the expected answers" />} />

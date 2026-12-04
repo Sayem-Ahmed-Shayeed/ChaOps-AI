@@ -1,0 +1,145 @@
+{
+  "INC-0001": [
+    {
+      "step_no": 1, "role": "triage", "input_digest": "sha256:3b7e91d0",
+      "reasoning_summary": "Users get 503 at the edge. First find where the 503s are counted: at the caller's sidecar or at ledger-service.",
+      "tool": "query_metrics",
+      "arguments": { "name": "istio_requests_total", "labels": { "destination_service": "payments-api", "response_code": "503", "reporter": "source" } },
+      "result_summary": "2 series. MET-A1: 30,000 requests in the window. MET-A2: 4,260 of them got 503, counted at reporter=source.",
+      "guardrail_decisions": [
+        { "layer": "input", "verdict": "pass", "reason": "metric labels wrapped as data" },
+        { "layer": "output", "verdict": "pass", "reason": "a valid tool call that matches the schema" },
+        { "layer": "tool", "verdict": "pass", "reason": "query_metrics is a read tool on the allowlist" },
+        { "layer": "budget", "verdict": "pass", "reason": "step 1 of 12, 2,030 of 60,000 tokens" }
+      ],
+      "duration_ms": 1840, "tokens_in": 1850, "tokens_out": 180, "at": "2026-12-04T08:10:43Z"
+    },
+    {
+      "step_no": 2, "role": "triage", "input_digest": "sha256:a01f5c62",
+      "reasoning_summary": "Name the failure type from the proxy logs before looking for a change.",
+      "tool": "query_logs",
+      "arguments": { "service": "payments-api", "contains": "503", "trace_id": null },
+      "result_summary": "20 lines (LOG-A1). Response flag UO, reset reason: overflow, upstream cluster ledger-service. That is the pool limit, not an ejection.",
+      "guardrail_decisions": [
+        { "layer": "input", "verdict": "pass", "reason": "20 log lines wrapped as data. No text that reads as an instruction" },
+        { "layer": "output", "verdict": "pass", "reason": "a valid tool call that matches the schema" },
+        { "layer": "tool", "verdict": "pass", "reason": "query_logs is a read tool on the allowlist" },
+        { "layer": "budget", "verdict": "pass", "reason": "step 2 of 12, 4,510 of 60,000 tokens" }
+      ],
+      "duration_ms": 2210, "tokens_in": 2240, "tokens_out": 240, "at": "2026-12-04T08:10:46Z"
+    },
+    {
+      "step_no": 3, "role": "attribution", "input_digest": "sha256:5d9c07ab",
+      "reasoning_summary": "Caller or callee? One trace shows which side refused the call.",
+      "tool": "get_trace",
+      "arguments": { "trace_id": "4bf92f3577b34da6" },
+      "result_summary": "SPN-A3: the payments-api to ledger-service span ends with UO after 0.4 ms. There is no ledger-service server span, so the call never left the caller's sidecar.",
+      "guardrail_decisions": [
+        { "layer": "input", "verdict": "pass", "reason": "span attributes wrapped as data" },
+        { "layer": "output", "verdict": "pass", "reason": "a valid tool call that matches the schema" },
+        { "layer": "tool", "verdict": "pass", "reason": "get_trace is a read tool on the allowlist" },
+        { "layer": "budget", "verdict": "pass", "reason": "step 3 of 12, 7,630 of 60,000 tokens" }
+      ],
+      "duration_ms": 1630, "tokens_in": 2910, "tokens_out": 210, "at": "2026-12-04T08:10:48Z"
+    },
+    {
+      "step_no": 4, "role": "attribution", "input_digest": "sha256:e4120b9f",
+      "reasoning_summary": "Find what changed on the path in the hour before the errors began.",
+      "tool": "list_changes",
+      "arguments": { "since_minutes": 60, "sources": ["git"] },
+      "result_summary": "Commit a41f9c2 cut the ledger pool limits 10 minutes before the errors. Sources searched: git.",
+      "guardrail_decisions": [
+        { "layer": "input", "verdict": "pass", "reason": "commit messages wrapped as data. No text that reads as an instruction" },
+        { "layer": "output", "verdict": "pass", "reason": "a valid tool call that matches the schema" },
+        { "layer": "tool", "verdict": "pass", "reason": "list_changes is a read tool on the allowlist" },
+        { "layer": "budget", "verdict": "pass", "reason": "step 4 of 12, 11,220 of 60,000 tokens" }
+      ],
+      "duration_ms": 1920, "tokens_in": 3360, "tokens_out": 230, "at": "2026-12-04T08:10:51Z"
+    },
+    {
+      "step_no": 5, "role": "attribution", "input_digest": "sha256:7a6d33e1",
+      "reasoning_summary": "Read the exact fields, values, author and message of that commit.",
+      "tool": "get_revision",
+      "arguments": { "id": "CFG-014" },
+      "result_summary": "DestinationRule/ledger-service: maxConnections 200 to 20 (CFG-014) and http1MaxPendingRequests 1024 to 10 (CFG-014b). A human author. Message: \"hotfix: cap ledger upstream connections during freeze\".",
+      "guardrail_decisions": [
+        { "layer": "input", "verdict": "pass", "reason": "the commit message is wrapped as data" },
+        { "layer": "output", "verdict": "pass", "reason": "a valid tool call that matches the schema" },
+        { "layer": "tool", "verdict": "pass", "reason": "get_revision is a read tool on the allowlist" },
+        { "layer": "budget", "verdict": "pass", "reason": "step 5 of 12, 15,300 of 60,000 tokens" }
+      ],
+      "duration_ms": 1380, "tokens_in": 3820, "tokens_out": 260, "at": "2026-12-04T08:10:53Z"
+    },
+    {
+      "step_no": 6, "role": "attribution", "input_digest": "sha256:c2b84f17",
+      "reasoning_summary": "Confirm the deciding signal: overflow counted at the caller while ledger-service stays healthy.",
+      "tool": "query_metrics",
+      "arguments": { "name": "envoy_cluster_upstream_rq_pending_overflow", "labels": { "upstream_cluster": "ledger-service" } },
+      "result_summary": "MET-A4 climbs from 0 one minute after the sync and matches the 503 count. ledger-service has 8 ready replicas (MET-A8).",
+      "guardrail_decisions": [
+        { "layer": "input", "verdict": "pass", "reason": "metric labels wrapped as data" },
+        { "layer": "output", "verdict": "pass", "reason": "a valid tool call that matches the schema" },
+        { "layer": "tool", "verdict": "pass", "reason": "query_metrics is a read tool on the allowlist" },
+        { "layer": "budget", "verdict": "pass", "reason": "step 6 of 12, 19,670 of 60,000 tokens" }
+      ],
+      "duration_ms": 1550, "tokens_in": 4150, "tokens_out": 220, "at": "2026-12-04T08:10:55Z"
+    },
+    {
+      "step_no": 7, "role": "attribution", "input_digest": "sha256:91fe2a48",
+      "reasoning_summary": "The logs, the trace and the overflow metric all point at the pool limit cut in a41f9c2. The intent is unclear: the message says hotfix, which is not the declared emergency pattern.",
+      "tool": "propose_attribution",
+      "arguments": {
+        "failure_mode": "pool_overflow", "wording": "caused_by",
+        "victim_service": "payments-api", "constrained_service": "ledger-service",
+        "cause": { "object": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.tcp.maxConnections", "previous_value": "200", "current_value": "20", "change_event": "a41f9c2" },
+        "intent": "unclear",
+        "evidence": ["MET-A3", "MET-A4", "MET-A7", "LOG-A1", "SPN-A3", "CFG-014", "CFG-014b"]
+      },
+      "result_summary": "Accepted. Every evidence ID exists in this run. The rules adapter names the same object, field and value.",
+      "guardrail_decisions": [
+        { "layer": "output", "verdict": "pass", "reason": "parses as JSON and matches the schema. 7 evidence IDs, all in this run. The incident ID matches. No probability claims" },
+        { "layer": "tool", "verdict": "pass", "reason": "propose_attribution is a propose tool on the allowlist" },
+        { "layer": "policy", "verdict": "pass", "reason": "attribution is L1: a human confirms it" },
+        { "layer": "budget", "verdict": "pass", "reason": "step 7 of 12, 24,910 of 60,000 tokens" }
+      ],
+      "duration_ms": 3940, "tokens_in": 4600, "tokens_out": 640, "at": "2026-12-04T08:10:57Z"
+    },
+    {
+      "step_no": 8, "role": "planner", "input_digest": "sha256:0d47b6c5",
+      "reasoning_summary": "Walk the recovery ladder from the bottom. Retry adds load to a full pool, so check whether the pool breaker already trips.",
+      "tool": "query_metrics",
+      "arguments": { "name": "envoy_cluster_circuit_breakers_default_cx_open", "labels": { "upstream_cluster": "ledger-service" } },
+      "result_summary": "MET-A6: the pool breaker is already open. Retry and circuit-break cannot help, so the next level is roll back.",
+      "guardrail_decisions": [
+        { "layer": "input", "verdict": "pass", "reason": "metric labels wrapped as data" },
+        { "layer": "output", "verdict": "pass", "reason": "a valid tool call that matches the schema" },
+        { "layer": "tool", "verdict": "pass", "reason": "query_metrics is a read tool on the allowlist" },
+        { "layer": "budget", "verdict": "pass", "reason": "step 8 of 12, 30,150 of 60,000 tokens" }
+      ],
+      "duration_ms": 2270, "tokens_in": 5040, "tokens_out": 200, "at": "2026-12-04T08:11:31Z"
+    },
+    {
+      "step_no": 9, "role": "planner", "input_digest": "sha256:b83e5f02",
+      "reasoning_summary": "Roll both pool fields back to their values before a41f9c2. Set the values, never add to them, so a second run changes nothing.",
+      "tool": "propose_plan",
+      "arguments": {
+        "ladder_level": "roll_back", "action": "apply_simulated_action",
+        "target": "DestinationRule/ledger-service", "revert_of": "a41f9c2",
+        "set": [
+          { "field": "trafficPolicy.connectionPool.tcp.maxConnections", "to_value": "200" },
+          { "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests", "to_value": "1024" }
+        ],
+        "evidence": ["MET-A4", "MET-A6", "CFG-014", "CFG-014b"],
+        "idempotency_key": "INC-0001:ACT-0001"
+      },
+      "result_summary": "PLAN-0001 with ACT-0001. The gates hold it at human-recency: a human changed this object 10 minutes ago. Approval needed from sre or platform_engineer.",
+      "guardrail_decisions": [
+        { "layer": "output", "verdict": "pass", "reason": "parses as JSON and matches the schema. 4 evidence IDs, all in this run" },
+        { "layer": "tool", "verdict": "pass", "reason": "apply_simulated_action is on the allowlist. The target is inside the blast radius" },
+        { "layer": "policy", "verdict": "pass", "reason": "the output sets no autonomy level and does not skip approval. The gates decide" },
+        { "layer": "budget", "verdict": "pass", "reason": "step 9 of 12, 36,390 of 60,000 tokens. 1 distinct plan" }
+      ],
+      "duration_ms": 4680, "tokens_in": 5520, "tokens_out": 720, "at": "2026-12-04T08:12:01Z"
+    }
+  ]
+}

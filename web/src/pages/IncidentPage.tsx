@@ -4,11 +4,14 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { EvidenceDrawer } from "../components/EvidenceDrawer";
 import { Badge, ErrorBox, Loading, MockBanner, SeverityBadge, StatusPill } from "../components/ui";
-import { loadHistory, loadIncident, useAsync, useSource } from "../data";
+import { loadHistory, loadIncident, loadTrajectory, useAsync, useSource } from "../data";
 import { bstDateTime, bstTime, words } from "../format";
+import { BlastCard } from "./incident/BlastCard";
 import { BurnCard } from "./incident/BurnCard";
 import { CauseCard } from "./incident/CauseCard";
 import { IndicatorCard } from "./incident/IndicatorCard";
+import { PlanCard } from "./incident/PlanCard";
+import { ReplayCard } from "./incident/ReplayCard";
 import { StatusFlow } from "./incident/StatusFlow";
 import { Timeline } from "./incident/Timeline";
 
@@ -20,12 +23,18 @@ export function IncidentPage() {
   const poll = source === "live" ? POLL_MS : undefined;
   const incident = useAsync(() => loadIncident(source, id), `${source}|${id}`, poll);
   const history = useAsync(() => loadHistory(source, id), `${source}|${id}`, poll);
+  const trajectory = useAsync(() => loadTrajectory(source, id), `${source}|${id}`, poll);
   const [evidenceId, setEvidenceId] = useState<string | null>(null);
 
   if (incident.loading && !incident.data) return <Loading what={`incident ${id}`} />;
   if (!incident.data) return <ErrorBox error={incident.error} onRetry={incident.reload} />;
 
   const inc = incident.data;
+  const refresh = () => {
+    incident.reload();
+    history.reload();
+    trajectory.reload();
+  };
   const flags = Object.entries(inc.flags).filter(([, on]) => on);
 
   return (
@@ -67,6 +76,15 @@ export function IncidentPage() {
             status={inc.status}
             label={inc.labels.attribution}
             onEvidence={setEvidenceId}
+          />
+          <BlastCard blast={inc.blast_radius} />
+          <PlanCard incidentId={inc.id} plan={inc.plan} label={inc.labels.remediation} onChanged={refresh} />
+          <ReplayCard
+            steps={trajectory.data}
+            error={trajectory.error}
+            loading={trajectory.loading}
+            onRetry={trajectory.reload}
+            status={inc.status}
           />
         </div>
         <aside className="space-y-6">

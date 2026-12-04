@@ -1,0 +1,334 @@
+// Question 4: what fix is safe? The plan, its place on the recovery ladder, the safety gates strip
+// (signature move 3) and the human decision. Nothing runs inside the browser: the API and worker decide.
+
+import { useState } from "react";
+import { api, getIdentity } from "../../api";
+import { Badge, Card, ErrorBox, HonestyChip, type Tone } from "../../components/ui";
+import { useSource } from "../../data";
+import { words } from "../../format";
+import type { GateResult, HonestyLabel, LadderLevel, Plan, PlanAction } from "../../types";
+
+const LADDER: LadderLevel[] = [
+  "retry_with_backoff",
+  "refresh",
+  "circuit_break",
+  "fall_back",
+  "roll_back",
+  "quarantine",
+  "escalate",
+];
+
+const APPROVER_ROLES = ["sre", "platform_engineer"];
+
+const VERDICT_STYLE: Record<GateResult["verdict"], string> = {
+  pass: "border-leaf-300 bg-leaf-50 text-leaf-800",
+  hold: "border-amber-300 bg-amber-50 text-amber-900",
+  refuse: "border-red-300 bg-red-50 text-red-800",
+};
+
+const DECISION: Record<PlanAction["decision"], { tone: Tone; text: string }> = {
+  ready: { tone: "leaf", text: "Ready to run" },
+  held: { tone: "amber", text: "Held for a human" },
+  refused: { tone: "red", text: "Refused" },
+};
+
+function LadderStrip({ plan }: { plan: Plan }) {
+  const chosen = new Set(plan.actions.map((a) => a.ladder_level));
+  const setAside = new Map(plan.considered.map((c) => [c.ladder_level, c.reason]));
+  return (
+    <div>
+      <p className="text-xs text-stone-500">Recovery ladder, least to most invasive</p>
+      <ol className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+        {LADDER.map((level, i) => {
+          const cls = chosen.has(level)
+            ? "bg-leaf-700 text-white"
+            : setAside.has(level)
+              ? "bg-stone-200 text-stone-500 line-through"
+              : "bg-stone-100 text-stone-400";
+          return (
+            <li key={level} className="flex items-center gap-1">
+              <span className={`rounded px-2 py-0.5 ${cls}`} title={setAside.get(level)}>
+                {words(level)}
+              </span>
+              {i < LADDER.length - 1 && <span className="text-stone-300">›</span>}
+            </li>
+          );
+        })}
+      </ol>
+      {plan.considered.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-xs text-stone-600">
+          {plan.considered.map((c) => (
+            <li key={c.ladder_level}>
+              <span className="font-medium">{words(c.ladder_level)}</span> set aside: {c.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Every gate in order. The first one that did not pass is ringed. */
+function GatesStrip({ action }: { action: PlanAction }) {
+  const stopped = action.gates.find((g) => g.gate === action.stopped_at);
+  return (
+    <div>
+      <ol className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 xl:grid-cols-9">
+        {action.gates.map((g, i) => (
+          <li
+            key={g.gate}
+            title={g.reason}
+            className={`rounded-md border px-1 py-1.5 text-center ${VERDICT_STYLE[g.verdict]} ${
+              g.gate === action.stopped_at ? "ring-2 ring-offset-1 ring-chai-500" : ""
+            }`}
+          >
+            <span className="block text-[10px] text-stone-500">{i}</span>
+            <span className="block text-[11px] leading-tight font-medium">{g.gate}</span>
+            <span className="mt-0.5 block text-[10px] font-semibold tracking-wide uppercase">{g.verdict}</span>
+          </li>
+        ))}
+      </ol>
+      {stopped && (
+        <p className="mt-2 text-sm text-stone-800">
+          Stopped at <span className="font-mono text-xs">{stopped.gate}</span>: {stopped.reason}
+        </p>
+      )}
+      <details className="mt-1 text-xs text-stone-600">
+        <summary className="cursor-pointer select-none">Every gate's reason</summary>
+        <ul className="mt-1 space-y-0.5">
+          {action.gates.map((g) => (
+            <li key={g.gate}>
+              <span className="font-mono">{g.gate}</span> ({g.verdict}): {g.reason}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
+function DecisionPanel({
+  incidentId,
+  plan,
+  action,
+  onChanged,
+}: {
+  incidentId: string;
+  plan: Plan;
+  action: PlanAction;
+  onChanged: () => void;
+}) {
+  const source = useSource();
+  const role = getIdentity().role;
+  const [rationale, setRationale] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  const awaiting = action.decision === "held" && (action.state === "held" || action.state === "proposed");
+  const canRun = action.state === "approved" || (action.decision === "ready" && action.state === "proposed");
+  if (!awaiting && !canRun) return null;
+
+  const mock = source === "mock";
+  const submit = async (decision: "approve" | "reject" | "escalate") => {
+    if (!rationale.trim()) {
+      setError(new Error("Write a reason first. It is recorded with your name and role."));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/incidents/${encodeURIComponent(incidentId)}/approvals`, {
+        method: "POST",
+        body: { plan_id: plan.id, action_id: action.id, decision, action_hash: action.action_hash, rationale },
+      });
+      setDone(`${words(decision)} recorded.`);
+      onChanged();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/incidents/${encodeURIComponent(incidentId)}/actions`, {
+        method: "POST",
+        body: { plan_id: plan.id, action_id: action.id, idempotency_key: action.idempotency_key },
+      });
+      setDone("Queued. The worker applies it once.");
+      onChanged();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 rounded-lg border border-leaf-200 bg-leaf-50/60 p-4">
+      <p className="text-sm font-semibold text-leaf-900">
+        {awaiting ? "Malik's decision: approve this exact action?" : "Approved. Run the fix?"}
+      </p>
+      {mock && <p className="mt-1 text-xs text-chai-700">Decisions need live data. Switch to Live in the top bar.</p>}
+      {!mock && awaiting && !APPROVER_ROLES.includes(role) && (
+        <p className="mt-1 text-xs text-stone-600">
+          Your role ({words(role).toLowerCase()}) cannot approve. The API will refuse it. Switch to SRE on call or
+          platform engineer.
+        </p>
+      )}
+      {awaiting && (
+        <>
+          <textarea
+            value={rationale}
+            onChange={(e) => setRationale(e.target.value)}
+            placeholder="Reason, recorded with your name, role and time"
+            rows={2}
+            disabled={mock || busy}
+            className="mt-2 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm disabled:bg-stone-100"
+          />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={mock || busy}
+              onClick={() => submit("approve")}
+              className="rounded-md bg-leaf-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-leaf-800 disabled:opacity-50"
+            >
+              Approve
+            </button>
+            <button
+              type="button"
+              disabled={mock || busy}
+              onClick={() => submit("reject")}
+              className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-50"
+            >
+              Reject
+            </button>
+            <button
+              type="button"
+              disabled={mock || busy}
+              onClick={() => submit("escalate")}
+              className="rounded-md border border-red-200 bg-white px-3 py-1.5 text-sm font-medium text-red-800 hover:bg-red-50 disabled:opacity-50"
+            >
+              Escalate
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] text-stone-500">
+            The approval covers hash <span className="font-mono">{action.action_hash}</span>. An edited plan needs a new
+            approval.
+          </p>
+        </>
+      )}
+      {canRun && (
+        <button
+          type="button"
+          disabled={mock || busy}
+          onClick={run}
+          className="mt-2 rounded-md bg-chai-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-chai-700 disabled:opacity-50"
+        >
+          Run this fix once
+        </button>
+      )}
+      {done && <p className="mt-2 text-sm text-leaf-800">{done}</p>}
+      {error != null && (
+        <div className="mt-2">
+          <ErrorBox error={error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ActionBlock({
+  incidentId,
+  plan,
+  action,
+  onChanged,
+}: {
+  incidentId: string;
+  plan: Plan;
+  action: PlanAction;
+  onChanged: () => void;
+}) {
+  const decision = DECISION[action.decision];
+  return (
+    <div className="mt-4 rounded-lg border border-stone-200 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone="leaf">{words(action.ladder_level)}</Badge>
+        <span className="font-mono text-sm text-stone-900">{action.target}</span>
+        <span className="ml-auto flex items-center gap-2">
+          <Badge tone={decision.tone}>{decision.text}</Badge>
+          <Badge>{words(action.state)}</Badge>
+        </span>
+      </div>
+      <p className="mt-1 text-xs text-stone-500">
+        <span className="font-mono">{action.action}</span>
+        {action.params.revert_of && <> · undoes {action.params.revert_of}</>} · {action.id}
+      </p>
+      {action.params.set.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-sm">
+          {action.params.set.map((s) => (
+            <li key={s.field}>
+              set <span className="font-mono text-xs break-all">{s.field}</span> to{" "}
+              <span className="font-semibold">{s.to_value}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2 text-xs">
+        <Badge tone={action.idempotency_class === "idempotent" ? "leaf" : "amber"}>{words(action.idempotency_class)}</Badge>
+        <Badge tone={action.reversibility.reversible ? "leaf" : "red"} title={action.reversibility.how}>
+          {action.reversibility.reversible ? "Reversible" : "Not reversible"}
+        </Badge>
+        <Badge tone="sky" title="Blast radius of this action">
+          {action.blast_radius}
+        </Badge>
+      </div>
+      {action.reversibility.how && <p className="mt-1 text-xs text-stone-500">Undo: {action.reversibility.how}</p>}
+
+      <h3 className="mt-4 mb-2 text-sm font-semibold text-stone-800">Safety gates</h3>
+      <GatesStrip action={action} />
+      <DecisionPanel incidentId={incidentId} plan={plan} action={action} onChanged={onChanged} />
+    </div>
+  );
+}
+
+export function PlanCard({
+  incidentId,
+  plan,
+  label,
+  onChanged,
+}: {
+  incidentId: string;
+  plan: Plan | null;
+  label?: HonestyLabel;
+  onChanged: () => void;
+}) {
+  if (!plan) {
+    return (
+      <Card step="4" title="What fix is safe?">
+        <p className="text-sm text-stone-600">No plan yet. Planning starts once the cause is named.</p>
+      </Card>
+    );
+  }
+  return (
+    <Card
+      step="4"
+      title="What fix is safe?"
+      aside={
+        <>
+          <Badge>by {plan.created_by === "ai" ? "Sardar (AI)" : plan.created_by}</Badge>
+          {plan.edited_from && <Badge tone="violet">edited from {plan.edited_from}</Badge>}
+          <HonestyChip label={label} />
+        </>
+      }
+    >
+      <LadderStrip plan={plan} />
+      {plan.actions.map((a) => (
+        <ActionBlock key={a.id} incidentId={incidentId} plan={plan} action={a} onChanged={onChanged} />
+      ))}
+    </Card>
+  );
+}
