@@ -32,6 +32,7 @@ from cha_bagan.core.models import (
     ActionDecision,
     AgentStep,
     Attribution,
+    AttributionStatus,
     BlastRadius,
     BurnResult,
     GateVerdict,
@@ -146,7 +147,8 @@ def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResul
     steps: list[AgentStep] = []
 
     def on_step(step: AgentStep) -> None:
-        steps.append(replace(step, at=WallClock().now()))
+        # numbered here: the input check and a fallback run each restart their own count
+        steps.append(replace(step, step_no=len(steps) + 1, at=WallClock().now()))
 
     def should_stop() -> bool:
         return agent_config(store).autonomy.kill_switch
@@ -220,6 +222,9 @@ def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResul
         cause=to_jsonable(attribution.cause),
         ruled_out=attribution.ruled_out,
     )
+    # Sent to review with a cause still named is not a refusal to attribute
+    if attribution.status is AttributionStatus.ATTRIBUTED:
+        history = [e for e in history if e.event_type is not EventType.CAUSE_DECLINED]
     event(EventType.SEVERITY_CHANGED, severity.reason, level=severity.level.value)
 
     if status is IncidentState.ATTRIBUTED:

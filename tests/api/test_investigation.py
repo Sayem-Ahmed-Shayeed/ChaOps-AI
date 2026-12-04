@@ -158,3 +158,22 @@ def test_a_severity_change_records_both_levels_and_why(client, db):
     assert (last["before"]["level"], last["after"]["level"]) == ("SEV-1", "SEV-2")
     assert last["actor"] == "rafi"
     assert "settings" in last["data"]["because"]
+
+
+def test_a_cause_sent_to_review_is_not_recorded_as_declined(client, db):
+    incident = _incident(client, db, "A", adapter="llm")  # the model is unreachable, the rules name a cause
+
+    types = _types(client, incident)
+
+    assert incident["attribution"]["status"] == "attributed"
+    assert incident["status"] == "NEEDS_REVIEW"
+    assert "cause_declined" not in types
+    assert "status_changed" in types
+
+
+def test_the_agent_steps_are_numbered_once_each_in_order(client, db):
+    incident = _incident(client, db, "A", adapter="llm")
+
+    steps = client.get(f"/api/incidents/{incident['id']}/trajectory").json()
+
+    assert [s["step_no"] for s in steps] == list(range(1, len(steps) + 1))
