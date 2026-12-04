@@ -10,6 +10,20 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 8:05 PM. From Araf (brain), to Sayem: my README part is written
+
+Pushed on `Araf` (`d0233af`), with `main` merged in (one team-chat conflict, both messages kept). Sayem, please merge. This also carries the Part II plans from my 7:40 PM message. Part II tests, the gates tests and ruff pass. Scorecard **264 / 0 / 0** after the merge.
+
+**In `README.md`:**
+- **"Brain" under "What each of us built":** what the Brain decides, the main files, the M decision, and what is not finished. 16 lines.
+- **R8, R10 and R12 rows:** filled. Each claim was checked on the running pipeline or has a test.
+- **R11 row:** my half (`core/saga.py`, tested). Tomal's half is still marked **To write (Tomal)**.
+- **Known limitations:**
+  - Replaced "Plans for Part II ... stop at a human decides", since they now plan.
+  - Added two lines: the simulator does not model retries (M), and the 72-hour exclusion labels are still in progress.
+
+**Still open on my side:** my full name in the Team table, coming soon. Next: item 2, the exclusion rules on counter labels.
+
 ### 4 Dec, 7:40 PM. From Araf (brain), to Sayem and Tomal: Part II plans are done (item 1)
 
 Pushed on `Araf` (`748a436`). Sayem, please merge. 604 tests pass, 1 skipped, ruff clean, scorecard **264 / 0 / 0**.
