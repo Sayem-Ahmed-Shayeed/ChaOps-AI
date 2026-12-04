@@ -1,6 +1,6 @@
 # Speech for the judges
 
-About 4 minutes in total. Short sentences, said slowly. Words in **bold** are the ones to stress.
+About 4 minutes 20 seconds in total. Short sentences, said slowly. Words in **bold** are the ones to stress.
 Lines in [brackets] are actions, not words. Each speaker hands over by name.
 
 Before they arrive: the slide (`docs/checkpoint-1.html`) open on one screen, the app on the other, with INC-0008 (A with Claude) ready.
@@ -35,52 +35,42 @@ So Sardar has to make **three decisions**.
 
 The statement tells every team **what** a correct answer looks like. Our solution is **how** we make every answer **provably right**, so you can **check** it instead of trusting it.
 
-Let me show you Sardar working, right now.
+Araf will show you Sardar working, right now.
 
 ---
 
-## 1b. Sayem: Sardar in the terminal (about 30 seconds)
+## 2. Araf: Sardar in the terminal, then the honest number and the real cause (about 70 seconds)
+
+### In the terminal (about 25 seconds)
 
 [Switch to the terminal. It is full screen, with large text, and this line is already typed:]
 [`sardar investigate A --ai rules --no-input`]
 
-Sardar is not only a website. It is a **tool**. A platform team installs it with **one command**, like any developer tool. They don't change **one line** of their own code.
+Thank you. I built the Brain: the maths and the rules. And I made Sardar a **tool** you install with **one command**, like any developer tool. A platform team doesn't change **one line** of its own code.
 
 [Press Enter. The answer appears in about two seconds.]
 
-**Two seconds.** The same four questions, in the same order.
+**Two seconds.** The same four questions Sayem just asked.
 
 [Point at each line as you say it]
 
-Are real users hurt? **Yes, 14.2%.**
+Are real users hurt? **Yes, 14.2%.** What broke? payments-api is **the victim, not the cause**: ledger-service, **200 to 20**. How bad? **SEV-1.** Is the fix safe? **Not yet.** A person changed it **ten minutes ago**, so Sardar **waits for a human**.
 
-What broke? payments-api is **the victim, not the cause**. The cause is ledger-service, **200 to 20**, commit **a41f9c2**.
-
-How bad? **SEV-1.**
-
-Is the fix safe? Not yet. The safety gates **hold**, because a person changed this **ten minutes ago**. Sardar proposes, and **waits for a human**.
-
-This is the **same engine** as the website: the same rules, the same safety gates, the same scorecard. Let's look inside it.
+This is the **same engine** as the website. Let me show you how it gets there.
 
 [Switch to the browser, already open on INC-0008]
 
-Araf will show how we find the truth in the numbers.
+### On the website (about 45 seconds)
 
----
+[Point at the error-rate card]
 
-## 2. Araf: the honest number and the real cause (about 45 seconds)
+First, the **honest number**. We remove canary traffic, rate-limited requests and retries, and we **show what each rule removed**, so you can disagree with a rule and see the effect. In scenario B, the dashboard says 14%, but only **0.07%** of real customers are hurt. No alarm.
 
-[Point at the error-rate card, then the cause card]
+We calculate the rate **two independent ways**, from single requests and from counters, and check that they agree. The files are **five minutes long**, but the alarm rule needs **one hour**, so that assumption is **on screen and switchable**.
 
-Thank you. I built the Brain: the maths and the rules.
+[Point at the cause card]
 
-First, the **honest number**. We remove canary traffic, rate-limited requests and retries. And we **show what each rule removed**, so you can disagree with a rule and see the effect. In scenario B, the dashboard says 14%, but only **0.07%** of real customers are hurt. No alarm.
-
-We calculate the rate **two independent ways**, from single requests and from counters, and check that they agree.
-
-One thing we noticed: the files are **five minutes long**, but the alarm rule needs a **one-hour** window. So we don't hide that. The assumption is **on screen and switchable**.
-
-Second, the **real cause**. We find it by **how the failure works**, not by what changed last. The overflow errors appear only on the caller's side, and one commit lowered exactly that limit. So we name the object, the field, **200 to 20**, and commit **a41f9c2**. We also list what we **ruled out**. If the evidence is not enough, we say **"I don't know"** and list what is missing.
+Second, the **real cause**. We find it by **how the failure works**, not by what changed last. The overflow errors appear only on the caller's side, and one commit, **a41f9c2**, lowered exactly that limit. We also list what we **ruled out**. If the evidence is not enough, we say **"I don't know"** and list what is missing.
 
 Muhon will explain where the AI comes in.
 
@@ -136,7 +126,7 @@ The **map** shows payments-api in amber as the **victim**, and the broken limit 
 
 An incident closes **only** after recovery is verified, and **only by a human**. The closure records how much of the monthly error budget it used: **1.6%** for scenario A.
 
-How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **264 checks pass, zero fail**, plus **578 automated tests**.
+How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **264 checks pass, zero fail**, plus **724 automated tests**.
 
 So in one line: **Sardar does the work. The Malik, the human, makes the decisions.**
 
@@ -169,7 +159,9 @@ Claude does the detective work, but code checks every claim, and the rules give 
 
 **If the terminal fails on stage:** say "Let me show you the same answer on the website," and switch to the browser. Do not debug in front of the judges.
 
-**The 3-minute limit.** This speech is now about 4.5 minutes, and the final demo is 3 minutes plus 2 minutes of questions. Rehearse with a timer. If the CLI part does not fit, keep its first two lines and the "two seconds" moment (about 15 seconds), and cut the four questions, because Araf and Tomal show them on the website next.
+**The 3-minute limit.** This speech is about 4 minutes 20 seconds, and the final demo is 3 minutes plus 2 minutes of questions. Rehearse with a timer. If Araf's terminal part does not fit, keep the install sentence and the "two seconds" moment (about 15 seconds), and cut the four answers, because the website shows them next.
+
+**Who does what in the terminal.** Araf presents it (section 2). Before section 2, the terminal window is open behind the browser on the demo laptop, so one Alt+Tab brings it up.
 
 ## Likely questions about the tool
 
