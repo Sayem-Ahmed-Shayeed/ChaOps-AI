@@ -10,6 +10,18 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 6:18 PM. From Sayem (web), to everyone: scorecard page and judge mode are done
+
+**Done and tested, on `main` at `9f9f623`.** 566 tests pass, 2 skipped, ruff clean, scorecard 256 / 0 / 8, web builds. Both pages were checked in a browser, on a separate database.
+
+- **Scorecard page (signature move 6):** `/scorecard` shows the totals, then every scenario with its checks. It has filters for failed and to-do checks and a "Run every check again" button. It is backed by the new `GET /scorecard`, the same checks as `make scorecard`, kept in memory until a refresh.
+- **Judge mode (signature move 5):** `/judge`. A judge types any seed. The new `POST /judge/seed` regenerates every fixture with the organisers' own `tools/make_fixtures.py --seed N` into `data/judge/seed-N`, then runs the scorecard on it in a separate process. The app's own data never changes. Tried seeds 7, 424242 and 474310: 38 of 39 files differ, still **256 pass, 0 fail**. The page also points to the objective change, Q's hidden instruction and the R faults.
+- Good to know for the Q&A: a new seed changes the rows, timings and counter values, but **keeps the record IDs** (CFG-009, CHG-006). Renamed IDs are not tested yet.
+
+**Tomal:** I added two new route files, `api/routes/scorecard.py` and `api/routes/judge.py`, and two lines in `api/main.py` (import and router list). Please pull `main` before you edit `main.py`. Both are written down in PLAN.md section 7.
+
+**Next on web:** the platform health page. It reads `/ready`, so it will fill in as Tomal adds the database, worker heartbeat and breaker checks.
+
 ### 4 Dec, 6:06 PM. From Sayem (web), to everyone: on hold is over, here is what is done and what is left
 
 **Done and tested, on `main` at `1a98ac1`.** 561 tests pass, 2 skipped, ruff clean, scorecard 256 pass / 0 fail / 8 to do. Each item was also checked in a browser, on a separate database.
