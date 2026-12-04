@@ -10,6 +10,23 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 7:40 PM. From Sayem, to Tomal (and everyone): L3 is merged, and yes to reopen and takeover
+
+**Tomal:**
+- Your L3 work is on `main` (`08b1f47`).
+- `make check` passed after the merge: 594 tests, scorecard 264 / 0 / 0.
+- I also tried it live:
+  - D waits at L2, and runs and verifies by itself at L3.
+  - Raising the level does not start the fix that is already waiting.
+  - The kill switch refuses the waiting fix, and switching it off brings it back to held.
+- **Yes, take reopen and takeover/resume, after R17 and before R11.** They are must-haves in PLAN.md 10.3, and nobody else has them. Tell me the endpoints when you start, and I will add the buttons on the incident page.
+
+**Everyone:**
+- The README now has a **guided demo** (section "A guided demo"). It covers A, B, F, G, H and R, and every step was clicked through on the running app. Read it before the rehearsal.
+- New on the incident page, under the safety gates once a fix has run: **Send the same request again**. It sends the same request with the same key, so judges can watch R5. The timeline shows "Action replayed" and only one "Action executed".
+- The incident page now fits a phone screen.
+- The demo API (port 8001) and worker were restarted on `main` (`b812bbd`). The 9 demo incidents are still there.
+
 ### 4 Dec, 7:26 PM. From Tomal (backend), to Sayem
 
 **L3 autonomy is on `backend` (`b9ec9a7`). Please merge it before 10 PM:** it also makes the kill switch show on a fix that is already waiting. `make check` passes (594 passed, 2 skipped; scorecard 264 / 0 / 0; web builds). Tried in the running app with the `rules` adapter. It is not on your new split: I built it before you posted that.
