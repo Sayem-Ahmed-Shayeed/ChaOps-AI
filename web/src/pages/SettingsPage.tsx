@@ -16,7 +16,11 @@ const LEVELS: { value: AutonomyLevel; label: string; hint: string }[] = [
   { value: "L3", label: "L3 Act", hint: "Execute idempotent, reversible, allowlisted actions, then report" },
 ];
 
-type Option<T extends string> = { value: T; label: string; hint?: string };
+/** `notBuilt` marks a choice the API does not accept yet: shown, labelled and not clickable. */
+type Option<T extends string> = { value: T; label: string; hint?: string; notBuilt?: boolean };
+
+// The API refuses these adapters until Tomal builds them (PLAN.md 10.3). Remove the flag when it accepts them.
+const NOT_BUILT_HINT = "Not built yet. The API refuses this choice until the backend has the adapter (PLAN.md 10.3)";
 
 function Segmented<T extends string>({
   value,
@@ -37,14 +41,19 @@ function Segmented<T extends string>({
           type="button"
           role="radio"
           aria-checked={value === o.value}
-          title={o.hint}
-          disabled={disabled}
+          title={o.notBuilt ? NOT_BUILT_HINT : o.hint}
+          disabled={disabled || o.notBuilt}
           onClick={() => value !== o.value && onChange(o.value)}
-          className={`px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${
-            value === o.value ? "bg-leaf-700 text-white" : "bg-white text-stone-700 hover:bg-leaf-50"
+          className={`px-2.5 py-1 text-xs font-medium ${
+            value === o.value
+              ? "bg-leaf-700 text-white"
+              : o.notBuilt
+                ? "cursor-not-allowed bg-stone-50 text-stone-400"
+                : "bg-white text-stone-700 hover:bg-leaf-50 disabled:opacity-50"
           }`}
         >
           {o.label}
+          {o.notBuilt && <span className="ml-1 font-normal italic">not built yet</span>}
         </button>
       ))}
     </div>
@@ -292,7 +301,7 @@ function SettingsControls() {
               value={s.telemetry_adapter}
               options={[
                 { value: "fixture", label: "Fixture files" },
-                { value: "live", label: "Live stack" },
+                { value: "live", label: "Live stack", notBuilt: true },
               ]}
               disabled={busy}
               onChange={(v) => change({ telemetry_adapter: v }, "Telemetry adapter")}
@@ -303,7 +312,7 @@ function SettingsControls() {
               value={s.remediation_adapter}
               options={[
                 { value: "simulator", label: "Simulated cluster" },
-                { value: "git", label: "Git pull request" },
+                { value: "git", label: "Git pull request", notBuilt: true },
               ]}
               disabled={busy}
               onChange={(v) => change({ remediation_adapter: v }, "Remediation adapter")}

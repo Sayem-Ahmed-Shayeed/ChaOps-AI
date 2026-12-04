@@ -774,7 +774,7 @@ Demo identity comes from two headers: `X-Actor` (a name) and `X-Role`.
 | GET `/scenarios` | | `[{id, title, reading, path}]` |
 | POST `/runs` | `{scenario, reading}` or a file upload | 201 `{run_id, status: queued}` |
 | GET `/runs`, GET `/runs/{run_id}` | | Run, counts, analysis status, incident IDs, or the reason there is no incident |
-| GET `/observations` | `run_id, kind (requests, metrics, logs, spans, revisions, changes), rule, outcome, limit, offset` | A page of records |
+| GET `/observations` | `run_id, kind (requests, metrics, logs, spans, revisions, changes), rule, outcome, limit, offset` | `{total, limit, offset, items}`. `rule=<exclusion rule id>`: the requests that rule removed. `rule=counted`: the requests no enabled rule removed, the ones behind the user-visible rate. `rule` and `outcome` filter requests only |
 | GET `/evidence/{run_id}/{evidence_id}` | | One record. 404 when unknown |
 | GET `/incidents` | `status, severity, service` | List |
 | GET `/incidents/{id}` | | `IncidentDetail` (section 7.3) |
@@ -1210,6 +1210,14 @@ For the judges, prepare one paragraph: which model, what it takes in, what it pr
 ### 10.3 Tomal: Backend (`api/`, `app/`, `worker/`, `adapters/` except `reasoning/`, `ops/`, `.github/`)
 
 Statement sections to read: 9 to 12, 14A to 14C, 19, R7, R9, R11, R13 and R17 in section 18, and `pset_final/docs/FIXTURE_FORMAT.md`.
+
+**Waiting in the web (from Sayem, 4 Dec, 3:20 PM).** The web already calls each of these and shows the API's answer. Checked against `main` at `67c44a6`. In order:
+1. `GET /observations?rule=counted` (section 7.1). Every user-visible count on the incident page sends it, for example "18 failed of 25,758" on B. Today it answers 404 "No exclusion rule has the id 'counted'".
+2. The pipeline past DETECTED: attribution, blast radius, plan and severity. Today every incident stays DETECTED and UNATTRIBUTED, so cards 2 to 4 of the incident page stay empty.
+3. `GET /incidents/{id}/trajectory` returning `[AgentStep]` (section 8.5). Today 404. The web shows "No step log from the API for this incident yet".
+4. `POST /incidents/{id}/approvals` and `POST /incidents/{id}/actions` (sections 7.1 and 7.2). The plan card's Approve, Reject, Escalate and "Run this fix once" buttons call them.
+5. `indicator.metrics_path` comes back null on A even though `MET-A1` exists. Check with Araf whose side computes it.
+6. The adapters. `PUT /settings` refuses `telemetry_adapter: live` and `remediation_adapter: git` (`_CHOICES` in `app/settings.py`), so the Settings page shows both as "not built yet". When the Git remediation adapter below lands, add `git` to `_CHOICES` and tell Sayem, who removes `notBuilt` in `web/src/pages/SettingsPage.tsx`. Live telemetry stays [N].
 
 By 4:00 PM:
 - [M] The SQLite schema and the store adapter: runs, records, incidents, plans, actions, events, outbox, jobs, idempotency keys, settings, rejected records.
