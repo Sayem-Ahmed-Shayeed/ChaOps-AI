@@ -167,7 +167,10 @@ Claude does the detective work, but code checks every claim, and the rules give 
 
 - **"Is it really connected to a cluster?"** No, and we say so. For the demo it reads the organisers' recorded data. It can read metrics, logs and traces from a live Prometheus, Loki and Tempo: `sardar init` asks for their addresses. Fixes run in a simulator, or as a Git commit on a branch, never on a real cluster.
 - **"Is the terminal version a separate program?"** No. It calls the same pipeline, worker, safety gates and database code as the website, and the scorecard checks both.
-- **"How would a company use it?"** Install it with one command, run `sardar init` to point it at their monitoring, then use `sardar up` for the team's dashboard, or `sardar investigate` in a terminal or a script. `--json` gives the whole incident to other tools.
+- **"How would a company use it?"** Be clear about what works today and what is next.
+  > "A platform team that runs a service mesh installs it with one command. Today it reads live metrics, logs and traces. To run on their system for real, it still needs two adapters: one for their Git config changes, one for their list of services. That's our next step."
+
+  If they ask how the team would work with it: `sardar up` for the team's dashboard, or `sardar investigate` in a terminal or a script, where `--json` gives the whole incident to other tools.
 - **"Where is the API key kept?"** In `.env` in the user's own Sardar folder. It is typed hidden, and Sardar never prints it: `sardar doctor` says only whether it is set.
 - **"Does it work on Mac and Linux?"** It is plain Python, with no Windows-only parts, but we tested it on Windows only. Say exactly that.
 - **"Can I use this on my own website?"** Answer in this order: who has the problem, who does not, what carries over.
