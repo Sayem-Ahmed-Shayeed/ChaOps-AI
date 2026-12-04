@@ -5,6 +5,7 @@ import { Empty } from "./components/ui";
 import { type DataSource, initialSource, saveSource, SourceContext } from "./data";
 import { bstTime } from "./format";
 import { type Lang, LanguageContext, saveLang, savedLang } from "./language";
+import { CliPage } from "./pages/CliPage";
 import { IncidentBoard } from "./pages/IncidentBoard";
 import { IncidentPage } from "./pages/IncidentPage";
 import { JudgePage } from "./pages/JudgePage";
@@ -31,6 +32,7 @@ const PAGES = [
   { path: "/platform", label: "Platform health" },
   { path: "/judge", label: "Judge mode" },
   { path: "/scorecard", label: "Scorecard" },
+  { path: "/cli", label: "CLI" },
 ];
 
 function useApiHealth(): boolean | null {
@@ -121,7 +123,7 @@ export default function App() {
                   to={p.path}
                   end={p.path === "/"}
                   className={({ isActive }) =>
-                    `rounded-md px-2 py-1.5 whitespace-nowrap ${isActive ? "bg-leaf-700 font-medium text-white" : "text-leaf-200 hover:bg-leaf-800"}`
+                    `rounded-md px-1.5 py-1.5 whitespace-nowrap ${isActive ? "bg-leaf-700 font-medium text-white" : "text-leaf-200 hover:bg-leaf-800"}`
                   }
                 >
                   {p.label}
@@ -188,6 +190,7 @@ export default function App() {
             <Route path="/platform" element={<PlatformPage />} />
             <Route path="/judge" element={<JudgePage />} />
             <Route path="/scorecard" element={<ScorecardPage />} />
+            <Route path="/cli" element={<CliPage />} />
             <Route path="*" element={<Placeholder title="Not found" note="This page does not exist." />} />
           </Routes>
         </main>
