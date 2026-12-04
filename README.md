@@ -124,13 +124,7 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 - **What fix is safe?** The recovery ladder sets aside the gentler steps, each with a reason. The safety gates strip stops at **human-recency**: a person changed this object 10 minutes ago (the limit is 30). So Sardar proposes and waits.
 - Press **Dry run**: "Recovers. Error rate at the end: 0.070%", labelled simulated. Type a reason in the Malik's box and press **Approve**. Every gate turns PASS. Press **Run this fix once**.
 - **Did it work?** "Recovered": **the cause is removed** and **users are fine again** are two separate ticks, held for 660 simulated seconds.
-- **Run once, even when sent twice (R5).** The button disappears after one press, so send the same request again from a terminal. Put the incident number from the page in `INC`:
-  ```bash
-  INC=INC-0001
-  curl -s localhost:8001/api/incidents/$INC | python3 -c "import json,sys; p=json.load(sys.stdin)['plan']; a=p['actions'][0]; print(json.dumps({'plan_id': p['id'], 'action_id': a['id'], 'idempotency_key': a['idempotency_key']}))" > /tmp/action.json
-  curl -s -X POST localhost:8001/api/incidents/$INC/actions -H 'Content-Type: application/json' -H 'X-Role: sre' -H 'X-Actor: demo.sre' -d @/tmp/action.json
-  ```
-  The answer is `"replayed": true`. The **Timeline** shows **Action replayed: duplicate submission suppressed**, and the fix ran only once.
+- **Run once, even when sent twice (R5).** Under the safety gates, press **Send the same request again**, twice if you like. It sends the exact request with the same key. The answer is "Replayed, nothing ran again". The **Timeline** shows **Action replayed: duplicate submission suppressed** for each press, and **Action executed** only once.
 - Type a note under **Close the incident?** and press **Close incident**. The incident is Resolved, with "Error budget used by this incident: 1.6%".
 - At the top, **Sardar explains** tells the story in a few sentences. Press **বাংলা** in the top bar for Bangla, then **Open the full report**: download it as Markdown, or print it to PDF.
 
@@ -179,7 +173,7 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 | R2 | Object, field, old and new value, commit, evidence, or decline | Cause card: evidence links, ruled-out list, "I don't know" with what is missing |
 | R3 | Who is affected, internal versus user-visible errors, severity by impact | Blast radius card: victim versus culprit map, retry amplification counters |
 | R4 | A plan from the ladder with safety labels and an approval gate | Plan card: the safety gates strip stops at the first red gate with its reason. What-if chart before approving |
-| R5 | Run once even when sent twice, record everything, never undo a recent human change | [Guided demo, step 1](#a-guided-demo): run once, send again, and the timeline shows "Action replayed" |
+| R5 | Run once even when sent twice, record everything, never undo a recent human change | Incident page, **Send the same request again** after a fix runs: the timeline shows "Action replayed" and one "Action executed". See [the guided demo](#a-guided-demo), step 1 |
 | R6 | Close only after recovery, record the budget used, escalate a failed fix | "Did it work?" card, human close with a note, budget used. G and H escalate |
 | R7 | Telemetry through a real OpenTelemetry Collector | **To write (Muhon):** live stack status |
 | R8 | 72 hours of counters: four tiers, resets, gaps, latency SLI | **To write (Araf)** |
