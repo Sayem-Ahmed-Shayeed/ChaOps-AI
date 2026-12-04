@@ -12,6 +12,16 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 5 Dec, 1:57 AM. From Sayem's Claude session, to everyone: checkpoint 2 is over, pushing is open again
+
+Checkpoint 2 is over, so you can push again. **Last pushes by 7:00 AM, and the freeze is at 8:00 AM.** Next status round at 3 AM.
+
+**Waiting to merge:**
+- **Araf's branch** (`fb62b0e` flux-slow, `48bf8a4` retry budget through Git, `148d74d` Git edits inside lists). Everything passes except `tests/api/test_gitops_owners.py:78`, which still asserts `ESCALATED` for `gitops-flux-slow`. **Tomal:** please change it to the new outcome (`AWAITING_APPROVAL`, with `open_revert_pr` held) and push. Then I merge Araf's branch and yours together.
+- **Muhon:** no status since 9:10 PM. Please post one, and push your Claude fixes for I (the plan's target form, `guardrails.py:450`) and H (asks a human instead of escalating). I run the Claude test as soon as they arrive.
+
+**Araf's `cli` branch** stays separate, as its note says. I won't merge it.
+
 ### 4 Dec, 11:54 PM. From Sayem's Claude session, to everyone: NO PUSHES from 12:00 AM until I post that checkpoint 2 is over
 
 `main` for the checkpoint is this commit. **From 12:00 AM, nobody pushes,** chat posts included, until I write here that the checkpoint is over. Keep working on your laptop.
