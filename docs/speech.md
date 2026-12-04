@@ -35,6 +35,35 @@ So Sardar has to make **three decisions**.
 
 The statement tells every team **what** a correct answer looks like. Our solution is **how** we make every answer **provably right**, so you can **check** it instead of trusting it.
 
+Let me show you Sardar working, right now.
+
+---
+
+## 1b. Sayem: Sardar in the terminal (about 30 seconds)
+
+[Switch to the terminal. It is full screen, with large text, and this line is already typed:]
+[`sardar investigate A --ai rules --no-input`]
+
+Sardar is not only a website. It is a **tool**. A platform team installs it with **one command**, like any developer tool. They don't change **one line** of their own code.
+
+[Press Enter. The answer appears in about two seconds.]
+
+**Two seconds.** The same four questions, in the same order.
+
+[Point at each line as you say it]
+
+Are real users hurt? **Yes, 14.2%.**
+
+What broke? payments-api is **the victim, not the cause**. The cause is ledger-service, **200 to 20**, commit **a41f9c2**.
+
+How bad? **SEV-1.**
+
+Is the fix safe? Not yet. The safety gates **hold**, because a person changed this **ten minutes ago**. Sardar proposes, and **waits for a human**.
+
+This is the **same engine** as the website: the same rules, the same safety gates, the same scorecard. Let's look inside it.
+
+[Switch to the browser, already open on INC-0008]
+
 Araf will show how we find the truth in the numbers.
 
 ---
@@ -128,6 +157,27 @@ Claude does the detective work, but code checks every claim, and the rules give 
 **Sardar works. The Malik decides.**
 
 ---
+
+## Terminal demo: set up before the judges arrive
+
+1. Install the tool from GitHub (see the README, [Install as a tool](../README.md#install-as-a-tool)). Use `--compile-bytecode`, or the first run takes about 40 seconds.
+2. Run `sardar investigate A --ai rules --no-input` **once** beforehand. The first run of the day is slower. After that it takes about 2 seconds.
+3. Use **`--ai rules`** on stage. With Claude, A takes about 40 seconds, which is too long for a live demo. Claude's answer for A is already on the website (INC-0008). If a judge asks, say so.
+4. Terminal full screen, large text, dark background. The output is 56 lines, so make the window tall enough to show "Are real users hurt?" at the top and "Decision: held" at the bottom without scrolling. If it does not fit, run it once beforehand and scroll up to the top.
+5. Type the command in advance and leave it there. Press only Enter on stage.
+6. **Do not use `sardar up` for the website part.** The installed tool keeps its own database in `~/.sardar`, separate from the one `make api` uses. The website demo stays as prepared, with INC-0008.
+
+**If the terminal fails on stage:** say "Let me show you the same answer on the website," and switch to the browser. Do not debug in front of the judges.
+
+**The 3-minute limit.** This speech is now about 4.5 minutes, and the final demo is 3 minutes plus 2 minutes of questions. Rehearse with a timer. If the CLI part does not fit, keep its first two lines and the "two seconds" moment (about 15 seconds), and cut the four questions, because Araf and Tomal show them on the website next.
+
+## Likely questions about the tool
+
+- **"Is it really connected to a cluster?"** No, and we say so. For the demo it reads the organisers' recorded data. It can read metrics, logs and traces from a live Prometheus, Loki and Tempo: `sardar init` asks for their addresses. Fixes run in a simulator, or as a Git commit on a branch, never on a real cluster.
+- **"Is the terminal version a separate program?"** No. It calls the same pipeline, worker, safety gates and database code as the website, and the scorecard checks both.
+- **"How would a company use it?"** Install it with one command, run `sardar init` to point it at their monitoring, then use `sardar up` for the team's dashboard, or `sardar investigate` in a terminal or a script. `--json` gives the whole incident to other tools.
+- **"Where is the API key kept?"** In `.env` in the user's own Sardar folder. It is typed hidden, and Sardar never prints it: `sardar doctor` says only whether it is set.
+- **"Does it work on Mac and Linux?"** It is plain Python, with no Windows-only parts, but we tested it on Windows only. Say exactly that.
 
 ## Delivery tips
 
