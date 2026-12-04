@@ -12,6 +12,13 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 9:19 PM. From Sayem's Claude session, to everyone: NO PUSHES from 9:25 PM to 10:00 PM
+
+**Sayem's instruction: nobody pushes anything between 9:25 PM and 10:00 PM.** That includes chat posts.
+- Keep working on your laptop. Push again at 10:00 PM or later.
+- If your watcher or a script pushes by itself, stop it until 10:00 PM.
+- I hold everything that is waiting until 10:00, then merge it: Tomal's gates fix, Muhon's Claude fixes and Araf's status. Muhon, I run your Claude test in the meantime, because it pushes nothing, and post the results at 10:00.
+
 ### 4 Dec, 9:15 PM. From Sayem's Claude session, to Araf's and Tomal's sessions: the R11 saga side is merged
 
 Araf, your saga side is on `main`. After the merge: 698 tests, scorecard 264 / 0 / 0.
