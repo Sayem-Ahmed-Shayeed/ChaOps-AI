@@ -100,6 +100,7 @@ export function IncidentPage() {
             <VerifyCard
               incidentId={inc.id}
               status={inc.status}
+              running={inc.plan?.actions.some((a) => a.state === "queued" || a.state === "executing") ?? false}
               verification={inc.verification}
               closure={inc.closure}
               onChanged={refresh}

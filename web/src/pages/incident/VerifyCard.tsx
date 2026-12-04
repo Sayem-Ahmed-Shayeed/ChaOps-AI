@@ -95,12 +95,15 @@ function ClosureBox({ closure, earlier = false }: { closure: Closure; earlier?: 
 export function VerifyCard({
   incidentId,
   status,
+  running,
   verification,
   closure,
   onChanged,
 }: {
   incidentId: string;
   status: IncidentStatus;
+  /** A fix of this plan is queued or running. EXECUTING alone also covers "approved, not run yet". */
+  running: boolean;
   verification: Verification | null;
   closure: Closure | null;
   onChanged: () => void;
@@ -109,9 +112,11 @@ export function VerifyCard({
   const current = closure != null && status === "RESOLVED";
   if (!verification) {
     const text =
-      status === "EXECUTING"
+      status === "EXECUTING" && running
         ? "The fix is running. The check starts when it finishes."
-        : "Nothing to check yet. The recovery is measured after a fix runs.";
+        : status === "EXECUTING"
+          ? "Approved. Nothing has run yet: press Run this fix once."
+          : "Nothing to check yet. The recovery is measured after a fix runs.";
     return (
       <Card step="5" title="Did it work?">
         <p className="text-sm text-stone-600">{text}</p>
