@@ -264,13 +264,15 @@ def request_action(store: Store, incident_id: str, plan_id: str, action_id: str,
 def what_if(store: Store, incident: dict[str, Any], action: dict[str, Any]) -> SimResult:
     run = store.get_run(incident["run_id"])
     healthy = float(load_app().simulator.get("healthy_error_rate", 0.0007))
+    attribution = from_json(Attribution, incident["attribution"])
     return simulate(
         from_json(PlanAction, action),
-        from_json(Attribution, incident["attribution"]).cause,
+        attribution.cause,
         broken_rate=incident["indicator"]["user_visible"]["error_rate"] or 0.0,
         healthy_rate=healthy,
         controllers=run.context.get("controllers"),
         repository=repository(store.evidence_bundle(run.run_id)),
+        intent=attribution.intent,
     )
 
 
