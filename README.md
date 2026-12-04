@@ -166,6 +166,7 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 - **The human steps in**: on a fix that waits for approval, write a note and press **Take over**. The incident goes to Needs review, and confirming the cause makes a new plan with a new ID. On a resolved incident, press **Reopen**: the first closure stays on the page, marked "Closed earlier, then reopened". On an escalated incident, **Resume** asks Sardar for a new plan. A fix that already ran is never proposed again.
 - **Restart**: stop the API and the worker, start them again, and refresh. Every incident, closure note and timeline is still there.
 - **Messages**: every incident that waits for approval, needs a review or is escalated writes a message, with the step and the gate that holds it. On A's cause card, press **Ask the author**: Sardar drafts the question to the person who made the change. Switch **Acting as** to Service owner and answer it in **Messages**: the answer goes on the timeline and the on-call person gets a message.
+- **The on-call phone**: serve the Flutter app's web build next to the API (`cd phone && flutter build web --no-web-resources-cdn`, then `cd ../web && npx vite preview --config phone-preview.config.mjs`) and open http://127.0.0.1:4175 in the browser's phone view. Load **A**: the approval message arrives within 5 seconds of the analysis finishing. Open it, write a reason, **hold** the button to approve, then press **Run this fix once**. The fix is committed to Git, and to GitHub when `CHA_BAGAN_GITHUB_REPO` is set. See [phone/README.md](phone/README.md) for the emulator and a real phone.
 
 ## Where to see each requirement
 
@@ -261,7 +262,9 @@ The web app in `web/` (React, Vite, TypeScript, Tailwind) shows every decision w
 
 - **Incident board** and **incident page**, in the order of the four questions: the error rate with its exclusions, the burn ladder, the cause with evidence and the ruled-out list, the victim versus culprit map, the plan with the safety gates strip, "Did it work?", the step replay and the timeline. Every number opens the source rows it came from, and warns in red when they do not match.
 - **Sardar explains**, at the top of every incident, with an EN / বাংলা switch in the header, and a **one-click report** that downloads as Markdown or prints to PDF.
-- **Messages** with a count in the header, and **Ask the author** on the cause card (signature move 8, without the phone).
+- **Messages** with a count in the header, and **Ask the author** on the cause card (signature move 8).
+- **The on-call phone app** in `phone/` (Flutter, Android and web): the messages, the alert with its cause, hold to approve with a reason, run the fix once, reply, and Ask the author, in English and Bangla ([phone/README.md](phone/README.md)).
+- **The fix in Git** card on every fixed incident: the real commit and its diff, the GitHub commit or pull request, the same change as one `kubectl patch` command to copy, and the patch to download.
 - **Scenarios** (including R in one click), **Settings** with live recompute, **Platform health** (signature move 7), **Judge mode** with any seed (signature move 5) and the **Scorecard** page (signature move 6).
 - Docs: [the C4 diagram](docs/c4.md), [the rules of evidence](docs/evidence.md), [the problem explained](docs/problem-explained.md) and [the speech](docs/speech.md).
 
@@ -333,7 +336,7 @@ ops/                  nginx config
 - **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own.
 - **Take over** works from Planning, Awaiting approval and Executing. It does not interrupt an investigation that is still running: the kill switch does that.
 - **Resilience** (circuit breaker, bulkhead, retry budget) guards the two adapters that call out: Claude and each live telemetry backend. The Git adapter works on a local repository and has none.
-- **Notifications stay on this machine.** They are in **Messages** and at `GET /api/notifications`. The Flutter phone app that would poll them is not built, and nothing is sent by e-mail or SMS. "Ask the author" records the question and the answer, and the author answers by acting as a service owner in the same app.
+- **Notifications stay on this machine.** They are in **Messages**, at `GET /api/notifications` and in the phone app, which polls every 5 seconds instead of receiving a push. Nothing is sent by e-mail or SMS. "Ask the author" records the question and the answer, and the author answers by acting as a service owner in the web app or the phone app. The phone app keeps its settings in memory only, and has no login beyond the demo's role header.
 - **Corrections** are kept only for **Confirm cause** and **Decline**, which a reviewer can press while a cause is proposed or in review. On Part II runs a correction is found again by its change event ID only, not by object and field.
 - **Bangla** covers Sardar's explanation and the report. The rest of the screen is in English.
 - **Read-only mode** when the database is down is planned, not built. The platform page says "Database down".
