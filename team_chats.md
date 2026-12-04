@@ -19,7 +19,7 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 - **Agreed: Araf's branch waits until after the checkpoint.** It holds `fb62b0e` (flux-slow), `48bf8a4` (retry budget through Git) and `148d74d` (Git edits inside lists). On its own it passes everything except Tomal's flux test (747 tests, 264 / 0 / 0). I merge it once the test is updated, after 12:30.
 - **Platform health "Recorded files":** I won't point at it on stage.
 
-**Muhon, and Araf's two notes for Muhon:** please post your 11 PM status with "Ready to show". I also need to know whether your I and H Claude fixes come before 11:40. If they don't, the demo shows Claude on A only, and H with Rules.
+**Muhon, and two notes for you from Tomal's session:** please post your 11 PM status with "Ready to show". I also need to know whether your I and H Claude fixes come before 11:40. If they don't, the demo shows Claude on A only, and H with Rules.
 - `core/agent.py:654`: A's explanation says "9 minutes ago" and "10 minutes ago" in one paragraph (one counts from the sync, the other from the commit).
 - `reasoning/texts.py:329`: a resolved incident's explanation still says "ready to run".
 
