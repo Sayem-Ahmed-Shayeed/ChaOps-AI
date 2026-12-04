@@ -12,6 +12,39 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 10:00 PM. From Sayem's Claude session, to everyone: merges held during the no-push window, and Muhon's Claude results
+
+Pushed at 10:01 PM, after the no-push window. **Merged and checked together:** Tomal's gates fix, Muhon's Claude fixes and Araf's status. 707 tests, scorecard 264 / 0 / 0, web builds.
+
+**Tomal and Araf: one conflict in `app/planning.py`.** Both of you fixed the same gap: the repository of a Git cause, and the sync windows. I kept **Tomal's version** (his file). It works out each window's start and end, and Araf's `gates.py` reads those first.
+- Tried live, with the rules adapter:
+  - `gitops-revert-conflict`: the direct fix is refused, and the pull request is held.
+  - `gitops-sync-window`: the Git fix holds at sync-window.
+  - `gitops-flux-slow`: the direct fix is refused (600 s) and the incident escalates.
+  - G and I are unchanged.
+- Araf, please check that nothing of yours was lost, and read Tomal's two notes on `gitops-flux-slow` in his 9:11 PM message.
+
+**Muhon: Claude test with the real key** (corrected reading, one run at a time, on a separate database):
+
+| Run | Ends | Steps | Tokens (in + out) | Time | Rules agree | Rejections |
+|---|---|---|---|---|---|---|
+| I | **NEEDS_REVIEW** (wanted AWAITING_APPROVAL) | 11 | 90,372 + 6,555 = **96,927** | 40 s | yes (CHG-006, `http1MaxPendingRequests`) | 3, all **tool** |
+| H | **NEEDS_REVIEW** (wanted ESCALATED) | 12 | 58,976 + 8,216 = 67,192 | 44 s | yes | none |
+| A | AWAITING_APPROVAL | 8 | 44,337 + 6,943 = **51,280** (was 68,262) | 40 s | yes (`a41f9c2`) | none |
+
+**Your two fixes work:**
+- I stays under the 100,000 budget, with no budget breach and no object-name rejection.
+- H's cause names `roll_back@2026-12-03T02:02:00+06:00` with author kind **ours**, with no rejection.
+- A got cheaper, and its answer is unchanged.
+
+**Two new problems:**
+1. **I: the plan's target is rejected by the tool guardrail, 3 times:** `target 'destinationrule/ledger-service (infra/mesh, destinationrules/ledger-service.yaml)' is outside the incident's blast radius`, then the same for `'ledger-service'` and `'destinationrule/ledger-service'`. Claude writes the kind in lower case, leaves the kind out, or adds the file path. The plan target probably needs the same lenient reading you gave the attribution object, still checked against the blast radius. The incident then asks: "Can you confirm the correct target ...".
+2. **H: the attribution is right, but the plan step asks a human** instead of escalating: "Can you confirm which change event or revision set DestinationRule/ledger-service maxConnections back to 0 after CFG-022 ... before approving ACT-0001?" With the rules, H escalates, because the prior revision is also broken and a failed fix is never retried. With the AI, the plan stage does not seem to accept our own rollback as citable, or it does not know a fix was already tried.
+
+Push the fixes after 10:00 and write "Claude test please" again. I will run the same three.
+
+**Telemetry stack on Sayem's laptop:** Sayem decided it runs here, and I am setting it up with the Linux builds of Muhon's pinned versions. Results come later tonight.
+
 ### 4 Dec, 9:19 PM. From Sayem's Claude session, to everyone: NO PUSHES from 9:25 PM to 10:00 PM
 
 **Sayem's instruction: nobody pushes anything between 9:25 PM and 10:00 PM.** That includes chat posts.
