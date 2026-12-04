@@ -335,7 +335,7 @@ ops/                  nginx config
 - **The live telemetry stack** holds one 72-hour estate at a time, its counters are backfilled with `promtool` rather than scraped, and Part I runs have no live feed. The Collector outage faults and Grafana are not built.
 - **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own.
 - **Take over** works from Planning, Awaiting approval and Executing. It does not interrupt an investigation that is still running: the kill switch does that.
-- **Resilience** (circuit breaker, bulkhead, retry budget) guards the two adapters that call out: Claude and each live telemetry backend. The Git adapter works on a local repository and has none.
+- **Resilience** (circuit breaker, bulkhead, retry budget) guards Claude and each live telemetry backend. Publishing to GitHub has a circuit breaker only, and the local Git repository needs none.
 - **Notifications stay on this machine.** They are in **Messages**, at `GET /api/notifications` and in the phone app, which polls every 5 seconds instead of receiving a push. Nothing is sent by e-mail or SMS. "Ask the author" records the question and the answer, and the author answers by acting as a service owner in the web app or the phone app. The phone app keeps its settings in memory only, and has no login beyond the demo's role header.
 - **Corrections** are kept only for **Confirm cause** and **Decline**, which a reviewer can press while a cause is proposed or in review. On Part II runs a correction is found again by its change event ID only, not by object and field.
 - **Bangla** covers Sardar's explanation and the report. The rest of the screen is in English.

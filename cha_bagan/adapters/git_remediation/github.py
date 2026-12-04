@@ -9,7 +9,8 @@ prefix, the local folder's name: `<prefix>/main` is the config before and after 
 
 This runs after the fix is committed in the database, never inside its transaction. A GitHub
 problem never undoes or blocks a fix: the local repository stays the record, and the incident's
-history says what was not published and why.
+history says what was not published and why. A circuit breaker per repository stops calling GitHub
+after 3 failures in a row, so an offline laptop does not wait 40 s on every fix.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from cha_bagan.adapters.resilience import breaker_for
 from cha_bagan.paths import dotenv_value
 
 REPO_ENV = "CHA_BAGAN_GITHUB_REPO"
@@ -90,6 +92,18 @@ class GitHubMirror:
         ).strip().splitlines()[-1]
 
     def _run(self, args: list[str], *, what: str, stdin: str | None = None) -> str:
+        breaker = breaker_for(f"github@{self.slug}")
+        if not breaker.allow():
+            raise GitHubError(f"{what} skipped: GitHub failed 3 times in a row, the next try is within a minute")
+        try:
+            out = self._call(args, what=what, stdin=stdin)
+        except GitHubError:
+            breaker.record_failure()
+            raise
+        breaker.record_success()
+        return out
+
+    def _call(self, args: list[str], *, what: str, stdin: str | None) -> str:
         env = os.environ | {"GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"}
         try:
             done = subprocess.run(args, input=stdin, capture_output=True, text=True, timeout=TIMEOUT_S, env=env)
