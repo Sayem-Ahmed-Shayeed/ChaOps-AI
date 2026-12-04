@@ -263,6 +263,7 @@ The web app in `web/` (React, Vite, TypeScript, Tailwind) shows every decision w
 - **Incident board** and **incident page**, in the order of the four questions: the error rate with its exclusions, the burn ladder, the cause with evidence and the ruled-out list, the victim versus culprit map, the plan with the safety gates strip, "Did it work?", the step replay and the timeline. Every number opens the source rows it came from, and warns in red when they do not match.
 - **Sardar explains**, at the top of every incident, with an EN / বাংলা switch in the header, and a **one-click report** that downloads as Markdown or prints to PDF.
 - **Messages** with a count in the header, and **Ask the author** on the cause card (signature move 8).
+- **Ask Sardar** on the incident page: questions about the incident ("Why did this break?", "Is the fix safe?"), answered only from its checked record with the evidence IDs, by Claude when the AI setting is Claude and by the rules otherwise. It is read-only: it cannot approve, run or change anything, and an evidence ID the model invents is removed before the answer is shown (`app/chat.py`, `adapters/reasoning/chat.py`, `tests/api/test_chat.py`).
 - **The on-call phone app** in `phone/` (Flutter, Android and web): the messages, the alert with its cause, hold to approve with a reason, run the fix once, reply, and Ask the author, in English and Bangla ([phone/README.md](phone/README.md)).
 - **The fix in Git** card on every fixed incident: the real commit and its diff with line numbers, the file and line of every changed setting (linked to GitHub), the GitHub commit or pull request, the same change as one `kubectl patch` command to copy, and the patch to download.
 - **Scenarios** (including R in one click), **Settings** with live recompute, **Platform health** (signature move 7), **Judge mode** with any seed (signature move 5) and the **Scorecard** page (signature move 6).
@@ -281,8 +282,8 @@ Every assumption is on screen where it applies.
 
 ## Tests and evidence
 
-- `make test`: 771 tests pass, 1 skipped (5 Dec, 4:35 AM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
-- Phone app: `cd phone && flutter test` runs 5 tests, and all pass (5 Dec, 4:36 AM): the JSON, the hold button, and the whole approve-then-run flow against a fake API.
+- `make test`: 819 tests pass, 1 skipped (5 Dec, 5:23 AM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
+- Phone app: `cd phone && flutter analyze` finds no issues, and `flutter test` runs 14 tests, all passing (5 Dec, 5:20 AM): the JSON, the hold button (also with the phone's animations turned off), the inbox order and states, Bangla on a small dark screen, and the whole approve-then-run flow against a fake API.
 - `make scorecard`: **264 checks pass, 0 fail, 0 to do**. Every scenario is checked against the organisers' expected answers in `vendor/pset/tests/acceptance/`. Since 7 PM this includes every Part I file run through the platform itself: approve, run once (sent twice), verify, then close or escalate.
 - Judge mode: seeds 7, 424242 and 474310 each regenerate 38 of 39 data files, and every check still passes. Seed 7 was rerun at 7:15 PM against all 264 checks: 264 / 0 / 0. A new seed keeps the record IDs, so renamed IDs are not tested this way.
 - [docs/evidence.md](docs/evidence.md) lists each claim with the steps to repeat it.
