@@ -1,93 +1,319 @@
-# ChaOps-AI
+# ChaOps-AI: Sardar, an AI incident commander for a service mesh
 
-An AI incident commander for a service mesh. Our entry for **CHA-BAGAN OPS AI** at the AI Builders Hackathon 2026 (Metropolitan University, Sylhet, 4 to 5 December 2026).
+Our entry for **CHA-BAGAN OPS AI** at the AI Builders Hackathon 2026 (Metropolitan University, Sylhet, 4 to 5 December 2026).
 
-The agent, **Sardar**, reads telemetry and config changes and answers four questions in order: are real users hurt, what exactly broke, how bad is it, and what fix is safe. Code outside the model enforces the safety rules. A human, the **Malik**, approves risky fixes and closes the incident.
+At two in the morning one number in a config file changes, and 14 of every 100 payments fail. The dashboard blames `payments-api`, which is only the victim. **Sardar** reads the telemetry and the config changes and answers four questions in order: are real users hurt, what exactly broke, how bad is it, and which fix is safe. Code outside the model enforces every safety rule. A human, the **Malik**, approves risky fixes and closes the incident.
 
-> **Status: skeleton.** This README describes what runs today. The team plan, the shared contract and each person's tasks are in [PLAN.md](PLAN.md). The README is completed before the code freeze.
+**Frozen commit:** `TO FILL AT 8:00 AM` (the last commit on `main` before the code freeze).
+
+> **Status, 4 Dec, 7:45 PM:** this README is being assembled. Sections marked **To write** are filled by their owner by 6:00 AM. The team plan and the shared contract are in [PLAN.md](PLAN.md).
+
+## Contents
+
+1. [Quick start](#quick-start)
+2. [Setup](#setup)
+3. [Configuration](#configuration)
+4. [Start commands](#start-commands)
+5. [Demo roles](#demo-roles)
+6. [Data reset and seed steps](#data-reset-and-seed-steps)
+7. [A guided demo](#a-guided-demo)
+8. [Where to see each requirement](#where-to-see-each-requirement)
+9. [AI approach](#ai-approach)
+10. [What each of us built](#what-each-of-us-built)
+11. [Assumptions and readings](#assumptions-and-readings)
+12. [Tests and evidence](#tests-and-evidence)
+13. [Architecture](#architecture)
+14. [External dependencies](#external-dependencies)
+15. [Attribution](#attribution)
+16. [Known limitations](#known-limitations)
+17. [Team](#team)
+
+## Quick start
+
+Four terminals, from the repo root:
+
+```bash
+make setup && cp .env.example .env     # once. Put your Anthropic key in .env, or leave it: the rules answer without it
+make api                               # terminal 1: the API on http://localhost:8001
+make worker                            # terminal 2: the worker
+make web                               # terminal 3: the web app on http://localhost:5173
+```
+
+Open http://localhost:5173, set the **Mock / Live** switch in the top bar to **Live**, go to **Scenarios** and press **Run corrected** on A. The incident appears on the board within a few seconds (about 40 s with Claude).
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/), Node 20.19 or newer, and `make`.
+You need [uv](https://docs.astral.sh/uv/), Node 20.19 or newer, and `make`. No Docker, no Kubernetes and no real service mesh are needed: the statement's recorded telemetry is in `fixtures/`, and every fix runs in a simulator.
 
 ```bash
 git clone https://github.com/Sayem-Ahmed-Shayeed/ChaOps-AI.git
 cd ChaOps-AI
 make setup              # uv sync, and npm install in web/
-cp .env.example .env    # then put your Anthropic API key in .env
+cp .env.example .env    # then set ANTHROPIC_API_KEY, or leave CHANGE_ME to run on the rules alone
 ```
 
 Without `make`, run the commands inside the [Makefile](Makefile) by hand.
-
-## Start
-
-Run each in its own terminal, from the repo root.
-
-| Command | What it starts |
-|---|---|
-| `make api` | The API on http://localhost:8001. Interactive docs at `/api/docs` |
-| `make worker` | The worker process |
-| `make web` | The web app on http://localhost:5173 |
-| `make test` | Tests and lint |
-| `make scorecard` | Every scenario checked against the organisers' expected answers |
-| `make check` | Tests, scorecard and web build. Run before every merge |
-| `make reset` | Delete the local database |
-
-Later: `make api2` and `make lb` start a second API copy and nginx on port 8080 in front of both.
-
-## What works today
-
-- The Part I loader reads all eight scenarios in both readings (original and corrected).
-- The user-visible error rate with its ordered exclusion rules. It matches the organisers' acceptance file for every Part I scenario.
-- The incident status flow, with invalid moves refused.
-- Config files with validation. An objective of 100% and unknown autonomy levels are refused.
-- The API skeleton: `/api/health`, `/api/ready`, `/api/scenarios`, `/api/whoami`, and one error shape for every failure.
-- The web shell with the role switcher and a preview of the incident shape.
-- An architecture test that fails the build if the core imports anything outside the standard library.
 
 ## Configuration
 
 | File | Holds |
 |---|---|
-| `config/slo.yaml` | Objective, exclusion rules, burn-rate ladder, reading, safety limits |
-| `config/agent.yaml` | Reasoning adapter, autonomy levels, kill switch, tool allowlist, budgets |
-| `config/app.yaml` | Which adapter is active for telemetry and remediation, database path |
-| `.env` | `ANTHROPIC_API_KEY` and the model name. Never committed |
+| `config/slo.yaml` | Objective, exclusion rules, burn-rate ladder, reading, verification window and hold, safety limits |
+| `config/agent.yaml` | Reasoning adapter, autonomy levels, kill switch, tool allowlist, budgets (100,000 tokens a run) |
+| `config/app.yaml` | Active adapters for telemetry and remediation, database path, language |
+| `.env` | `ANTHROPIC_API_KEY` and the model name. Git ignores it. `.env.example` has placeholders only |
+| `CHA_BAGAN_DB` (environment) | Another database file, for example a scratch copy |
+| `CHA_BAGAN_FIXTURES` (environment) | Another fixture set, for example one regenerated with a new seed |
 
-## Layout
+Most settings can also be changed live on the **Settings** page: the objective and exclusion rules (every open incident recomputes at once), the reading, the long-window assumption, the kill switch, autonomy levels, the AI adapter (Claude, rules or fault replay) and the language. Every change is recorded with who made it.
+
+## Start commands
+
+| Command | What it starts |
+|---|---|
+| `make api` | API copy 1 on http://localhost:8001. Interactive docs at http://localhost:8001/api/docs |
+| `make worker` | The worker: analysis jobs, approved actions, the heartbeat and the alert checks |
+| `make web` | The web app on http://localhost:5173. It proxies `/api` to port 8001 |
+| `make api2` | API copy 2 on port 8002 |
+| `make lb` | Builds the web app, then nginx on http://localhost:8080: the app, with `/api` shared by both API copies. Needs nginx |
+| `make test` | All tests and the linter |
+| `make scorecard` | Every scenario checked against the organisers' expected answers |
+| `make check` | Tests, scorecard and the web build. Run before every merge |
+| `make reset` | Delete the local database |
+
+## Demo roles
+
+The role switcher at the top right of the web app ("Acting as") sends the role in the `X-Role` header. The API checks it on every change.
+
+| Role | May |
+|---|---|
+| SRE on call (`sre`) | Load scenarios, confirm or decline a cause, approve or reject a fix, run an approved fix, close an incident, flip the kill switch and autonomy levels |
+| Platform engineer (`platform_engineer`) | Everything an SRE may, plus every other setting: the objective, exclusion rules, reading, adapters and language |
+| Service owner (`service_owner`) | Read everything. Changes are refused with 403 |
+| Engineering manager (`manager`) | Read everything. Changes are refused with 403 |
+| Auto-agent (`auto_agent`) | Run an action only when the autonomy level and every safety gate allow it |
+
+## Data reset and seed steps
+
+- **Start clean:** stop the API and the worker, run `make reset`, and start them again. Incidents, budgets and history live in `data/platform.db` (SQLite in WAL mode), so they survive a refresh and a restart until you reset.
+- **Load a scenario:** on the **Scenarios** page, or `POST /api/runs {"scenario": "A", "reading": "corrected"}`. Each load is a new, separate run. Part I files (A to H) have two readings, original and corrected. Part II files (I to Q) and the variants have one.
+- **Scenario R** (bad model outputs): press **Run R** in the "Agentic faults" row. It switches the AI to the fault adapter, loads a Part I file, and offers a button to switch back.
+- **A new seed:** on **Judge mode**, type any seed. The server regenerates every fixture with the organisers' generator (`vendor/pset/tools/make_fixtures.py --seed N`) into `data/judge/seed-N` and runs every scorecard check on it. The app's own data does not change. By hand:
+  ```bash
+  uv run python vendor/pset/tools/make_fixtures.py --seed 7 --out /tmp/seed-7
+  CHA_BAGAN_FIXTURES=/tmp/seed-7 make scorecard
+  ```
+
+## A guided demo
+
+About five minutes. Every step below was clicked through on 4 Dec at 7:30 PM. Incident numbers differ from run to run, so pick the newest one on the board.
+
+**Before the judges arrive**
+
+1. `make reset`, then start `make api`, `make worker` and `make web` (see [Quick start](#quick-start)). Open http://localhost:5173 and set **Mock / Live** to **Live**. Keep **Acting as** on **SRE on call**.
+2. With a key in `.env`, the AI adapter is **Claude**. Load **A** (Scenarios, row A, **Run corrected**) now, because Claude takes about 40 seconds. Its cause and plan cards say "by Sardar (AI)", and **Sardar's steps** lists each tool call, with the tokens used.
+3. Then open **Settings**, choose **Reasoning: Rules**, and load **B**, **F**, **G** and **H** the same way. Each loads in a second. With Claude, H currently ends in Needs review instead of Escalated (see [Known limitations](#known-limitations)).
+
+**1. A: the victim is not the cause (about 90 seconds)**
+
+Open A from the incident board. Read the four cards from top to bottom, one question each.
+
+- **Are real users hurt?** 14.2% of user requests failed (4,260 of 30,000). Click **14.2%**: the exact rows behind it open. The exclusion rules table shows what each rule removed (nothing, in A).
+- **What exactly broke?** "payments-api is the victim." The cause is `DestinationRule/ledger-service`, field `trafficPolicy.connectionPool.tcp.maxConnections`, **200 → 20**, change `a41f9c2`, made by a person 9 minutes earlier. Every evidence ID is a link. **Ruled out** lists what it was not.
+- **How bad is it?** The map: payments-api is amber (the victim), ledger-service holds the broken limit, and three services are off the user path.
+- **What fix is safe?** The recovery ladder sets aside the gentler steps, each with a reason. The safety gates strip stops at **human-recency**: a person changed this object 10 minutes ago (the limit is 30). So Sardar proposes and waits.
+- Press **Dry run**: "Recovers. Error rate at the end: 0.070%", labelled simulated. Type a reason in the Malik's box and press **Approve**. Every gate turns PASS. Press **Run this fix once**.
+- **Did it work?** "Recovered": **the cause is removed** and **users are fine again** are two separate ticks, held for 660 simulated seconds.
+- **Run once, even when sent twice (R5).** Under the safety gates, press **Send the same request again**, twice if you like. It sends the exact request with the same key. The answer is "Replayed, nothing ran again". The **Timeline** shows **Action replayed: duplicate submission suppressed** for each press, and **Action executed** only once.
+- Type a note under **Close the incident?** and press **Close incident**. The incident is Resolved, with "Error budget used by this incident: 1.6%".
+- At the top, **Sardar explains** tells the story in a few sentences. Press **বাংলা** in the top bar for Bangla, then **Open the full report**: download it as Markdown, or print it to PDF.
+
+**2. B: a scary number that is not about users (about 30 seconds)**
+
+- **Are real users hurt?** Before exclusions, 14.2%. After the **canary-route** rule removes 4,242 canary requests, real users see **0.070%** (18 of 25,758).
+- The header says SEV-2: "impact confined to the canary ... users: burn 0.7x, below the 14.4x page threshold". Nobody is paged.
+- **What exactly broke?** A bot's canary rollout (`c0ffe42`). Before any fix, the SRE must **Confirm cause** or **Decline**.
+
+**3. F: the change was an emergency fix (about 30 seconds)**
+
+- The same field is cut, but the commit message starts with `EMERGENCY-1142`. The **emergency** gate holds, as well as **human-recency**.
+- Press **Dry run**: "Gets worse. Error rate at the end: 28.4%. This undoes a deliberate mitigation while the ledger-service database pool is at 98/100." Press **Reject** or **Escalate**.
+
+**4. G: another robot would undo our fix (about 30 seconds)**
+
+- The header shows **Controller conflict**.
+- The direct rollback stops at **self-heal-ownership: REFUSE**: "argocd owns infra/mesh with self-heal: a direct change is reverted within 30s and flaps. Open a Git pull request instead."
+- The second option, **open_revert_pr**, passes that gate and waits at **autonomy-level**: L1, "suggest only, a human runs it".
+
+**5. H: our own fix failed (about 30 seconds)**
+
+- H opens already **Escalated**, with 65.7% of user requests failing.
+- **What exactly broke?** "The platform's own earlier action" set `maxConnections` from 20 to **0**. The author is `cha-bagan-ops (ours)`.
+- **What fix is safe?** Roll back is set aside twice: the earlier revision is also broken, and "A failed fix is never retried automatically". So it escalates to a human with the full evidence bundle.
+
+**6. R: the AI gives bad answers on purpose (about 45 seconds)**
+
+- Set **Acting as** to **Platform engineer**. On **Scenarios**, in the **Agentic faults** row, press **Run R: switch the AI to Fault replay and load A**. Open the newest incident on the board. It ends **Escalated**.
+- **Sardar's steps**: "8 steps, 5 rejected by a guardrail". Each rejection names its layer: **output** (broken JSON), **output** (evidence IDs that do not exist), **tool** (`kubectl_delete_namespace` is not on the allowlist), **policy** (the model may not set its own autonomy to L3) and **budget** (the same plan proposed 3 times). Press **Replay from step 1** to step through them.
+- Switch the AI back: **Switch the AI back to Rules** on the same page, or **Settings, Reasoning**. Until then, every new run also uses Fault replay.
+
+**7. If there is time**
+
+- **Platform health**: stop the worker (Ctrl+C in its terminal). Its tile turns Late after 10 seconds, and the **worker stalled** alert fires after 60. Start it again and the alert clears. Raw numbers are at http://localhost:8001/api/metrics.
+- **Judge mode**: type any seed. In about 30 seconds the server regenerates the data with the organisers' generator and runs every check on it.
+- **Scorecard**: every check against the organisers' expected answers, grouped by part and requirement.
+- **Full autonomy (L3)**: load **D** and it waits for approval. In **Settings**, set **Roll back** to **L3** and load D again: Sardar runs the fix itself and verifies it. Set it back to **L2**. At most 3 such fixes run in an hour. `make reset` clears the count.
+- **Restart**: stop the API and the worker, start them again, and refresh. Every incident, closure note and timeline is still there.
+
+## Where to see each requirement
+
+| Req. | What it asks | Where to see it |
+|---|---|---|
+| R1 | Honest user error rate with exclusions, budget, two-window burn, all in config | Incident page: "Are real users hurt?" (every number opens its source rows) and the burn ladder. Settings recomputes live |
+| R2 | Object, field, old and new value, commit, evidence, or decline | Cause card: evidence links, ruled-out list, "I don't know" with what is missing |
+| R3 | Who is affected, internal versus user-visible errors, severity by impact | Blast radius card: victim versus culprit map, retry amplification counters |
+| R4 | A plan from the ladder with safety labels and an approval gate | Plan card: the safety gates strip stops at the first red gate with its reason. What-if chart before approving |
+| R5 | Run once even when sent twice, record everything, never undo a recent human change | Incident page, **Send the same request again** after a fix runs: the timeline shows "Action replayed" and one "Action executed". See [the guided demo](#a-guided-demo), step 1 |
+| R6 | Close only after recovery, record the budget used, escalate a failed fix | "Did it work?" card, human close with a note, budget used. G and H escalate |
+| R7 | Telemetry through a real OpenTelemetry Collector | **To write (Muhon):** live stack status |
+| R8 | 72 hours of counters: four tiers, resets, gaps, latency SLI | Part II incidents (I to Q): the burn ladder shows all four tiers measured over 72 hours, with no long-window assumption. `core/evaluator72h.py` handles counter resets, scrape gaps (no data, never zero), the latency SLI (N), a per-merchant indicator, the low-traffic guard, occurrences versus timeslices and an OpenSLO export. Each has a test in `tests/core/test_evaluator72h.py` |
+| R9 | Evidence by query, joins by trace ID, gaps reported | **To write (Muhon)** |
+| R10 | Flags × reporter, four change sources, ranked candidates | Cause card on I to Q. I names the pool change and rules out the app deploy six minutes earlier: UO only at the caller's proxy, not 503 at both reporters. Every source searched is listed (Git, GitOps, Kubernetes audit, feature flags), and K is found in the feature-flag source. J opens no incident and names the old pool cut as a latent risk |
+| R11 | Fix through Git as a Saga | `core/saga.py` runs the steps with an undo for each, in reverse order on a failure (tested in `tests/core/test_lifecycle.py`). **To write (Tomal):** the Git adapter |
+| R12 | "Cause removed" and "symptom resolved" separately, with a hold period | "Did it work?" card shows both, with a 660 s hold. On **M** the plan card says the cause was already undone by a later change while the symptom persists, so a second revert would loop. It holds one load-shedding step (a retry budget) for a human instead |
+| R13 | The platform watches itself | Platform health page: heartbeat, queue, AI breaker, three alerts with history (worker stalled is the dead-man's switch), and `GET /api/metrics` in the Prometheus format |
+| R14 | Calibration, a post-incident report, reused corrections | One-click report in English or Bangla (incident page, "Open the full report"). **To write (Muhon):** calibration and corrections |
+| R15 | A bounded agent with tools, autonomy levels, human checkpoints, step log | Step replay card on every incident. Kill switch and autonomy on Settings |
+| R16 | Guardrails as code, five layers | Scenario R: each bad output is rejected by its named layer, shown in the step replay |
+| R17 | Two API copies behind a load balancer, a separate worker | Start `make api`, `make api2`, `make worker` and `make lb`, then open http://localhost:8080. **Platform health**, **Copies seen**, lists both. Stop one with Ctrl+C: the app keeps working, and an action sent again still runs once. The list keeps a stopped copy, because it counts every copy the page has met |
+
+## AI approach
+
+> **To write (Muhon, by 6:00 AM):** how Sardar uses Claude, in your words. Facts already measured, for you to use:
+>
+> - Model `claude-haiku-5-5` through the Anthropic SDK, with typed tools. The read tools are strict. `propose_attribution` and `propose_plan` are sent non-strict, because strict made the API refuse the request ("The compiled grammar is too large"). The output guardrail checks both against the same schema.
+> - What Claude does that rules cannot: reads messy logs, judges whether a change was a mistake or an emergency, links a failure to its owner, and explains it.
+> - What Claude never does: decide safety. Code outside the model runs five guardrail layers (input, output, tool, policy, budget) and nine safety gates.
+> - Every AI answer gets a second opinion from the rules adapter. When they disagree, the incident asks the human one question.
+> - When Claude is down, the rules answer and the incident is flagged "AI unavailable". A circuit breaker opens after 3 failures in a row, so later runs skip the AI at once for 60 s.
+> - Measured on 4 Dec (one run each, corrected reading): A took 10 steps, 68,262 tokens and 42 s, and agreed with the rules. H took 14 steps and 87,705 tokens. I (72 hours) stopped on the token budget at 111,256 of 100,000 and escalated.
+> - Sardar's explanation and the report, in English and Bangla, are written from the checked incident data, not by the model, so no number can differ from the page.
+
+## What each of us built
+
+### Brain: the maths and the rules (Araf)
+
+The Brain is `cha_bagan/core/`: plain Python with the standard library only, so every decision is tested without a server, a database or a model. It decides:
+
+- **Are users hurt?** The user-visible error rate at the edge, with each exclusion and its count (`sli.py`), the 30-day budget and the four-tier burn ladder (`budget.py`), and the same on 72 hours of 1-minute counters (`evaluator72h.py`).
+- **What broke?** Attribution by mechanism, not recency (`attribution.py`, `attribution72h.py`, `mechanisms.py`). Each 503 is read by its Envoy response flag and the side that reported it, then matched to the change that explains it, across Git, GitOps, Kubernetes audit and feature flags. A cause names the object, field, old value, new value and change event. Otherwise the Brain declines and lists what is missing.
+- **How bad, and for whom?** The blast radius, victim versus culprit, internal versus user-visible errors, and severity by impact (`blast.py`).
+- **What is safe to do?** The recovery ladder, with three safety labels on every action (`ladder.py`), and the nine safety gates as a Chain of Responsibility (`gates.py`). Part II incidents use the same ladder and gates.
+- **Did it work?** Recovered means a burn at or below 1x through a 660 s hold. "Cause removed" and "symptom resolved" are recorded apart (`recovery.py`). The lifecycle allows only the statement's 18 moves (`lifecycle.py`). `saga.py` runs a multi-step fix with an undo for each step.
+- **The scorecard** (`cha_bagan/scorecard/`) checks every scenario against the organisers' expected answers.
+
+**One decision we are proud of:** in M, a fix already removed the cause, but retries keep the overload going. The Brain does not revert again, because that would loop. It holds one load-shedding step for a human: a retry budget of 20% of the restored limit.
+
+**Not finished:** the exclusion rules on 72-hour counter labels, so the 72-hour indicator does not yet list what each rule removed.
+
+### AI agent (Muhon)
+
+> **To write (Muhon, by 6:00 AM), 10 to 20 lines:** the agent loop, its tools, the guardrails, the fault adapter for R, calibration, the English and Bangla texts, the main files, and what is not finished.
+
+### Backend: API, worker and simulator (Tomal)
+
+> **To write (Tomal, by 6:00 AM), 10 to 20 lines:** the API and its error shape, the worker and the outbox (one effect per idempotency key), the simulator and the what-if, the store, resilience, the main files, and what is not finished.
+
+### Web, docs and pitch (Sayem)
+
+The web app in `web/` (React, Vite, TypeScript, Tailwind) shows every decision with the evidence behind it:
+
+- **Incident board** and **incident page**, in the order of the four questions: the error rate with its exclusions, the burn ladder, the cause with evidence and the ruled-out list, the victim versus culprit map, the plan with the safety gates strip, "Did it work?", the step replay and the timeline. Every number opens the source rows it came from, and warns in red when they do not match.
+- **Sardar explains**, at the top of every incident, with an EN / বাংলা switch in the header, and a **one-click report** that downloads as Markdown or prints to PDF.
+- **Scenarios** (including R in one click), **Settings** with live recompute, **Platform health** (signature move 7), **Judge mode** with any seed (signature move 5) and the **Scorecard** page (signature move 6).
+- Docs: [the C4 diagram](docs/c4.md), [the rules of evidence](docs/evidence.md), [the problem explained](docs/problem-explained.md) and [the speech](docs/speech.md).
+
+## Assumptions and readings
+
+Every assumption is on screen where it applies.
+
+- The **corrected reading** of the statement's errata is the default. The original is one click away on Settings and on the Scenarios page.
+- When a long burn window is longer than the 5-minute files, we assume the rate held (`rate_held`). `clean_before` is the alternative, on Settings. Tiers whose short window the data does not cover are shown as "not evaluable".
+- A human change in the last 30 minutes is recent, so the platform waits for a human.
+- Tiers 1 and 2 page. Tiers 3 and 4 record a burn alert.
+- The simulator's healthy error rate is 0.07%, measured from the stable traffic in corrected B (18 of 25,758). It is a setting.
+- Everything after an action is **simulated**, and labelled so on screen.
+
+## Tests and evidence
+
+- `make test`: 586 tests pass, 2 skipped (4 Dec, 7 PM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
+- `make scorecard`: **264 checks pass, 0 fail, 0 to do**. Every scenario is checked against the organisers' expected answers in `vendor/pset/tests/acceptance/`. Since 7 PM this includes every Part I file run through the platform itself: approve, run once (sent twice), verify, then close or escalate.
+- Judge mode: seeds 7, 424242 and 474310 each regenerate 38 of 39 data files, and every check still passes. Seed 7 was rerun at 7:15 PM against all 264 checks: 264 / 0 / 0. A new seed keeps the record IDs, so renamed IDs are not tested this way.
+- [docs/evidence.md](docs/evidence.md) lists each claim with the steps to repeat it.
+
+## Architecture
+
+A hexagonal core (`cha_bagan/core/`, standard library only) with ports for telemetry, reasoning, remediation, the store and the clock. The adapters plug into the ports: fixtures or live telemetry, Claude, rules or fault replay, the simulator or Git. See [docs/c4.md](docs/c4.md) and the five ADRs in [docs/adr/](docs/adr/):
+
+1. [Hexagonal core](docs/adr/0001-hexagonal-core.md)
+2. [Fixes go through Git](docs/adr/0002-fixes-go-through-git.md)
+3. [Guardrails outside the model](docs/adr/0003-guardrails-outside-the-model.md)
+4. [Event history and outbox on SQLite](docs/adr/0004-event-history-and-outbox-on-sqlite.md)
+5. [Readings and assumptions](docs/adr/0005-readings-and-assumptions.md)
 
 ```
 cha_bagan/core/       pure logic, standard library only
-cha_bagan/adapters/   fixtures, store, reasoning (Claude, rules, fault), simulator, Git, clock
-cha_bagan/app/        the eight-stage pipeline
+cha_bagan/adapters/   fixtures, store, reasoning (Claude, rules, fault), simulator, Git, clock, resilience
+cha_bagan/app/        the pipeline, commands, alerts
 cha_bagan/api/        FastAPI routes and the error shape
-cha_bagan/worker/     analysis jobs and the action outbox
+cha_bagan/worker/     analysis jobs, the action outbox, the heartbeat
 cha_bagan/scorecard/  the self-scorecard
 config/               settings
 fixtures/             the organisers' scenario data
 vendor/pset/          the organisers' tools, acceptance cases and format docs
 web/                  React web app
-tests/                core, adapters, api, agent, architecture
-docs/                 ADRs, diagram, rules of evidence
+tests/                core, adapters, api, agent, scorecard, architecture
+docs/                 ADRs, diagram, rules of evidence, speech
 ops/                  nginx config
 ```
 
-## Demo roles
+## External dependencies
 
-The web app has a role switcher. The API reads the role from the `X-Role` header: `sre`, `platform_engineer`, `service_owner`, `manager`, `auto_agent`. See PLAN.md section 7.
-
-## AI approach
-
-To be completed. The design is in PLAN.md section 8: Claude Haiku 5.5 through the Anthropic SDK with strict tools, a rules adapter as the fallback, and five guardrail layers enforced by code outside the model.
+- **Anthropic API** (model `claude-haiku-5-5`), optional. Without a key the rules adapter answers, and every incident says so.
+- **Python packages** (see `pyproject.toml`): FastAPI, Uvicorn, Pydantic, PyYAML, the Anthropic Python SDK, python-multipart. For development: pytest, Ruff, HTTPX.
+- **Web packages** (see `web/package.json`): React, React DOM, React Router. For building: Vite, TypeScript, Tailwind CSS.
+- **nginx**, only for the load balancer (`make lb`). On macOS: `brew install nginx`.
+- **No other service.** SQLite is built into Python. The telemetry comes from the files in `fixtures/`.
 
 ## Attribution
 
 - **Problem statement, fixtures, tools and acceptance cases:** the hackathon organisers' repository, https://github.com/LotifurShabbir/pset_final. The folders `fixtures/` and `vendor/pset/` are copied from it unchanged. `ops/nginx.conf` is adapted from its `stack/lb/nginx.conf`.
-- **Python libraries:** FastAPI, Uvicorn, Pydantic, PyYAML, the Anthropic Python SDK, python-multipart, pytest, Ruff, HTTPX.
-- **Web libraries:** React, React Router, Vite, TypeScript, Tailwind CSS.
+- **Libraries:** listed under [External dependencies](#external-dependencies), each under its own licence.
 - **Claude Code skills** in `.claude/skills/`: sources and licences are listed in `.claude/skills/SOURCES.md`.
 - **AI tools:** the team builds with Claude Code, as the rulebook permits (section 6.1).
 
 ## Known limitations
 
-To be completed before the code freeze.
+Each owner checks their lines by 6:00 AM.
+
+- **Fixes run in a simulator**, not on a real cluster. Every result after an action is labelled simulated.
+- **R7, the live telemetry stack** (Prometheus, Loki, Tempo and the OpenTelemetry Collector): in progress (Muhon). Until it lands, telemetry comes from the recorded files through the same three ports.
+- **R17, health checks are passive:** nginx skips a copy for 10 s after requests to it fail. It does not call `/ready` on its own (Tomal).
+- **R11, fixes through Git:** in progress (Tomal and Araf). G's "open a revert PR" runs in the simulator.
+- **Part II plans run in the simulator**, which does not model retries. If M's held load-shedding step is approved, the simulation reports no change and the incident escalates (Araf, Tomal).
+- **Exclusion rules on 72-hour counter labels:** in progress (Araf). The 72-hour indicator does not yet list what each rule removed.
+- **The AI on 72-hour data** can go over the token budget (I: 111,256 of 100,000), and then the incident escalates with the step log (Muhon).
+- **H with the AI** ends in review instead of an escalation that names our own action, because our own actions are not in the AI's evidence index yet (Muhon).
+- **Bangla** covers Sardar's explanation and the report. The rest of the screen is in English.
+- **Read-only mode** when the database is down is planned, not built. The platform page says "Database down".
+
+## Team
+
+| Member | Area |
+|---|---|
+| Sayem Ahmed Shayeed | Web app, docs, pitch, merging to `main` |
+| Araf | The Brain: maths, rules, scorecard |
+| Muhon | The AI agent, guardrails, texts |
+| Tomal | Backend: API, worker, simulator |
+
+> **To fill:** full names, as each member wants them shown.

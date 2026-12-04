@@ -17,8 +17,9 @@ worker:           ## the worker process
 web:              ## web app on http://localhost:5173, proxies /api to port 8001
 	cd web && npm run dev
 
-lb:               ## nginx on port 8080 in front of both API copies (needs nginx installed)
-	nginx -c $(CURDIR)/ops/nginx.conf -g 'daemon off;'
+lb:               ## web app and both API copies behind nginx on http://localhost:8080 (needs nginx installed)
+	cd web && npm run build
+	nginx -p $(CURDIR) -c ops/nginx.conf -g 'daemon off;'
 
 test:             ## tests and lint
 	uv run pytest

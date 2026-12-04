@@ -1,4 +1,4 @@
-"""Part II runs through the platform: detect, attribute, severity. No plan yet."""
+"""Part II runs through the platform: detect, attribute, severity, and a gated plan."""
 
 from __future__ import annotations
 
@@ -44,12 +44,32 @@ def test_a_72_hour_run_opens_an_attributed_incident(client, db):
 
     assert incident["attribution"]["failure_mode"] == "pool_overflow"
     assert incident["attribution"]["cause"]["change_event"]
-    assert incident["status"] in ("ATTRIBUTED", "NEEDS_REVIEW")
     assert incident["severity"]["level"].startswith("SEV-")
     assert incident["indicator"]["user_visible"]["errors"] > 0
     assert incident["indicator"]["path"] == "metrics"
     assert all(tier["evaluable"] for tier in incident["burn"]["tiers"])
-    assert incident["plan"] is None
+
+
+def test_a_72_hour_cause_gets_a_plan_through_the_same_gates(client, db):
+    incident = _incident(client, db, "I")
+
+    assert incident["status"] == "AWAITING_APPROVAL"
+    actions = incident["plan"]["actions"]
+    assert actions
+    assert all(len(a["gates"]) == 9 for a in actions)
+    assert all(a["decision"] != "ready" for a in actions)  # default levels: a human approves
+
+
+def test_cause_removed_symptom_persists_holds_load_shedding_and_never_reverts_again(client, db):
+    incident = _incident(client, db, "M")
+
+    assert incident["status"] == "AWAITING_APPROVAL"
+    [action] = incident["plan"]["actions"]
+    assert action["ladder_level"] == "circuit_break"
+    assert action["params"]["set"][0]["field"].endswith("maxRetries")
+    assert not action["params"].get("revert_of")
+    assert action["decision"] == "held"
+    assert any("second revert" in c["reason"] for c in incident["plan"]["considered"])
 
 
 def test_the_counters_behind_a_72_hour_run_can_be_listed(client, db):
@@ -77,13 +97,15 @@ def test_insufficient_evidence_goes_to_review_with_what_is_missing(client, db):
     assert incident["plan"] is None
 
 
-def test_confirming_a_72_hour_cause_proposes_no_plan_yet(client, db):
-    incident = _incident(client, db, "I")
+def test_confirming_a_72_hour_cause_proposes_a_gated_plan(client, db):
+    incident = _incident(client, db, "L")
     if incident["status"] != "NEEDS_REVIEW":
         pytest.skip("already attributed")
     client.post(f"/api/incidents/{incident['id']}/attribution", json={"decision": "confirm"}, headers=SRE)
 
-    assert client.get(f"/api/incidents/{incident['id']}").json()["plan"] is None
+    plan = client.get(f"/api/incidents/{incident['id']}").json()["plan"]
+    assert plan is not None
+    assert all(len(a["gates"]) == 9 and a["decision"] != "ready" for a in plan["actions"])
 
 
 def test_a_settings_change_keeps_the_72_hour_measurement(client, db):

@@ -23,7 +23,7 @@ from cha_bagan.core.agent import (
     run_with_fallback,
 )
 from cha_bagan.core.attribution import attribute
-from cha_bagan.core.attribution72h import Analysis72h
+from cha_bagan.core.attribution72h import Analysis72h, plan_inputs
 from cha_bagan.core.blast import assign_severity, compute_blast_radius
 from cha_bagan.core.config import SloConfig
 from cha_bagan.core.events import EventType, HistoryEvent
@@ -102,14 +102,22 @@ def propose(
     severity: Severity,
     incident_id: str,
     agent_plan: Plan | None = None,
+    analysis: Analysis72h | None = None,
 ) -> tuple[Plan | None, Trigger | None]:
-    """The gated plan for an attributed cause, or nothing when the chain ends here."""
-    # TODO(Tomal): 72-hour runs stop before planning until the gates see their changes and controllers
-    if is_72_hour(run) or chain_end(severity, attribution):
+    """The gated plan for an attributed cause, or nothing when the chain ends here.
+
+    A 72-hour run plans through the same ladder and gates. Its verification can say the cause is
+    already removed while the symptom persists: then only the rules' plan counts, so no agent
+    can propose a second revert (the loop of scenario M).
+    """
+    if chain_end(severity, attribution):
         return None, None
     evidence = store.evidence_bundle(run.run_id)
-    rules_plan = propose_plan(incident_id, attribution, blast, world(run, config, evidence))
+    inputs = world(run, config, evidence) | plan_inputs(analysis)
+    rules_plan = propose_plan(incident_id, attribution, blast, inputs)
     plan = rules_plan
+    if inputs.get("cause_removed"):
+        agent_plan = None
     if rules_plan.state != "escalated" and agent_plan is not None and agent_plan.actions:
         plan = agent_plan
         plan.considered = plan.considered or rules_plan.considered
@@ -152,7 +160,7 @@ def investigate(
         reading=run.reading,
         safety=config.safety,
         blast=rules_blast,
-        world=world(run, config, evidence),
+        world=world(run, config, evidence) | plan_inputs(analysis),
         context=run.context,
         attribution=rules if analysis else None,
     )
@@ -262,12 +270,11 @@ def investigate(
     event(EventType.SEVERITY_CHANGED, severity.reason, level=severity.level.value)
 
     if status is IncidentState.ATTRIBUTED:
-        plan, next_step = propose(store, run, config, attribution, blast, severity, incident_id, outcome.plan)
+        plan, next_step = propose(
+            store, run, config, attribution, blast, severity, incident_id, outcome.plan, analysis=analysis
+        )
         if plan is None:
-            event(
-                EventType.STATUS_CHANGED,
-                chain_end(severity, attribution) or "Planning for 72-hour runs is not built yet: a human decides",
-            )
+            event(EventType.STATUS_CHANGED, chain_end(severity, attribution) or "no plan: a human decides")
         else:
             move(Trigger.START_PLANNING)
             event(EventType.PLAN_PROPOSED, f"{len(plan.actions)} action(s), {plan.state}", plan=to_jsonable(plan))
@@ -306,6 +313,9 @@ def investigate(
             "unattributed": attribution.cause is None,
         }
         current["labels"] |= {"attribution": "implemented"} | ({"remediation": "simulated"} if plan else {})
+        from .commands import run_by_agent  # commands imports this module, so it is imported here
+
+        history += run_by_agent(store, current, tx)
         store.update_incident(current, tx)
         for item in history:
             store.append(item, tx=tx)
