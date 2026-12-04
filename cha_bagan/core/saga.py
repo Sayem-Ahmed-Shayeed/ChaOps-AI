@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from dataclasses import field as dfield
 from datetime import datetime
 
-from .models import Cause, CauseField, ConfigRevision, FieldSet
+from .models import Cause, CauseField, ConfigRevision, FieldSet, PlanAction
 from .ports import GitRemote
 
 
@@ -173,6 +173,21 @@ def choose_git_edit(cause: Cause, commits: Sequence[Commit]) -> GitEdit:
     return edit("revert", f"revert {own.ref if own else cause.change_event}: nothing changed {target} since, so {restored}")
 
 
+
+def git_edit_for_action(action: PlanAction, cause: Cause, commits: Sequence[Commit]) -> GitEdit:
+    """The edit a Git action makes. A revert of the cause goes through `choose_git_edit`. Any other
+    Git action (a retry budget after the cause was already removed) sets its own values on the file
+    that declares its target, and expects nothing: it undoes no commit."""
+    if action.params.revert_of:
+        return choose_git_edit(cause, commits)
+    path = next((c.path for c in reversed(commits) if c.target == action.target), None)
+    shown = ", ".join(f"{s.field.split('.')[-1]} = {s.to_value}" for s in action.params.set)
+    if path is None or not action.params.set:
+        return GitEdit("refuse", action.target, path, [], [], f"no file in Git declares {action.target}: the change cannot go through Git")
+    return GitEdit("field", action.target, path, list(action.params.set), [],
+                   f"set {shown} on {action.target} through Git: a direct change would be reverted by the controller")
+
+
 # --------------------------------------------------------------------------- one field in a YAML file, nothing else
 
 
@@ -212,9 +227,39 @@ def read_field(text: str, field: str) -> str | None:
     return m.group("value").strip().strip("\"'")
 
 
-def set_field(text: str, field: str, value: str) -> str:
-    """The same text with one value changed. Order, comments, quotes and every other line are kept."""
-    number, m = _find(text, field)
+def _add_field(text: str, field: str, value: str) -> str:
+    """Add a missing key under its nearest parent that is a mapping in the file. Never guesses a parent."""
+    parts = field.split(".")
+    for cut in range(len(parts) - 1, 0, -1):
+        try:
+            number, m = _find(text, ".".join(parts[:cut]))
+        except KeyError:
+            continue
+        if m.group("value").strip():
+            raise KeyError(f"{'.'.join(parts[:cut])} holds a value, not a mapping")
+        lines = text.split("\n")
+        own =len(m.group("indent")) + len(m.group("dash") or "")
+        below = next((ln for ln in lines[number + 1:] if ln.strip()), "")
+        step = (len(below) - len(below.lstrip())) - own
+        step = step if step > 0 else 2
+        added = [f"{' ' * (own + step * (i + 1))}{key}:" for i, key in enumerate(parts[cut:-1])]
+        added.append(f"{' ' * (own + step * (len(parts) - cut))}{parts[-1]}: {value}")
+        return "\n".join(lines[:number + 1] + added + lines[number + 1:])
+    raise KeyError(f"no parent of {field} is in the file")
+
+
+def set_field(text: str, field: str, value: str, *, create: bool = False) -> str:
+    """The same text with one value changed. Order, comments, quotes and every other line are kept.
+    With `create`, a missing key is added under its nearest parent that is in the file."""
+    try:
+        number, m = _find(text, field)
+    except KeyError:
+        if create and read_field(text, field) is None:
+            try:
+                return _add_field(text, field, value)
+            except KeyError:
+                pass
+        raise
     old = m.group("value").strip()
     quote = old[0] if old[:1] in ("'", '"') else ""
     lines = text.split("\n")
@@ -262,7 +307,7 @@ def git_fix_saga(repo: GitRemote, edit: GitEdit, idempotency_key: str,
         state.setdefault("base", repo.head())
         text = repo.read(path)
         for s in edit.sets:
-            text = set_field(text, s.field, s.to_value)
+            text = set_field(text, s.field, s.to_value, create=True)
         message = f"{edit.reason}\n\nIdempotency-Key: {idempotency_key}"
         repo.open_pr(branch, path, text, message)
 

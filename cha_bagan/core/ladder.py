@@ -157,7 +157,8 @@ def propose_plan(incident_id: str, attribution: Attribution, blast: BlastRadius 
 
     removal = world.get("cause_removed")
     if isinstance(removal, Mapping) and removal.get("change"):
-        _shed_retries(build, considered, attribution, removal)
+        _shed_retries(build, considered, attribution, removal,
+                      owned_by_self_heal(world.get("controllers"), world.get("repository")))
         plan.actions = build.actions
         if not plan.actions:
             plan.state = "escalated"
@@ -267,12 +268,14 @@ RETRY_FIELD = "trafficPolicy.connectionPool.http.maxRetries"
 
 
 def _shed_retries(build: _Builder, considered: list[ConsideredLevel], attribution: Attribution,
-                  removal: Mapping[str, Any]) -> None:
+                  removal: Mapping[str, Any], controller: Mapping[str, Any] | None = None) -> None:
     """The cause is gone but retries keep the callee saturated (metastable, R12). Never revert twice.
 
     The one step is a retry budget on the object the cause changed: it sheds the retries that
     sustain the overload while first attempts still go through. It is held for a human, because
     the fix that removed the cause did not end the incident (autonomy key `retry_budget`).
+    When a self-healing controller owns the object, the same step is also offered as a Git pull
+    request: the direct change would be reverted, so the gates refuse it.
     """
     cause = attribution.cause
     assert cause is not None
@@ -295,13 +298,16 @@ def _shed_retries(build: _Builder, considered: list[ConsideredLevel], attributio
         considered.append(_considered(LadderLevel.ESCALATE, "escalate to a human with the full evidence bundle"))
         return
     budget = max(1, round(restored * RETRY_BUDGET_SHARE))
-    build.add(
-        LadderLevel.CIRCUIT_BREAK, "apply_simulated_action", f"{cause.object_kind}/{cause.object_name}",
-        ActionParams(set=[FieldSet(RETRY_FIELD, str(budget))]),
-        reversibility=Reversibility(True, f"remove {RETRY_FIELD.split('.')[-1]} again"),
-        blast=(f"retries from {caller} to {callee} only, at most {budget} in flight "
-               f"({RETRY_BUDGET_SHARE:.0%} of the restored limit {restored:g}). First attempts still go through"),
-    )
+    target = f"{cause.object_kind}/{cause.object_name}"
+    blast = (f"retries from {caller} to {callee} only, at most {budget} in flight "
+             f"({RETRY_BUDGET_SHARE:.0%} of the restored limit {restored:g}). First attempts still go through")
+    params = ActionParams(set=[FieldSet(RETRY_FIELD, str(budget))])
+    field = RETRY_FIELD.split(".")[-1]
+    build.add(LadderLevel.CIRCUIT_BREAK, "apply_simulated_action", target, params,
+              reversibility=Reversibility(True, f"remove {field} again"), blast=blast)
+    if controller:
+        build.add(LadderLevel.CIRCUIT_BREAK, "open_revert_pr", target, params,
+                  reversibility=Reversibility(True, f"revert the pull request that sets {field}"), blast=blast)
 
 
 def _number(value: str | None) -> float | None:

@@ -274,3 +274,65 @@ def test_a_controller_that_reconciles_on_an_interval_heals_unless_it_says_not() 
     assert not owned_by_self_heal([{"name": "flux", "path": "infra/mesh", "interval": "10m", "self_heal": False}],
                                   "infra/mesh")
     assert not owned_by_self_heal([{"name": "flux", "path": "infra/other", "interval": "10m"}], "infra/mesh")
+
+
+# --------------------------------------------------------------------------- a retry budget through Git (cause already removed)
+
+
+def test_a_missing_key_is_added_under_its_parent_and_nothing_else_moves() -> None:
+    out = set_field(DOC, "trafficPolicy.connectionPool.http.maxRetries", "40", create=True)
+    assert read_field(out, "trafficPolicy.connectionPool.http.maxRetries") == "40"
+    assert out.replace("        maxRetries: 40\n", "", 1) == DOC
+    deeper = set_field(DOC, "trafficPolicy.outlierDetection.consecutive5xxErrors", "5", create=True)
+    assert read_field(deeper, "trafficPolicy.outlierDetection.consecutive5xxErrors") == "5"
+    assert read_field(deeper, MAX) == "20" and read_field(deeper, PENDING) == "10"
+    with pytest.raises(KeyError):
+        set_field(DOC, "trafficPolicy.connectionPool.http.maxRetries", "40")  # not without create
+    with pytest.raises(KeyError):
+        set_field(DOC, "nothing.like.this", "1", create=True)
+
+
+def test_under_a_self_healing_controller_the_retry_budget_also_goes_through_git() -> None:
+    from cha_bagan.core.gates import GateContext, evaluate_gates, known_values
+    from cha_bagan.core.ladder import propose_plan
+    from cha_bagan.core.models import ActionDecision
+    from cha_bagan.core.saga import git_edit_for_action
+
+    from .brain import SLO
+    from .test_plan_72h import AUTONOMY
+
+    name = next(n for n in PLANNED if a72_plan_inputs(analyse(n)[1]))
+    r, analysis = analyse(name)
+    controllers = [{"name": "argocd", "path": "infra/mesh", "self_heal": True}]
+    world = {"controllers": controllers, "repository": "infra/mesh"} | a72_plan_inputs(analysis)
+    plan = propose_plan("INC-T", analysis.attribution, None, world)
+    direct, git = plan.actions
+    assert (direct.action, git.action) == ("apply_simulated_action", "open_revert_pr")
+    assert git.params == direct.params and not git.params.revert_of
+
+    cause = analysis.attribution.cause
+    good, bad = known_values(cause)
+    ctx = GateContext(now=r.timeline.now, safety=SLO.safety, autonomy=AUTONOMY, cause=cause, controllers=controllers,
+                      known_good_values=good, known_bad_values=bad, repository="infra/mesh")
+    assert evaluate_gates(direct, ctx).decision is ActionDecision.REFUSED  # the controller would revert it
+    assert evaluate_gates(git, ctx).decision is ActionDecision.HELD
+
+    edit = git_edit_for_action(git, cause, git_commits(r.evidence.changes))
+    assert edit.mode == "field" and edit.sets == git.params.set and not edit.expect
+    repo = FakeGit({edit.path: DOC})
+    result, _, _ = saga(repo, edit)
+    assert result.ok
+    field = git.params.set[0]
+    assert read_field(repo.read(edit.path), field.field) == field.to_value
+    assert read_field(repo.read(edit.path), MAX) == "20"  # the retry budget changes nothing else
+
+
+def test_without_a_self_healing_controller_the_retry_budget_stays_one_direct_step() -> None:
+    from cha_bagan.core.ladder import propose_plan
+
+    name = next(n for n in PLANNED if a72_plan_inputs(analyse(n)[1]))
+    _, analysis = analyse(name)
+    world = {"controllers": [{"name": "argocd", "path": "infra/mesh", "self_heal": False}],
+             "repository": "infra/mesh"} | a72_plan_inputs(analysis)
+    [action] = propose_plan("INC-T", analysis.attribution, None, world).actions
+    assert action.action == "apply_simulated_action"
