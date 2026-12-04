@@ -110,13 +110,17 @@ def test_a_failed_step_is_undone_and_a_person_takes_over(client, monkeypatch):
     assert "sync timed out" in notes and "undone" in notes
 
 
-def test_the_simulated_cluster_stays_the_default_and_writes_no_repository(client):
+def test_the_simulated_cluster_stays_the_default_and_records_the_fix_on_main(client):
+    """Without the Git remediation there is no branch and no pull request, but the rollback that changed the
+    (simulated) cluster is still a real commit on main, so Git and the cluster agree."""
     assert client.get("/api/settings").json()["remediation_adapter"] == "simulator"
 
     incident = _approve_and_run(client, _load(client, "G"))
 
     assert incident["status"] == "VERIFYING"
-    assert not client.gitops.exists()
+    assert _git(client, "branch", "--format=%(refname:short)") == "main"
+    assert "committed to Git as" in " | ".join(_history(client, incident))
+    assert "pull request" not in _git(client, "log", "-1", "--format=%B").lower()
 
 
 def test_a_retry_after_the_merge_does_not_merge_twice(client, monkeypatch):
