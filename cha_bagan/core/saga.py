@@ -25,16 +25,27 @@ class SagaResult:
     failed_step: str | None = None
     error: str | None = None
     compensated: list[str] = dfield(default_factory=list)
+    compensation_errors: list[str] = dfield(default_factory=list)
 
     @property
     def ok(self) -> bool:
         return self.failed_step is None
 
 
-def run_saga(steps: list[Step]) -> SagaResult:
+# record(kind, step, detail): kind is "executed", "failed", "compensated" or "compensation_failed".
+Recorder = Callable[[str, str, str], None]
+
+
+def _noop(kind: str, step: str, detail: str) -> None:
+    return None
+
+
+def run_saga(steps: list[Step], record: Recorder = _noop) -> SagaResult:
     """Run the steps in order. On a failure, compensate the completed steps in reverse.
 
-    TODO(Araf): record each step and each compensation as a history event through the caller.
+    `record` is called for every step and every compensation, so the caller writes one history
+    event each. A compensation that fails is recorded and the others still run: the incident
+    must then escalate, because the world is in a state nobody chose.
     """
     result = SagaResult()
     done: list[Step] = []
@@ -46,10 +57,18 @@ def run_saga(steps: list[Step]) -> SagaResult:
         except Exception as exc:  # a failed step must always trigger the undo
             result.failed_step = step.name
             result.error = str(exc)
+            record("failed", step.name, str(exc))
             for finished in reversed(done):
-                finished.compensate()
+                try:
+                    finished.compensate()
+                except Exception as undo_exc:  # keep undoing the rest, and say which undo failed
+                    result.compensation_errors.append(f"{finished.name}: {undo_exc}")
+                    record("compensation_failed", finished.name, str(undo_exc))
+                    continue
                 result.compensated.append(finished.name)
+                record("compensated", finished.name, "")
             return result
         done.append(step)
         result.completed.append(step.name)
+        record("executed", step.name, "")
     return result
