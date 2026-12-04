@@ -52,6 +52,16 @@ def test_a_72_hour_run_opens_an_attributed_incident(client, db):
     assert incident["plan"] is None
 
 
+def test_the_counters_behind_a_72_hour_run_can_be_listed(client, db):
+    run = _analyse(client, db, "I")
+
+    page = client.get("/api/observations", params={"run_id": run["run_id"], "kind": "counters", "limit": 5}).json()
+
+    assert page["total"] > 0
+    assert len(page["items"]) <= 5
+    assert {"name", "labels", "type", "values"} <= set(page["items"][0])
+
+
 def test_a_quiet_run_opens_no_incident_and_says_why(client, db):
     run = _analyse(client, db, "J")
 

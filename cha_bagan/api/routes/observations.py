@@ -21,6 +21,7 @@ router = APIRouter(tags=["observations"])
 class Kind(StrEnum):
     REQUESTS = "requests"
     METRICS = "metrics"
+    COUNTERS = "counters"
     LOGS = "logs"
     SPANS = "spans"
     REVISIONS = "revisions"
@@ -75,6 +76,7 @@ def observations(
     read = {
         Kind.REQUESTS: store.requests,
         Kind.METRICS: store.series,
+        Kind.COUNTERS: store.counters,
         Kind.LOGS: lambda run: store.logs(run, limit=None),
         Kind.SPANS: store.spans,
         Kind.REVISIONS: store.revisions,
