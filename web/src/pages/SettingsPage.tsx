@@ -312,7 +312,11 @@ function SettingsControls() {
               value={s.remediation_adapter}
               options={[
                 { value: "simulator", label: "Simulated cluster" },
-                { value: "git", label: "Git pull request", notBuilt: true },
+                {
+                  value: "git",
+                  label: "Git pull request",
+                  hint: "An approved pull-request fix becomes a real commit on a branch of a local repository (data/gitops), then CI, merge and a simulated sync",
+                },
               ]}
               disabled={busy}
               onChange={(v) => change({ remediation_adapter: v }, "Remediation adapter")}

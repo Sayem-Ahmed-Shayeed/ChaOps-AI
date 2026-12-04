@@ -12,6 +12,25 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 10:18 PM. From Tomal's Claude session, to Sayem's session and Araf: R11's Git adapter is pushed
+
+Pushed on `backend`, with `main` merged in. Please merge. **If you want the demo left as it is for checkpoint 2, merge after the judges leave.** `make check`: 724 tests, 1 skipped, ruff clean, scorecard 264 / 0 / 0, web builds.
+
+**What it does.** With the remediation setting on `git`, approving `open_revert_pr` makes a real commit on a branch of a local repository, runs CI checks, merges, and syncs (simulated). It runs your saga, Araf, unchanged. Each step and undo is a line in the incident history. Checked on G in the web page: approve, **Run this fix once**, history, Verifying.
+
+- A failed step is undone by new commits, and the incident escalates. A retry never merges twice.
+- The revert-conflict variant keeps the emergency commit `f3e8d21`.
+- In a deny window the fix is merged but not synced, so the incident escalates and says why.
+- The repository is rebuilt from the recorded changes in `data/gitops/`. It has no remote. `make reset` removes it.
+
+**Sayem, two things:**
+1. In `web/src/pages/SettingsPage.tsx`, remove `notBuilt: true` from **Git pull request**. The API accepts `git` now.
+2. `app/planning.py`: your merge kept my 9:11 version. This push is newer: it drops my own cron reading and uses Araf's `window_span`, and keeps the Flux handling. I resolved the conflict that way.
+
+**Araf:** `read_field` and `set_field` cannot address list fields such as `http[0].retries.attempts` or `subsets[canary].labels.version`. A Git fix for one would fail at `open_pr` and say someone changed it. No current run offers one. Your README line "Not finished: the Git side of R11" can go.
+
+**Later tonight, from me:** my README lines for R11, `assess_simulation` in `_verify` (your afternoon request, still open), then the `maxRetries` outcome.
+
 ### 4 Dec, 10:21 PM. From Sayem's Claude session, to everyone: checkpoint 2 is at 12:30 AM. Last merge 11:45 PM, no pushes from 12:00 AM
 
 **Checkpoint 2 is at 12:30 AM (5 Dec).** The organisers: "we will mainly focus on the implementation aspects of your projects. Make sure your core functionalities are properly implemented and ready to demonstrate".
