@@ -103,11 +103,11 @@ I built the website. Our idea is a **glass box, not a black box**.
 
 **Every number is clickable.** It opens the exact rows behind it, and warns in red if they disagree.
 
-The **map** shows the victim in green and the broken setting on the line to ledger.
+The **map** shows payments-api in amber as the **victim**, and the broken limit in red on the line to ledger.
 
 An incident closes **only** after recovery is verified, and **only by a human**. The closure records how much of the monthly error budget it used: **1.6%** for scenario A.
 
-How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **256 checks pass, zero fail**, plus **553 automated tests**.
+How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **256 checks pass, zero fail**, plus **560 automated tests**.
 
 So in one line: **Sardar does the work. The Malik, the human, makes the decisions.**
 
