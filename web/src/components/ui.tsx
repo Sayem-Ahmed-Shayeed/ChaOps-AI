@@ -4,25 +4,26 @@ import type { ReactNode } from "react";
 import { ApiError } from "../api";
 import { words } from "../format";
 import type { HonestyLabel, IncidentStatus, SeverityLevel } from "../types";
+import { ShimmerText } from "./motion/shimmer-text";
 
 export type Tone = "leaf" | "chai" | "red" | "amber" | "sky" | "violet" | "stone";
 
 // Full class names so Tailwind generates them.
 const TONES: Record<Tone, string> = {
-  leaf: "bg-leaf-100 text-leaf-800 ring-leaf-300",
-  chai: "bg-chai-100 text-chai-800 ring-chai-300",
-  red: "bg-red-100 text-red-800 ring-red-300",
-  amber: "bg-amber-100 text-amber-900 ring-amber-300",
-  sky: "bg-sky-100 text-sky-800 ring-sky-300",
-  violet: "bg-violet-100 text-violet-800 ring-violet-300",
-  stone: "bg-stone-100 text-stone-700 ring-stone-300",
+  leaf: "bg-leaf-100 text-leaf-800",
+  chai: "bg-chai-100 text-chai-800",
+  red: "bg-red-50 text-red-700",
+  amber: "bg-amber-50 text-amber-800",
+  sky: "bg-sky-50 text-sky-800",
+  violet: "bg-violet-50 text-violet-800",
+  stone: "bg-stone-100 text-stone-700",
 };
 
 export function Badge({ tone = "stone", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return (
     <span
       title={title}
-      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${TONES[tone]}`}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-medium max-w-full [overflow-wrap:anywhere] ${TONES[tone]}`}
     >
       {children}
     </span>
@@ -80,22 +81,25 @@ export function Card({
   title,
   aside,
   children,
+  id,
 }: {
   step?: string;
   title: string;
   aside?: ReactNode;
   children: ReactNode;
+  /** An anchor, so the "Your move" panel can link down to the full detail. */
+  id?: string;
 }) {
   return (
-    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
-        <h2 className="flex items-baseline gap-2 font-display text-lg text-leaf-900">
-          {step && <span className="font-sans text-xs font-semibold tracking-wide text-chai-600 uppercase">{step}</span>}
+    <section id={id} className="scroll-mt-24 rounded-[var(--radius-card)] border border-line bg-white">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-6 pt-5">
+        <h2 className="flex items-baseline gap-2.5 text-[17px] font-medium tracking-[-0.01em] text-stone-900">
+          {step && <span className="label-mono !text-chai-600">{step}</span>}
           {title}
         </h2>
         {aside && <div className="flex flex-wrap items-center gap-2">{aside}</div>}
       </header>
-      <div className="px-5 py-4">{children}</div>
+      <div className="px-6 pt-4 pb-6">{children}</div>
     </section>
   );
 }
@@ -106,7 +110,7 @@ export function EvidenceChip({ id, onOpen }: { id: string; onOpen?: (id: string)
     <button
       type="button"
       onClick={() => onOpen?.(id)}
-      className="rounded border border-leaf-200 bg-leaf-50 px-1.5 py-0.5 font-mono text-xs text-leaf-800 hover:border-leaf-400 hover:bg-leaf-100"
+      className="rounded-md border border-leaf-200 bg-leaf-50 px-1.5 py-0.5 font-mono text-[12px] text-leaf-800 transition-colors duration-150 hover:border-leaf-400 hover:bg-leaf-100"
       title={`Open evidence ${id}`}
     >
       {id}
@@ -131,7 +135,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
     message = error.message;
   }
   return (
-    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm">
+    <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm">
       <p className="font-medium text-red-900">
         <span className="mr-2 font-mono text-xs text-red-700">{code}</span>
         {message}
@@ -148,17 +152,17 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 
 export function Loading({ what }: { what: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border border-stone-200 bg-white px-4 py-6 text-sm text-stone-600">
+    <div className="flex items-center gap-3 rounded-[var(--radius-card)] border border-line bg-white px-6 py-6 text-sm">
       <span className="size-2 animate-pulse rounded-full bg-leaf-500" />
-      Loading {what}
+      <ShimmerText text={`Loading ${what}`} />
     </div>
   );
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-stone-300 bg-white/60 px-6 py-10 text-center">
-      <p className="font-display text-lg text-leaf-900">{title}</p>
+    <div className="rounded-[var(--radius-card)] border border-dashed border-stone-300 bg-white/70 px-6 py-12 text-center">
+      <p className="text-[17px] font-medium text-stone-900">{title}</p>
       {children && <div className="mt-2 text-sm text-stone-600">{children}</div>}
     </div>
   );
@@ -167,7 +171,8 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 /** The banner shown on every screen that renders mock data. */
 export function MockBanner() {
   return (
-    <p className="rounded-lg border border-chai-200 bg-chai-50 px-4 py-2 text-sm text-chai-800">
+    <p className="flex flex-wrap items-center gap-x-2 rounded-full border border-chai-200 bg-chai-50 px-4 py-2 text-[13px] text-chai-800">
+      <span className="size-1.5 rounded-full bg-chai-500" aria-hidden />
       <span className="font-semibold">Mock data.</span> This is the scenario A example from PLAN.md section 7.3. Switch
       the data source to Live in the top bar once the API serves incidents.
     </p>
@@ -178,10 +183,60 @@ export function MockBanner() {
 export function Stat({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <div>
-      <dt className="text-xs text-stone-500" title={hint}>
+      <dt className="text-[12px] text-stone-500" title={hint}>
         {label}
       </dt>
-      <dd className="tabular mt-0.5 text-sm font-medium text-stone-900">{children}</dd>
+      <dd className="tabular mt-1 text-sm font-medium text-stone-900">{children}</dd>
     </div>
+  );
+}
+
+/** A page's opening: a mono date line, a big title, one line of context and the page's main actions. */
+export function PageHeader({
+  eyebrow,
+  title,
+  sub,
+  actions,
+}: {
+  eyebrow?: ReactNode;
+  title: ReactNode;
+  sub?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        {eyebrow && <p className="label-mono tabular !text-[12px]">{eyebrow}</p>}
+        <h1 className="mt-1.5 text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-stone-950 sm:text-[44px]">
+          {title}
+        </h1>
+        {sub && <p className="mt-2 max-w-2xl text-[15px] text-stone-600">{sub}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}
+
+/** The dark pine call to action, a pill like the reference's "Report an incident". */
+export const PRIMARY_BUTTON =
+  "inline-flex items-center gap-2 rounded-full bg-leaf-900 px-5 py-2.5 text-[14px] font-medium text-white transition-colors duration-150 hover:bg-leaf-800 disabled:opacity-50";
+export const SECONDARY_BUTTON =
+  "inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-4 py-2 text-[14px] font-medium text-stone-800 transition-colors duration-150 hover:bg-stone-50 disabled:opacity-50";
+
+/** Where a decision used to sit inside a card: it now lives in the "Your move" panel at the top of the page. */
+export function DecisionAtTop({ what, tone = "leaf" }: { what: string; tone?: "leaf" | "violet" }) {
+  const box = tone === "violet" ? "border-violet-200 bg-violet-50/70 text-violet-950" : "border-leaf-200 bg-leaf-50/60 text-leaf-900";
+  return (
+    <a
+      href="#your-move"
+      onClick={(e) => {
+        e.preventDefault();
+        document.getElementById("your-move")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }}
+      className={`mt-4 mb-4 flex items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm font-medium transition-colors duration-150 hover:brightness-[0.98] ${box}`}
+    >
+      <span>{what}: your decision is at the top of the page.</span>
+      <span aria-hidden className="font-mono">↑</span>
+    </a>
   );
 }

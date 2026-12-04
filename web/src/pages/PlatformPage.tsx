@@ -4,74 +4,20 @@
 
 import { useRef } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
 import { Badge, type Tone } from "../components/ui";
 import { useAsync } from "../data";
 import { bstTime, count, sentence } from "../format";
-import type { AlertsResponse, IncidentSummary, PlatformStatus, ReadyStatus, Settings } from "../types";
-
-const POLL_MS = 5000;
-const QUEUE_SLOW_S = 30;
-const QUEUE_STALLED_S = 120;
-// The worker writes a heartbeat every 2 s (GET /ready shows its age).
-const BEAT_LATE_S = 10;
-const BEAT_STOPPED_S = 60;
-
-type Result<T> = { ok: true; value: T } | { ok: false; error: string };
-
-interface Snapshot {
-  at: string;
-  roundTripMs: number | null;
-  health: Result<unknown>;
-  ready: Result<ReadyStatus>;
-  platform: Result<PlatformStatus>;
-  settings: Result<Settings>;
-  incidents: Result<IncidentSummary[]>;
-  alerts: Result<AlertsResponse>;
-}
-
-function settle<T>(p: PromiseSettledResult<T>): Result<T> {
-  if (p.status === "fulfilled") return { ok: true, value: p.value };
-  const e = p.reason as { message?: string } | undefined;
-  return { ok: false, error: e?.message ?? String(p.reason) };
-}
-
-/** /ready answers 503 with its own body (not the error shape) when this copy is not ready. */
-async function readReady(): Promise<ReadyStatus> {
-  const res = await fetch("/api/ready");
-  const body = (await res.json().catch(() => null)) as ReadyStatus | null;
-  if (!body || typeof body.ready !== "boolean") throw new Error(`/ready answered ${res.status}`);
-  return body;
-}
-
-async function loadSnapshot(): Promise<Snapshot> {
-  const started = performance.now();
-  const timedHealth = api<unknown>("/health").then((v) => ({ v, ms: performance.now() - started }));
-  const [health, ready, platform, settings, incidents, alerts] = await Promise.allSettled([
-    timedHealth,
-    readReady(),
-    api<PlatformStatus>("/platform"),
-    api<Settings>("/settings"),
-    api<IncidentSummary[]>("/incidents"),
-    api<AlertsResponse>("/alerts"),
-  ]);
-  return {
-    at: new Date().toISOString(),
-    roundTripMs: health.status === "fulfilled" ? Math.round(health.value.ms) : null,
-    health: settle(health),
-    ready: settle(ready),
-    platform: settle(platform),
-    settings: settle(settings),
-    incidents: settle(incidents),
-    alerts: settle(alerts),
-  };
-}
-
-function duration(s: number): string {
-  if (s < 90) return `${Math.round(s)} s`;
-  if (s < 5400) return `${Math.round(s / 60)} min`;
-  return `${(s / 3600).toFixed(1)} h`;
-}
+import {
+  BEAT_LATE_S,
+  BEAT_STOPPED_S,
+  duration,
+  loadSnapshot,
+  POLL_MS,
+  QUEUE_SLOW_S,
+  QUEUE_STALLED_S,
+  type Result,
+} from "../platformHealth";
+import type { AlertsResponse, Settings } from "../types";
 
 function bytes(n: number | null): string {
   if (n == null) return "–";
@@ -93,9 +39,9 @@ function Tile({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-      <header className="flex items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
-        <h2 className="font-display text-lg text-leaf-900">{title}</h2>
+    <section className="rounded-[var(--radius-card)] border border-line bg-white">
+      <header className="flex items-center justify-between gap-2 px-6 pt-5 pb-3">
+        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-stone-900">{title}</h2>
         <Badge tone={tone}>{state}</Badge>
       </header>
       <div className="px-5 py-4 text-sm text-stone-700">{children}</div>
@@ -141,9 +87,9 @@ const ALERT_NAME: Record<string, string> = {
 function AlertsCard({ result }: { result: Result<AlertsResponse> }) {
   const firing = result.ok ? result.value.alerts.filter((a) => a.firing).length : 0;
   return (
-    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
-        <h2 className="font-display text-lg text-leaf-900">Alerts on the platform itself</h2>
+    <section className="rounded-[var(--radius-card)] border border-line bg-white">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-6 pt-5 pb-3">
+        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-stone-900">Alerts on the platform itself</h2>
         <span className="flex items-center gap-2 text-xs text-stone-500">
           <a href="/api/metrics" target="_blank" rel="noreferrer" className="text-leaf-800 underline">
             All of it in the Prometheus format
@@ -204,7 +150,7 @@ export function PlatformPage() {
   if (!s) {
     return (
       <div className="space-y-6">
-        <h1 className="font-display text-3xl text-leaf-950">Platform health</h1>
+        <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-stone-950 sm:text-[44px]">Platform health</h1>
         <p className="text-sm text-stone-600">Checking the API, the database, the worker and the AI…</p>
       </div>
     );
@@ -256,12 +202,12 @@ export function PlatformPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl text-leaf-950">Platform health</h1>
+        <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-stone-950 sm:text-[44px]">Platform health</h1>
         <p className="text-sm text-stone-600">How Sardar itself is doing. Checked every 5 seconds.</p>
       </div>
 
       <div
-        className={`flex flex-wrap items-center gap-3 rounded-xl border px-5 py-4 shadow-sm ${
+        className={`flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border px-5 py-4 ${
           overall.tone === "leaf"
             ? "border-leaf-200 bg-leaf-50"
             : overall.tone === "amber"
@@ -269,7 +215,7 @@ export function PlatformPage() {
               : "border-red-200 bg-red-50"
         }`}
       >
-        <span className="font-display text-2xl text-stone-900">{overall.label}</span>
+        <span className="font-display text-2xl font-medium tracking-[-0.02em] text-stone-900">{overall.label}</span>
         <span className="flex-1 text-sm text-stone-700">
           {problems.length ? `${problems.map(sentence).join(". ")}.` : "Every check below is green."}
         </span>
@@ -390,13 +336,26 @@ export function PlatformPage() {
         <Tile
           title="Telemetry"
           tone={ready?.checks.fixtures === "ok" ? "leaf" : ready ? "red" : "stone"}
-          state={ready?.checks.telemetry === "live" ? "Live" : "Recorded files"}
+          state={
+            ready?.checks.telemetry === "live"
+              ? "Live"
+              : ready?.checks.telemetry?.includes("unreachable")
+                ? "Recorded files (live stack down)"
+                : "Recorded files"
+          }
         >
           <Facts
             rows={[
-              ["Source", ready?.checks.telemetry === "live" ? "Live stack" : "The organisers' recorded files (fixtures)"],
+              [
+                "Source",
+                ready?.checks.telemetry === "live"
+                  ? "Live stack: Prometheus, Loki and Tempo"
+                  : ready?.checks.telemetry?.includes("unreachable")
+                    ? "Live is on, but the stack did not answer, so the recorded files are used"
+                    : "The organisers' recorded files (fixtures)",
+              ],
               ["Files", ready?.checks.fixtures ?? "–"],
-              ["Live stack", "Prometheus, Loki and Tempo through the same three ports. Not built yet"],
+              ["Live stack", "72-hour runs read Prometheus, Loki and Tempo through the same three ports (Settings, Telemetry)"],
             ]}
           />
         </Tile>
@@ -423,8 +382,8 @@ export function PlatformPage() {
 
       <AlertsCard result={s.alerts} />
 
-      <section className="rounded-xl border border-stone-200 bg-white px-5 py-4 text-sm text-stone-700 shadow-sm">
-        <h2 className="font-display text-lg text-leaf-900">Break it and watch this page</h2>
+      <section className="rounded-[var(--radius-card)] border border-stone-200 bg-white px-5 py-4 text-sm text-stone-700">
+        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-stone-900">Break it and watch this page</h2>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5">
           <li>
             Stop the worker (Ctrl+C in its terminal). Within {BEAT_LATE_S} s the worker card turns amber: no heartbeat.

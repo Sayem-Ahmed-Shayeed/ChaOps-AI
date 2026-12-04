@@ -32,10 +32,10 @@ export function Markdown({ text }: { text: string }) {
       continue;
     }
     if (line.startsWith("# ")) {
-      blocks.push(<h1 key={i} className="font-display text-3xl text-leaf-950">{inline(line.slice(2))}</h1>);
+      blocks.push(<h1 key={i} className="font-display text-3xl font-medium tracking-[-0.02em] text-leaf-950">{inline(line.slice(2))}</h1>);
       i++;
     } else if (line.startsWith("## ")) {
-      blocks.push(<h2 key={i} className="mt-6 border-b border-stone-200 pb-1 font-display text-xl text-leaf-900">{inline(line.slice(3))}</h2>);
+      blocks.push(<h2 key={i} className="mt-6 border-b border-stone-200 pb-1 text-[19px] font-medium tracking-[-0.01em] text-stone-900">{inline(line.slice(3))}</h2>);
       i++;
     } else if (line.startsWith("### ")) {
       blocks.push(<h3 key={i} className="mt-4 font-medium text-leaf-900">{inline(line.slice(4))}</h3>);

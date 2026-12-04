@@ -7,11 +7,11 @@ import { count, percent } from "../../format";
 import type { BlastRadius, ServiceRole } from "../../types";
 
 const ROLE: Record<ServiceRole, { label: string; tone: Tone; fill: string; stroke: string; text: string }> = {
-  victim: { label: "victim: shows the errors", tone: "amber", fill: "#fef3c7", stroke: "#d97706", text: "#78350f" },
-  constrained: { label: "the broken limit is here", tone: "red", fill: "#fee2e2", stroke: "#dc2626", text: "#7f1d1d" },
-  affected: { label: "affected", tone: "sky", fill: "#e0f2fe", stroke: "#0284c7", text: "#0c4a6e" },
-  unaffected: { label: "unaffected", tone: "leaf", fill: "#f1f7f1", stroke: "#8dbd92", text: "#26532e" },
-  off_path: { label: "off the user path", tone: "stone", fill: "#f5f5f4", stroke: "#a8a29e", text: "#57534e" },
+  victim: { label: "victim: shows the errors", tone: "amber", fill: "var(--chart-amber-fill)", stroke: "var(--chart-amber)", text: "var(--chart-amber-ink)" },
+  constrained: { label: "the broken limit is here", tone: "red", fill: "var(--chart-red-fill)", stroke: "var(--chart-red)", text: "var(--chart-red-ink)" },
+  affected: { label: "affected", tone: "sky", fill: "var(--chart-sky-fill)", stroke: "var(--chart-sky)", text: "var(--chart-sky-ink)" },
+  unaffected: { label: "unaffected", tone: "leaf", fill: "var(--chart-leaf-fill)", stroke: "var(--chart-leaf-line)", text: "var(--chart-leaf-ink)" },
+  off_path: { label: "off the user path", tone: "stone", fill: "var(--chart-stone-fill)", stroke: "var(--chart-stone)", text: "var(--chart-stone-ink)" },
 };
 
 const NODE_W = 150;
@@ -55,10 +55,10 @@ function TopologyMap({ blast }: { blast: BlastRadius }) {
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="Victim versus culprit map">
       <defs>
         <marker id="arrow-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-          <path d="M0 0L10 5L0 10z" fill="#8dbd92" />
+          <path d="M0 0L10 5L0 10z" fill="var(--chart-leaf-line)" />
         </marker>
         <marker id="arrow-failing" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-          <path d="M0 0L10 5L0 10z" fill="#dc2626" />
+          <path d="M0 0L10 5L0 10z" fill="var(--chart-red)" />
         </marker>
       </defs>
       {edges.map((e) => {
@@ -77,7 +77,7 @@ function TopologyMap({ blast }: { blast: BlastRadius }) {
               y1={y1}
               x2={x2}
               y2={y2}
-              stroke={failing ? "#dc2626" : "#8dbd92"}
+              stroke={failing ? "var(--chart-red)" : "var(--chart-leaf-line)"}
               strokeWidth={failing ? 2.5 : 1.5}
               strokeDasharray={failing ? "6 4" : undefined}
               markerEnd={`url(#arrow-${failing ? "failing" : "ok"})`}
@@ -120,9 +120,9 @@ function TopologyMap({ blast }: { blast: BlastRadius }) {
         const w = e.pinned_object.length * 6.6 + 18;
         return (
           <g key={`pin:${e.source}>${e.target}`}>
-            <line x1={midX} y1={y + 20} x2={midX} y2={(a.y + b.y) / 2 + NODE_H / 2} stroke="#4a2c18" strokeWidth={1} />
-            <rect x={midX - w / 2} y={y} width={w} height={20} rx={4} fill="#4a2c18" />
-            <text x={midX} y={y + 14} textAnchor="middle" fontSize={11} fill="#fbf6ee" fontFamily="monospace">
+            <line x1={midX} y1={y + 20} x2={midX} y2={(a.y + b.y) / 2 + NODE_H / 2} stroke="var(--chart-tag)" strokeWidth={1} />
+            <rect x={midX - w / 2} y={y} width={w} height={20} rx={4} fill="var(--chart-tag)" />
+            <text x={midX} y={y + 14} textAnchor="middle" fontSize={11} fill="var(--chart-tag-ink)" fontFamily="monospace">
               {e.pinned_object}
             </text>
           </g>

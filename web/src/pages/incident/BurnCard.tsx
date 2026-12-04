@@ -45,7 +45,7 @@ export function BurnCard({ burn }: { burn: Burn | null }) {
     >
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
         <Stat label={`Burn on the ${burn.single_window.window} window`} hint="Observed error rate divided by the allowed rate">
-          <span className="font-display text-2xl">{burnX(burn.single_window.burn)}</span>
+          <span className="font-display text-2xl font-medium tracking-[-0.02em]">{burnX(burn.single_window.burn)}</span>
         </Stat>
         <Stat label="Objective">
           {percent(burn.objective, 1)} over {burn.window_days} days

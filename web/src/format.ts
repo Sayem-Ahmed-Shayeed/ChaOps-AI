@@ -92,3 +92,41 @@ export function sourceLabel(source: string | null | undefined): string {
   const [kind, detail] = source.split(":");
   return detail ? `${kind}, ${words(detail).toLowerCase()}` : kind;
 }
+
+const stampFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: ZONE,
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const dayKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+const dayLabelFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, weekday: "short" });
+const shortDateFmt = new Intl.DateTimeFormat("en-GB", { timeZone: ZONE, weekday: "short", day: "numeric", month: "short" });
+
+/** "SAT 5 DEC · 01:52": the mono date line above a page title. */
+export function bstStamp(iso: string | null | undefined): string {
+  const d = parse(iso);
+  if (!d) return "";
+  const parts = Object.fromEntries(stampFmt.formatToParts(d).map((p) => [p.type, p.value]));
+  return `${parts.weekday} ${parts.day} ${parts.month} · ${parts.hour}:${parts.minute}`.toUpperCase();
+}
+
+/** "2026-12-05", the BST calendar day of a time. */
+export function bstDayKey(iso: string | Date | null | undefined): string {
+  const d = iso instanceof Date ? iso : parse(iso);
+  return d ? dayKeyFmt.format(d) : "";
+}
+
+/** "Sat", the BST weekday of a time. */
+export function bstWeekday(d: Date): string {
+  return dayLabelFmt.format(d);
+}
+
+/** "Sat 5 Dec" */
+export function bstShortDate(iso: string | Date | null | undefined): string {
+  const d = iso instanceof Date ? iso : parse(iso);
+  return d ? shortDateFmt.format(d) : "";
+}

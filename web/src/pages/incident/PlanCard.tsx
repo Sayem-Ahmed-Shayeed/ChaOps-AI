@@ -1,9 +1,10 @@
 // Question 4: what fix is safe? The plan, its place on the recovery ladder, the safety gates strip
 // (signature move 3) and the human decision. Nothing runs inside the browser: the API and worker decide.
 
+import { HoldToConfirm } from "../../components/motion/hold-to-confirm";
 import { useState } from "react";
 import { api, getIdentity } from "../../api";
-import { Badge, Card, ErrorBox, HonestyChip, type Tone } from "../../components/ui";
+import { Badge, Card, DecisionAtTop, ErrorBox, HonestyChip, type Tone } from "../../components/ui";
 import { useSource } from "../../data";
 import { words } from "../../format";
 import type { ActionState, GateResult, HonestyLabel, IncidentStatus, LadderLevel, Plan, PlanAction } from "../../types";
@@ -73,7 +74,7 @@ function LadderStrip({ plan }: { plan: Plan }) {
 }
 
 /** Every gate in order. The first one that did not pass is ringed. */
-function GatesStrip({ action }: { action: PlanAction }) {
+export function GatesStrip({ action }: { action: PlanAction }) {
   const stopped = action.gates.find((g) => g.gate === action.stopped_at);
   return (
     <div>
@@ -94,7 +95,7 @@ function GatesStrip({ action }: { action: PlanAction }) {
       </ol>
       {stopped && (
         <p className="mt-2 text-sm text-stone-800">
-          Stopped at <span className="font-mono text-xs">{stopped.gate}</span>: {stopped.reason}
+          Stopped at <span className="font-mono text-xs break-all">{stopped.gate}</span>: {stopped.reason}
         </p>
       )}
       <details className="mt-1 text-xs text-stone-600">
@@ -111,16 +112,30 @@ function GatesStrip({ action }: { action: PlanAction }) {
   );
 }
 
-function DecisionPanel({
+/** The action waiting for a human approval, else the approved one waiting to be run. */
+export function pendingAction(plan: Plan | null): { action: PlanAction; awaiting: boolean } | null {
+  for (const action of plan?.actions ?? []) {
+    if (action.decision === "held" && (action.state === "held" || action.state === "proposed")) return { action, awaiting: true };
+  }
+  for (const action of plan?.actions ?? []) {
+    if (action.state === "approved" || (action.decision === "ready" && action.state === "proposed")) return { action, awaiting: false };
+  }
+  return null;
+}
+
+export function DecisionPanel({
   incidentId,
   plan,
   action,
   onChanged,
+  bare = false,
 }: {
   incidentId: string;
   plan: Plan;
   action: PlanAction;
   onChanged: () => void;
+  /** Inside the "Your move" panel: no box and no heading of its own. */
+  bare?: boolean;
 }) {
   const source = useSource();
   const role = getIdentity().role;
@@ -134,10 +149,11 @@ function DecisionPanel({
   if (!awaiting && !canRun) return null;
 
   const mock = source === "mock";
-  const submit = async (decision: "approve" | "reject" | "escalate") => {
+  /** Records the decision. Resolves to false when nothing was recorded, so the hold button does not say "Approved". */
+  const submit = async (decision: "approve" | "reject" | "escalate"): Promise<boolean> => {
     if (!rationale.trim()) {
       setError(new Error("Write a reason first. It is recorded with your name and role."));
-      return;
+      return false;
     }
     setBusy(true);
     setError(null);
@@ -148,8 +164,10 @@ function DecisionPanel({
       });
       setDone(`${words(decision)} recorded.`);
       onChanged();
+      return true;
     } catch (e) {
       setError(e);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -172,10 +190,12 @@ function DecisionPanel({
   };
 
   return (
-    <div className="mt-4 rounded-lg border border-leaf-200 bg-leaf-50/60 p-4">
-      <p className="text-sm font-semibold text-leaf-900">
-        {awaiting ? "Malik's decision: approve this exact action?" : "Approved. Run the fix?"}
-      </p>
+    <div className={bare ? "" : "mt-4 rounded-lg border border-leaf-200 bg-leaf-50/60 p-4"}>
+      {!bare && (
+        <p className="text-sm font-semibold text-leaf-900">
+          {awaiting ? "Malik's decision: approve this exact action?" : "Approved. Run the fix?"}
+        </p>
+      )}
       {mock && <p className="mt-1 text-xs text-chai-700">Decisions need live data. Switch to Live in the top bar.</p>}
       {!mock && awaiting && !APPROVER_ROLES.includes(role) && (
         <p className="mt-1 text-xs text-stone-600">
@@ -189,19 +209,24 @@ function DecisionPanel({
             value={rationale}
             onChange={(e) => setRationale(e.target.value)}
             placeholder="Reason, recorded with your name, role and time"
+            aria-label="Reason for the decision"
             rows={2}
             disabled={mock || busy}
             className="mt-2 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm disabled:bg-stone-100"
           />
-          <div className="mt-2 flex flex-wrap gap-2">
-            <button
-              type="button"
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <HoldToConfirm
               disabled={mock || busy}
-              onClick={() => submit("approve")}
-              className="rounded-md bg-leaf-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-leaf-800 disabled:opacity-50"
+              onConfirm={() => submit("approve")}
+              icon={null}
+              duration={900}
+              confirmedLabel="Approved"
+              fillClassName="bg-leaf-900"
+              className="border border-leaf-900"
+              title="Press and hold to approve this exact action"
             >
-              Approve
-            </button>
+              Hold to approve
+            </HoldToConfirm>
             <button
               type="button"
               disabled={mock || busy}
@@ -298,7 +323,9 @@ function ActionBlock({
       <h3 className="mt-4 mb-2 text-sm font-semibold text-stone-800">Safety gates</h3>
       <GatesStrip action={action} />
       {!finished && <WhatIf incidentId={incidentId} actionId={action.id} />}
-      <DecisionPanel incidentId={incidentId} plan={plan} action={action} onChanged={onChanged} />
+      {pendingAction(plan)?.action.id === action.id && (
+        <DecisionAtTop what={pendingAction(plan)?.awaiting ? "Approve, reject or escalate this action" : "Run this fix"} />
+      )}
       <SendAgain incidentId={incidentId} plan={plan} action={action} onChanged={onChanged} />
     </div>
   );
@@ -397,13 +424,14 @@ export function PlanCard({
             ? "No plan. The incident was escalated to a human."
             : "No plan on this incident.";
     return (
-      <Card step="4" title="What fix is safe?">
+      <Card id="plan" step="4" title="What fix is safe?">
         <p className="text-sm text-stone-600">{why}</p>
       </Card>
     );
   }
   return (
     <Card
+      id="plan"
       step="4"
       title="What fix is safe?"
       aside={

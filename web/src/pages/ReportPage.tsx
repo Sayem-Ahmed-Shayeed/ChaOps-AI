@@ -64,7 +64,7 @@ export function ReportPage() {
       {report.loading && !report.data && <Loading what={`the report for ${id}`} />}
       {!report.data && report.error != null && <ErrorBox error={report.error} onRetry={report.reload} />}
       {report.data && (
-        <article className="rounded-xl border border-stone-200 bg-white px-8 py-6 shadow-sm print:border-0 print:px-0 print:shadow-none" lang={report.data.lang}>
+        <article className="rounded-[var(--radius-card)] border border-stone-200 bg-white px-8 py-6 print:border-0 print:px-0 print:shadow-none" lang={report.data.lang}>
           <Markdown text={report.data.markdown} />
         </article>
       )}

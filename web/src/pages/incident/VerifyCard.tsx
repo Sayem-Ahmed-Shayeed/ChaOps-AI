@@ -3,13 +3,13 @@
 
 import { useState } from "react";
 import { api, getIdentity } from "../../api";
-import { Badge, Card, ErrorBox, HonestyChip, Stat } from "../../components/ui";
+import { Badge, Card, DecisionAtTop, ErrorBox, HonestyChip, Stat } from "../../components/ui";
 import { OPERATOR_ROLES, useCommand } from "../../components/useCommand";
 import { useSource } from "../../data";
 import { bstDateTime, bstTime, burnX, percent, sentence, words } from "../../format";
 import type { Closure, IncidentStatus, Verification } from "../../types";
 
-function Check({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
+export function Check({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   return (
     <li className={`flex items-start gap-2 text-sm ${ok ? "text-leaf-900" : "text-red-800"}`}>
       <span aria-hidden="true" className="font-semibold">
@@ -20,7 +20,16 @@ function Check({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   );
 }
 
-function ClosePanel({ incidentId, onChanged }: { incidentId: string; onChanged: () => void }) {
+export function ClosePanel({
+  incidentId,
+  onChanged,
+  bare = false,
+}: {
+  incidentId: string;
+  onChanged: () => void;
+  /** Inside the "Your move" panel: no box and no heading of its own. */
+  bare?: boolean;
+}) {
   const source = useSource();
   const role = getIdentity().role;
   const [note, setNote] = useState("");
@@ -39,9 +48,9 @@ function ClosePanel({ incidentId, onChanged }: { incidentId: string; onChanged: 
   };
 
   return (
-    <div className="mt-4 rounded-lg border border-leaf-200 bg-leaf-50/60 p-4">
-      <p className="text-sm font-semibold text-leaf-900">Close the incident?</p>
-      <p className="mt-0.5 text-xs text-stone-600">A human closes it. The note and the error budget used are recorded.</p>
+    <div className={bare ? "" : "mt-4 rounded-lg border border-leaf-200 bg-leaf-50/60 p-4"}>
+      {!bare && <p className="text-sm font-semibold text-leaf-900">Close the incident?</p>}
+      {!bare && <p className="mt-0.5 text-xs text-stone-600">A human closes it. The note and the error budget used are recorded.</p>}
       {mock && <p className="mt-1 text-xs text-chai-700">Closing needs live data. Switch to Live in the top bar.</p>}
       {!mock && !OPERATOR_ROLES.includes(role) && (
         <p className="mt-1 text-xs text-stone-600">
@@ -53,6 +62,7 @@ function ClosePanel({ incidentId, onChanged }: { incidentId: string; onChanged: 
         value={note}
         onChange={(e) => setNote(e.target.value)}
         placeholder="Recovery note: what was done and what is left"
+        aria-label="Recovery note"
         rows={2}
         disabled={mock || busy}
         className="mt-2 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm disabled:bg-stone-100"
@@ -95,12 +105,15 @@ function ClosureBox({ closure, earlier = false }: { closure: Closure; earlier?: 
 export function VerifyCard({
   incidentId,
   status,
+  running,
   verification,
   closure,
   onChanged,
 }: {
   incidentId: string;
   status: IncidentStatus;
+  /** A fix of this plan is queued or running. EXECUTING alone also covers "approved, not run yet". */
+  running: boolean;
   verification: Verification | null;
   closure: Closure | null;
   onChanged: () => void;
@@ -109,11 +122,13 @@ export function VerifyCard({
   const current = closure != null && status === "RESOLVED";
   if (!verification) {
     const text =
-      status === "EXECUTING"
+      status === "EXECUTING" && running
         ? "The fix is running. The check starts when it finishes."
-        : "Nothing to check yet. The recovery is measured after a fix runs.";
+        : status === "EXECUTING"
+          ? "Approved. Nothing has run yet: press Run this fix once, at the top of the page."
+          : "Nothing to check yet. The recovery is measured after a fix runs.";
     return (
-      <Card step="5" title="Did it work?">
+      <Card id="verify" step="5" title="Did it work?">
         <p className="text-sm text-stone-600">{text}</p>
         {closure && <ClosureBox closure={closure} earlier={!current} />}
       </Card>
@@ -123,6 +138,7 @@ export function VerifyCard({
   const v = verification;
   return (
     <Card
+      id="verify"
       step="5"
       title="Did it work?"
       aside={
@@ -149,7 +165,7 @@ export function VerifyCard({
 
       {closure && <ClosureBox closure={closure} earlier={!current} />}
       {current ? null : status === "VERIFYING" && v.recovered ? (
-        <ClosePanel incidentId={incidentId} onChanged={onChanged} />
+        <DecisionAtTop what="Close the incident" />
       ) : !v.recovered ? (
         <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900">
           Not recovered, so it cannot be closed. The incident goes back to a human.

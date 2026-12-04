@@ -168,15 +168,15 @@ export function ScenarioRunner() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl text-leaf-950">Scenario runner</h1>
+        <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-stone-950 sm:text-[44px]">Scenario runner</h1>
         <p className="text-sm text-stone-600">
           Each run loads one file as a new, separate run. Sardar analyses it and opens an incident when users are hurt.
         </p>
       </div>
       {GROUPS.filter((g) => byGroup.has(g.part)).map((g) => (
-        <section key={g.part} className="rounded-xl border border-stone-200 bg-white shadow-sm">
-          <header className="border-b border-stone-100 px-5 py-3">
-            <h2 className="font-display text-lg text-leaf-900">{g.title}</h2>
+        <section key={g.part} className="rounded-[var(--radius-card)] border border-line bg-white">
+          <header className="px-6 pt-5 pb-3">
+            <h2 className="text-[17px] font-medium tracking-[-0.01em] text-stone-900">{g.title}</h2>
             <p className="text-xs text-stone-500">{g.note}</p>
           </header>
           {g.part === "agentic" ? (

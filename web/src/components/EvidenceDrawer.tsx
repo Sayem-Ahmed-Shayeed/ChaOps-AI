@@ -21,7 +21,7 @@ export function EvidenceDrawer({ runId, evidenceId, onClose }: { runId: string; 
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-leaf-950/30" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/40" onClick={onClose}>
       <aside
         className="flex h-full w-full max-w-lg flex-col bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
