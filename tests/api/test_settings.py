@@ -134,7 +134,7 @@ def test_the_reading_and_assumption_are_part_of_the_slo(client):
         ({"autonomy_default": "L9"}, "autonomy_default"),
         ({"autonomy_per_action": {"roll_back": "high"}}, "autonomy_per_action"),
         ({"kill_switch": "yes"}, "kill_switch"),
-        ({"telemetry_adapter": "live"}, "telemetry_adapter"),
+        ({"telemetry_adapter": "datadog"}, "telemetry_adapter"),
         ({"colour": "green"}, "colour"),
     ],
 )

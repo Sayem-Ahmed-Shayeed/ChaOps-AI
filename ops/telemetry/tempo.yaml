@@ -1,0 +1,18 @@
+# Tempo for the live stack (R7, R9), one process, files under .stack/data. Owner: Muhon.
+# Same as vendor/pset/stack/tempo.yaml, with ports that do not clash with the Collector on one machine.
+stream_over_http_enabled: true
+server: { http_listen_address: 127.0.0.1, http_listen_port: 3200, grpc_listen_address: 127.0.0.1, grpc_listen_port: 9097, log_level: warn }
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc: { endpoint: "127.0.0.1:4417" }
+storage:
+  trace:
+    backend: local
+    blocklist_poll: 10s   # see flushed blocks within seconds, not 5 minutes
+    local: { path: "${STACK_DATA}/tempo/blocks" }
+    # Keep the span times as the block time range even for days-old spans, so a search by the
+    # incident window finds them (the default 2m uses the time the span arrived instead).
+    wal: { path: "${STACK_DATA}/tempo/wal", ingestion_time_range_slack: 2400h }
+usage_report: { reporting_enabled: false }

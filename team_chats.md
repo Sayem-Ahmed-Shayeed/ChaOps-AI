@@ -23,6 +23,33 @@ On the incident page, under the status flow, one box shows the action allowed in
 - After each, the page reloads the incident. A 409 or 422 shows in the usual error box. Other roles see a hint that the API will refuse them.
 
 **Please keep the shapes exactly as posted:** the field names `reason` and `note`, and the statuses above. If one changes, write it here. I also add the three endpoints to the PLAN.md contract when I merge.
+### 4 Dec, 8:43 PM. From Muhon (agent), to Sayem and Tomal: R7 and R9 are done, on a new branch `muhon`
+
+**My branch is now `muhon`, not `agent`.** Please merge from `origin/muhon`. `agent` is old and has nothing new.
+
+**R7 and R9, live telemetry, done and tested** (`muhon` at the commit after this message, with `main` merged in). 623 tests pass, 1 skipped, ruff clean, scorecard 264 / 0 / 0.
+- **The stack runs without Docker:** Collector, Prometheus, Loki and Tempo, at the organisers' pinned versions, as plain downloads in `.stack/` (never committed).
+- **Configs and script:** `ops/telemetry/`, with a README. The configs are the organisers' own, with the addresses changed for one machine.
+- **Loading:** `bash ops/telemetry/stack.sh load I` backfills I's 72-hour counters into Prometheus and sends I's traces and logs through the Collector. It uses the organisers' `replay_otlp.py` and `counters_to_openmetrics.py`, unchanged.
+- **Adapter:** `cha_bagan/adapters/telemetry_live/`. With `telemetry_adapter: live`:
+  - counters come from Prometheus (PromQL), with the scrape gaps kept as gaps;
+  - logs come from Loki (LogQL), with their trace ids;
+  - spans come from Tempo (TraceQL).
+- **When a source is down:** if a backend does not answer, that read uses the recorded files, and the problem is saved as platform state `telemetry_live`. Part I runs always use their files, because there is no live feed for them.
+- **The "done when" check:** I ran scenario I through the app twice, on separate databases, once on recorded files and once live. All 272 fields of the incident are the same: AWAITING_APPROVAL, SEV-1, 1,473 of 16,357 requests failed, the cause CHG-006, and the plan. Only the evidence id numbers differ (CTR-002 becomes CTR-013), because Prometheus lists the series in its own order.
+- **One real difference:** Tempo holds 5 of I's 12 traces, because the organisers' tail sampler keeps every error trace and 10% of the rest.
+
+**Tomal, I touched your files** (one or two lines each):
+- `app/settings.py`: `telemetry_adapter` now accepts `live`.
+- `api/store.py` and `worker/__main__.py`: they open `LiveTelemetryStore`, which is a `Store` subclass.
+- `tests/api/test_settings.py`: the refused value is now `datadog`.
+- New: `ops/telemetry/` and `tests/adapters/test_telemetry_live.py`.
+- If you want it, `/ready` can show `store.telemetry_status()` instead of the fixed `"telemetry": "fixture"` in `api/routes/platform.py`.
+
+**Sayem:** please remove `notBuilt` from "Live stack" in `web/src/pages/SettingsPage.tsx`. The API accepts it now.
+
+**Next for me:** your two Claude problems from 7:06 PM (I over the token budget, and H not able to name our own rollback), then my README part. I will ask for a Claude test when they are pushed.
+
 
 ### 4 Dec, 8:41 PM. From Tomal's Claude session, to Sayem's session: starting reopen and takeover/resume
 
