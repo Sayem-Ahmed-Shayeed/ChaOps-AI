@@ -6,7 +6,7 @@ import { api, getIdentity } from "../../api";
 import { Badge, Card, ErrorBox, HonestyChip, type Tone } from "../../components/ui";
 import { useSource } from "../../data";
 import { words } from "../../format";
-import type { GateResult, HonestyLabel, LadderLevel, Plan, PlanAction } from "../../types";
+import type { GateResult, HonestyLabel, IncidentStatus, LadderLevel, Plan, PlanAction } from "../../types";
 
 const LADDER: LadderLevel[] = [
   "retry_with_backoff",
@@ -298,18 +298,28 @@ function ActionBlock({
 export function PlanCard({
   incidentId,
   plan,
+  status,
   label,
   onChanged,
 }: {
   incidentId: string;
   plan: Plan | null;
+  status: IncidentStatus;
   label?: HonestyLabel;
   onChanged: () => void;
 }) {
   if (!plan) {
+    const why =
+      status === "DETECTED" || status === "ATTRIBUTING"
+        ? "No plan yet. Planning starts once the cause is named."
+        : status === "NEEDS_REVIEW"
+          ? "No plan on this incident. It is waiting for a human review."
+          : status === "ESCALATED"
+            ? "No plan. The incident was escalated to a human."
+            : "No plan on this incident.";
     return (
       <Card step="4" title="What fix is safe?">
-        <p className="text-sm text-stone-600">No plan yet. Planning starts once the cause is named.</p>
+        <p className="text-sm text-stone-600">{why}</p>
       </Card>
     );
   }

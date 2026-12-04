@@ -1179,6 +1179,8 @@ Done when: `make test` is green, and the scorecard passes A to H on both reading
 
 Statement sections to read: 7, 20, scenarios Q and R in 21, and the AI questions in the FAQ (16).
 
+**Waiting in the web (from Sayem, 4 Dec, 3:25 PM).** With no API key on the laptop, every incident says "AI unavailable: claude adapter failed: TypeError". The fallback works, but the reason is unclear. Cause: `anthropic.Anthropic()` is created without a key, and the SDK raises `TypeError` ("Could not resolve authentication method") only at `messages.create`. The `except anthropic.AnthropicError` in `adapters/reasoning/claude.py` covers client creation only. Check `_api_key()` before creating the client, or catch that error, and raise `ReasoningUnavailable("no API key")` (section 8.7).
+
 By 4:00 PM:
 - [M] The Anthropic key working from `.env`. A spend limit set in the console.
 - [M] The `claude` adapter with the five read tools and `propose_attribution`, running on scenario A through a small fixture reader. It produces an attribution with evidence IDs.
@@ -1211,12 +1213,12 @@ For the judges, prepare one paragraph: which model, what it takes in, what it pr
 
 Statement sections to read: 9 to 12, 14A to 14C, 19, R7, R9, R11, R13 and R17 in section 18, and `pset_final/docs/FIXTURE_FORMAT.md`.
 
-**Waiting in the web (from Sayem, 4 Dec, 3:20 PM).** The web already calls each of these and shows the API's answer. Checked against `main` at `67c44a6`. In order:
+**Waiting in the web (from Sayem, 4 Dec, updated 3:25 PM).** The web already calls each of these and shows the API's answer. Checked by running A, B and F against `main` at `0746b03`. Done since 3:20: the trajectory endpoint, attribution, blast radius, severity and `metrics_path`. Still open, in order:
 1. `GET /observations?rule=counted` (section 7.1). Every user-visible count on the incident page sends it, for example "18 failed of 25,758" on B. Today it answers 404 "No exclusion rule has the id 'counted'".
-2. The pipeline past DETECTED: attribution, blast radius, plan and severity. Today every incident stays DETECTED and UNATTRIBUTED, so cards 2 to 4 of the incident page stay empty.
-3. `GET /incidents/{id}/trajectory` returning `[AgentStep]` (section 8.5). Today 404. The web shows "No step log from the API for this incident yet".
-4. `POST /incidents/{id}/approvals` and `POST /incidents/{id}/actions` (sections 7.1 and 7.2). The plan card's Approve, Reject, Escalate and "Run this fix once" buttons call them.
-5. `indicator.metrics_path` comes back null on A even though `MET-A1` exists. Check with Araf whose side computes it.
+2. The plan on the incident. The planner proposes `ACT-0001` (agent step 5 on A), but `plan` stays null, so card 4 and its approval buttons stay empty.
+3. `POST /incidents/{id}/approvals` and `POST /incidents/{id}/actions` (sections 7.1 and 7.2). The plan card's Approve, Reject, Escalate and "Run this fix once" buttons call them.
+4. On A the history writes `cause_declined` while `attribution.status` is `attributed`. One of the two is wrong.
+5. In the trajectory two steps have `step_no` 1 (the input check and the triage output). Number them in order. The web copes either way.
 6. The adapters. `PUT /settings` refuses `telemetry_adapter: live` and `remediation_adapter: git` (`_CHOICES` in `app/settings.py`), so the Settings page shows both as "not built yet". When the Git remediation adapter below lands, add `git` to `_CHOICES` and tell Sayem, who removes `notBuilt` in `web/src/pages/SettingsPage.tsx`. Live telemetry stays [N].
 
 By 4:00 PM:

@@ -64,8 +64,9 @@ export function CauseCard({
             {a.status === "declined" ? "Declined" : proven ? "Caused by" : "Correlated with (not proven)"}
           </Badge>
           <Badge tone="stone">by {a.produced_by === "ai" ? "Sardar (AI)" : a.produced_by}</Badge>
-          {a.rules_agree === true && <Badge tone="leaf">rules agree</Badge>}
-          {a.rules_agree === false && <Badge tone="amber">rules disagree</Badge>}
+          {/* When the rules produced the result, agreeing with themselves says nothing. */}
+          {a.produced_by !== "rules" && a.rules_agree === true && <Badge tone="leaf">rules agree</Badge>}
+          {a.produced_by !== "rules" && a.rules_agree === false && <Badge tone="amber">rules disagree</Badge>}
           <HonestyChip label={label} />
         </>
       }
