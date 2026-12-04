@@ -220,7 +220,7 @@ function DecisionPanel({
             </button>
           </div>
           <p className="mt-1 text-[11px] text-stone-500">
-            The approval covers hash <span className="font-mono">{action.action_hash}</span>. An edited plan needs a new
+            The approval covers hash <span className="font-mono break-all">{action.action_hash}</span>. An edited plan needs a new
             approval.
           </p>
         </>
@@ -299,6 +299,77 @@ function ActionBlock({
       <GatesStrip action={action} />
       {!finished && <WhatIf incidentId={incidentId} actionId={action.id} />}
       <DecisionPanel incidentId={incidentId} plan={plan} action={action} onChanged={onChanged} />
+      <SendAgain incidentId={incidentId} plan={plan} action={action} onChanged={onChanged} />
+    </div>
+  );
+}
+
+// States in which this action's idempotency key has already been used.
+const SENT: ActionState[] = ["queued", "executing", "executed", "failed", "compensated"];
+
+/** R5 on screen: send the exact same request again, with the same key. The server answers from its record. */
+function SendAgain({
+  incidentId,
+  plan,
+  action,
+  onChanged,
+}: {
+  incidentId: string;
+  plan: Plan;
+  action: PlanAction;
+  onChanged: () => void;
+}) {
+  const source = useSource();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [answer, setAnswer] = useState<{ state: string; replayed?: boolean } | null>(null);
+  if (!SENT.includes(action.state) || source === "mock") return null;
+
+  const again = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setAnswer(
+        await api<{ state: string; replayed?: boolean }>(`/incidents/${encodeURIComponent(incidentId)}/actions`, {
+          method: "POST",
+          body: { plan_id: plan.id, action_id: action.id, idempotency_key: action.idempotency_key },
+        }),
+      );
+      onChanged();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 rounded-lg border border-stone-200 bg-stone-50 p-4">
+      <p className="text-sm font-semibold text-stone-800">Sent twice by mistake?</p>
+      <p className="mt-1 text-xs text-stone-600">
+        Sends this exact request again, with the same key{" "}
+        <span className="font-mono break-all">{action.idempotency_key}</span>. The fix must not run a second time.
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={again}
+        className="mt-2 rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-100 disabled:opacity-50"
+      >
+        {busy ? "Sending…" : "Send the same request again"}
+      </button>
+      {answer && (
+        <p className="mt-2 text-sm text-leaf-800">
+          {answer.replayed
+            ? `Replayed, nothing ran again. The server answered from its record (state: ${words(answer.state)}), and the timeline shows "Action replayed".`
+            : `The server answered: ${words(answer.state)}.`}
+        </p>
+      )}
+      {error != null && (
+        <div className="mt-2">
+          <ErrorBox error={error} />
+        </div>
+      )}
     </div>
   );
 }

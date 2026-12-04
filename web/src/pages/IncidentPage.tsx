@@ -73,7 +73,7 @@ export function IncidentPage() {
 
         <ExplainCard incidentId={inc.id} version={`${inc.status}|${inc.version}`} />
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
             <IndicatorCard indicator={inc.indicator} label={inc.labels.indicator} onEvidence={setEvidenceId} />
             <BurnCard burn={inc.burn} />
