@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../api.dart';
-import '../models.dart';
-import '../strings.dart';
-import 'attempt.dart';
+import '../../api.dart';
+import '../../models.dart';
+import '../../shared/attempt.dart';
+import '../../strings.dart';
 
 /// Answer a notification: the author's answer to a question, or an acknowledgement of anything else.
 class ReplyBox extends StatefulWidget {

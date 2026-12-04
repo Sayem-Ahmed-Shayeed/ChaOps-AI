@@ -16,7 +16,16 @@ The API checks the role on every request. In Settings you set the API address, y
 
 ## Code
 
-`lib/` is split by job: `config.dart` (settings), `api.dart` (the endpoints), `models.dart` (the JSON it reads), `strings.dart` (English and Bangla), `screens/` (inbox, alert, settings) and `widgets/` (the incident panel, the decision panel, hold to confirm, reply, ask the author). The tests in `test/` cover the JSON, the hold button, and the whole approve-then-run flow against a fake API.
+`lib/` is split by feature. At the top: `config.dart` (settings), `api.dart` (the endpoints), `models.dart` (the JSON it reads) and `strings.dart` (English and Bangla).
+
+- `features/inbox/`: the screen, the pine "waiting for you" header, one message tile.
+- `features/alert/`: the screen, the live panel (the error rate), the cause, the decision panel with hold to confirm, the outcome line, the message with its reply, ask the author.
+- `features/settings/`: the settings screen.
+- `shared/`: small widgets more than one feature uses (labels, the kind chip, empty, loading and error states).
+- `theme/`: the web app's colours (pine, leaf, chai, red), light and dark. The app follows the system's dark mode.
+- `motion/`: three LIGHT recipes copied from the reel-inspiration motion library (count-up, reveal, tokens). Every one stops under the system's reduce-motion setting. The hold to approve keeps its full 1.2 s even then.
+
+The tests in `test/` cover the JSON, the hold button (also with animations off), the whole approve-then-run flow against a fake API, the inbox order and its empty and error states, and the alert in Bangla on a phone-sized dark screen.
 
 ```bash
 cd phone

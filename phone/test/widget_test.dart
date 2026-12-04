@@ -1,5 +1,5 @@
 import 'package:chaops_oncall/models.dart';
-import 'package:chaops_oncall/widgets/hold_to_confirm.dart';
+import 'package:chaops_oncall/features/alert/hold_to_confirm.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

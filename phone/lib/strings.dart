@@ -3,6 +3,18 @@ import 'config.dart';
 /// The phone's words in English and Bangla. Texts that come from the API are shown as they are.
 String tr(String key) => (settings.lang == 'bn' ? _bn : _en)[key] ?? _en[key] ?? key;
 
+/// How long ago [at] was, in the phone's language: "just now", "4 min ago", "2 h ago".
+String ago(DateTime at, {DateTime? now}) {
+  final age = (now ?? DateTime.now()).difference(at);
+  final (key, n) = switch (age) {
+    _ when age.inMinutes < 1 => ('age.now', 0),
+    _ when age.inHours < 1 => ('age.min', age.inMinutes),
+    _ when age.inDays < 1 => ('age.h', age.inHours),
+    _ => ('age.d', age.inDays),
+  };
+  return tr(key).replaceAll('{n}', '$n');
+}
+
 const _en = {
   'app': 'Sardar on call',
   'empty': 'Nothing needs you right now. Sardar writes here when an incident waits for a person.',
@@ -47,6 +59,25 @@ const _en = {
   'language': 'Language',
   'save': 'Save',
   'incident': 'Incident',
+  'nothing_waits': 'Nothing waits for you',
+  'every': 'every 5 seconds',
+  'earlier': 'Answered and earlier',
+  'empty_title': 'All quiet',
+  'pull_hint': 'Pull down to check now.',
+  'loading': 'Checking for messages…',
+  'retry': 'Try again',
+  'open_settings': 'Open Settings',
+  'loading_incident': 'Loading the incident…',
+  'incident_unreachable': 'Cannot load this incident. Check the API, then try again.',
+  'hold_hint': 'Keep your finger on it until it fills. A tap does nothing.',
+  'executed': 'The fix ran once. Sardar is checking the recovery.',
+  'message': 'Message',
+  'reply': 'Reply',
+  'role_hint': 'The SRE on call and platform engineers can approve and run fixes.',
+  'age.now': 'just now',
+  'age.min': '{n} min ago',
+  'age.h': '{n} h ago',
+  'age.d': '{n} d ago',
 };
 
 const _bn = {
@@ -93,4 +124,23 @@ const _bn = {
   'language': 'ভাষা',
   'save': 'সংরক্ষণ',
   'incident': 'ইনসিডেন্ট',
+  'nothing_waits': 'আপনার অপেক্ষায় কিছু নেই',
+  'every': 'প্রতি ৫ সেকেন্ডে',
+  'earlier': 'উত্তর দেওয়া ও আগের',
+  'empty_title': 'সব শান্ত',
+  'pull_hint': 'এখনই দেখতে নিচে টানুন।',
+  'loading': 'বার্তা দেখা হচ্ছে…',
+  'retry': 'আবার চেষ্টা করুন',
+  'open_settings': 'সেটিংস খুলুন',
+  'loading_incident': 'ইনসিডেন্ট লোড হচ্ছে…',
+  'incident_unreachable': 'ইনসিডেন্টটি লোড করা যাচ্ছে না। API দেখে আবার চেষ্টা করুন।',
+  'hold_hint': 'পূর্ণ না হওয়া পর্যন্ত আঙুল চেপে রাখুন। শুধু ছুঁলে কিছু হবে না।',
+  'executed': 'সমাধানটি একবার চলেছে। সর্দার সেরে ওঠা যাচাই করছে।',
+  'message': 'বার্তা',
+  'reply': 'উত্তর দিন',
+  'role_hint': 'অন-কল SRE ও প্ল্যাটফর্ম ইঞ্জিনিয়াররা সমাধান অনুমোদন ও চালাতে পারেন।',
+  'age.now': 'এইমাত্র',
+  'age.min': '{n} মিনিট আগে',
+  'age.h': '{n} ঘণ্টা আগে',
+  'age.d': '{n} দিন আগে',
 };

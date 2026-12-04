@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../api.dart';
-import '../config.dart';
-import '../models.dart';
-import '../strings.dart';
-import 'attempt.dart';
+import '../../api.dart';
+import '../../config.dart';
+import '../../models.dart';
+import '../../shared/attempt.dart';
+import '../../strings.dart';
 
 /// "Ask the author": Sardar drafts the question to the person who made the change (signature move 8).
 class AskAuthorBox extends StatefulWidget {
@@ -30,11 +30,16 @@ class _AskAuthorBoxState extends State<AskAuthorBox> with Attempt {
   @override
   Widget build(BuildContext context) {
     return ExpansionTile(
-      title: Text('${tr('ask_author')}: ${widget.cause.author}'),
+      leading: const Icon(Icons.mail_outline),
+      title: Text(tr('ask_author'), style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text('${widget.cause.author}'),
+      shape: const Border(),
+      collapsedShape: const Border(),
       childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(tr('ask_about')),
+        const SizedBox(height: 10),
         TextField(
           controller: _message,
           enabled: !busy && done == null,

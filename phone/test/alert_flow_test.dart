@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:chaops_oncall/api.dart';
 import 'package:chaops_oncall/models.dart';
-import 'package:chaops_oncall/screens/alert_screen.dart';
+import 'package:chaops_oncall/features/alert/alert_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;

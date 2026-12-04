@@ -27,8 +27,20 @@ mixin Attempt<T extends StatefulWidget> on State<T> {
   /// The outcome line under a panel's buttons.
   Widget outcome(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    if (error != null) return Text(error!, style: TextStyle(color: scheme.error));
-    if (done != null) return Text(done!, style: TextStyle(color: scheme.primary));
-    return const SizedBox.shrink();
+    final (text, icon, color) = error != null
+        ? (error!, Icons.error_outline, scheme.error)
+        : (done ?? '', Icons.check_circle_outline, scheme.secondary);
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 8,
+        children: [
+          Icon(icon, size: 18, color: color),
+          Expanded(child: Text(text, style: TextStyle(color: color))),
+        ],
+      ),
+    );
   }
 }

@@ -4,8 +4,9 @@
 import 'package:flutter/material.dart';
 
 import 'config.dart';
-import 'screens/inbox_screen.dart';
+import 'features/inbox/inbox_screen.dart';
 import 'strings.dart';
+import 'theme/app_theme.dart';
 
 void main() => runApp(const OnCallApp());
 
@@ -19,7 +20,9 @@ class OnCallApp extends StatelessWidget {
       builder: (context, _) => MaterialApp(
         title: tr('app'),
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2F6B3A))),
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: ThemeMode.system,
         home: const InboxScreen(),
       ),
     );
