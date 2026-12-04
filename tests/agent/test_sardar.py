@@ -16,7 +16,7 @@ from cha_bagan.core.gates import GateContext
 from cha_bagan.core.models import AttributionStatus, Reading, Wording
 from cha_bagan.core.ports import ReasoningRequest, ReasoningUnavailable
 
-from .conftest import INCIDENT, ScriptedReasoning, happy_script
+from .conftest import INCIDENT, ScriptedReasoning, attribution_a, happy_script
 
 
 class Down:
@@ -184,3 +184,65 @@ def test_scenario_r_scorecard_checks_all_pass():
     checks = scenario_r_checks()
     assert len(checks) >= 9
     assert all(ok for _, ok, _ in checks), [c for c in checks if not c[1]]
+
+
+# --------------------------------------------------------------------------- scenario H: our own earlier fix is the cause
+
+
+def _input_h():
+    from cha_bagan.adapters.fixtures.part1 import load_part1
+    from cha_bagan.paths import fixtures_dir
+
+    run = load_part1(fixtures_dir() / "corrected" / "scenario-H.compact.json", "RUN-H")
+    return SardarInput(
+        incident_id="INC-0003",
+        run_id="RUN-H",
+        summary="the remediation failed",
+        evidence=run.evidence,
+        scenario_now=run.run.window_end,
+        reading=Reading.CORRECTED,
+        safety=load_slo().safety,
+        directory=run.directory,
+        context=dict(run.run.context or {}),
+    )
+
+
+def test_scenario_h_names_the_platforms_own_rollback_as_the_cause(agent_config):
+    result = run_sardar(_input_h(), replace(agent_config, reasoning=ReasoningConfig(adapter="rules")))
+    cause = result.attribution.cause
+    assert cause is not None, result.outcome.reason
+    assert cause.change_event.startswith("roll_back@") and cause.author_kind.value == "ours"
+    assert (cause.previous_value, cause.current_value) == ("20", "0")
+    assert not any(d.verdict == "reject" for s in result.steps for d in s.guardrail_decisions)
+
+
+def test_a_platform_action_with_other_values_is_rejected(agent_config):
+    from cha_bagan.core.agent import AgentContext, attribution_from_args, platform_actions
+    from cha_bagan.core.models import ProducedBy
+
+    data = _input_h()
+    ctx = AgentContext("INC-0003", "RUN-H", "x", data.evidence, safety=data.safety, run_context=data.context)
+    [action] = platform_actions(ctx)
+    args = attribution_a(
+        "INC-0003",
+        failure_mode="no_healthy_upstream",
+        cause={
+            "object_kind": "DestinationRule",
+            "object_name": "ledger-service",
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "20",
+            "current_value": "5",  # the platform applied 0, not 5
+            "change_ref": action["id"],
+            "revision_ids": [],
+        },
+        evidence={"metrics": ["MET-H3"], "logs": ["LOG-H1"], "spans": ["SPN-H1"], "revisions": []},
+        distinguishing_signal=None,
+    )
+    attribution, violations = attribution_from_args(args, ctx, data.scenario_now, ProducedBy.AI)
+    assert attribution is None and any("do not match" in v for v in violations)
+
+
+def test_without_the_run_context_a_platform_action_is_unknown(agent_config):
+    data = replace(_input_h(), context={})
+    result = run_sardar(data, replace(agent_config, reasoning=ReasoningConfig(adapter="rules")))
+    assert result.outcome.status == "needs_review"  # never accepted on the model's word alone

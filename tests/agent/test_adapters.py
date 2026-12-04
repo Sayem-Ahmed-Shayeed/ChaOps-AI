@@ -10,7 +10,13 @@ import httpx2
 import pytest
 
 from cha_bagan.adapters.reasoning import make_reasoning
-from cha_bagan.adapters.reasoning.claude import ClaudeReasoning, to_anthropic_messages
+from cha_bagan.adapters.reasoning.claude import (
+    NON_STRICT_TOOLS,
+    ClaudeReasoning,
+    effort_for,
+    to_anthropic_messages,
+    to_anthropic_tools,
+)
 from cha_bagan.adapters.reasoning.fault import FaultReasoning
 from cha_bagan.adapters.reasoning.rules import RulesContext, RulesReasoning
 from cha_bagan.core.agent import tool_specs
@@ -67,7 +73,7 @@ def test_every_tool_schema_is_strict(agent_config):
         _all_objects_strict(spec.input_schema, spec.name)
 
 
-def test_request_uses_strict_tools_and_no_sampling_params(agent_config):
+def test_request_uses_strict_read_tools_and_no_sampling_params(agent_config):
     thinking = SimpleNamespace(type="thinking", thinking="", signature="sig")
     messages = FakeMessages([fake_response(thinking, tool_use("get_trace", {"trace_id": "tr-a01"}))])
     reply = claude_with(messages).complete(
@@ -80,11 +86,53 @@ def test_request_uses_strict_tools_and_no_sampling_params(agent_config):
     )
     sent = messages.kwargs[0]
     assert sent["model"] == "claude-haiku-5-5"
-    assert all(t["strict"] is True for t in sent["tools"])
+    assert all(t["strict"] is True for t in sent["tools"] if t["name"] not in NON_STRICT_TOOLS)
+    assert sent["output_config"] == {"effort": "low"}  # triage
     assert not {"temperature", "top_p", "top_k", "tool_choice"} & set(sent)
     assert reply.tool_calls[0].name == "get_trace" and reply.tool_calls[0].arguments == {"trace_id": "tr-a01"}
     assert (reply.tokens_in, reply.tokens_out) == (1200, 300)
     assert reply.raw[0] is thinking  # kept unchanged for the next turn
+
+
+def test_the_large_proposal_tools_are_sent_non_strict(agent_config):
+    """With them strict the API answers 400 "The compiled grammar is too large" (seen live by Sayem)."""
+    sent = {t["name"]: t["strict"] for t in to_anthropic_tools(tool_specs(agent_config.tools))}
+    assert sent["propose_attribution"] is False and sent["propose_plan"] is False
+    assert all(strict for name, strict in sent.items() if name not in NON_STRICT_TOOLS)
+
+
+def test_non_strict_proposals_are_still_checked_against_their_schema(ctx_a, run):
+    from .conftest import call_reply, happy_script
+
+    script = happy_script()
+    broken = {k: v for k, v in attribution_a().items() if k != "evidence"}  # a required key missing
+    script[AgentRole.ATTRIBUTION].insert(1, call_reply(("propose_attribution", {**broken, "confidence": "97%"})))
+    outcome = run(ctx_a, ScriptedReasoning(script))
+    rejected = [d for s in outcome.steps for d in s.guardrail_decisions if d.verdict == "reject"]
+    assert rejected and rejected[0].layer.value in ("tool", "output")
+    assert outcome.attribution.cause.change_event == "a41f9c2"  # the corrected call that followed was accepted
+
+
+@pytest.mark.parametrize(
+    ("role", "effort"),
+    [("triage", "low"), ("attribution", "medium"), ("planner", "medium"), ("verifier", "low")],
+)
+def test_effort_follows_the_role(role, effort):
+    assert effort_for(f"[role:{role}]\nYou are Sardar") == effort
+    assert effort_for("") == "medium"
+
+
+def test_a_400_says_what_the_provider_objected_to():
+    error = anthropic.BadRequestError(
+        "The compiled grammar is too large, which would cause performance issues.",
+        response=httpx2.Response(400, request=httpx2.Request("POST", "https://x")),
+        body=None,
+    )
+    with pytest.raises(ReasoningUnavailable) as caught:
+        claude_with(FakeMessages(error=error)).complete(
+            ReasoningRequest(system="x", messages=[{"role": "user", "content": "go"}])
+        )
+    assert "compiled grammar is too large" in str(caught.value)
 
 
 def test_conversation_passes_raw_blocks_back_and_groups_tool_results():

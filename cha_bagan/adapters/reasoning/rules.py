@@ -59,8 +59,9 @@ def attribution_to_args(attribution: Attribution, incident_id: str, evidence: Ev
             revision_ids = [
                 r.id for r in evidence.revisions if r.commit_sha == cause.change_event and r.field == cause.field
             ]
-        if not revision_ids and cause.change_event:
+        if not revision_ids and cause.change_event and cause.change_event in evidence.ids():
             revision_ids = [cause.change_event]  # Part II: the change event is the record
+        # A fix the platform applied itself ("roll_back@<at>") is no evidence record: it is cited by change_ref only
         raw_cause = {
             "object_kind": cause.object_kind,
             "object_name": cause.object_name,

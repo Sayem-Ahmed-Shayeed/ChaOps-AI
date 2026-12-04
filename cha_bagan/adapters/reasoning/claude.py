@@ -1,7 +1,12 @@
 """Claude adapter for the Reasoning port (PLAN.md section 8.2). Owner: Muhon.
 
-- Model `claude-haiku-5-5` (config/agent.yaml), strict tools, no temperature, top_p or top_k.
-- Every tool: "strict": True, and "additionalProperties": False in its input_schema.
+- Model `claude-haiku-5-5` (config/agent.yaml), no temperature, top_p or top_k.
+- The read tools are sent with "strict": True. The two proposal tools (propose_attribution, propose_plan)
+  are sent with "strict": False: with them strict the API refuses the request ("The compiled grammar is
+  too large"). Every schema still has "additionalProperties": False, and the output guardrail checks
+  their arguments against the same schema, so nothing unchecked gets through.
+- Effort per role: low for triage and the verifier (short summaries), medium for attribution and the
+  planner. Each role is its own conversation, so the level never changes inside one.
 - The whole response.content list goes back as the assistant turn, unchanged and with its
   thinking blocks (kept in ReasoningReply.raw). One tool_result per tool_use, all in the next user turn.
 - usage.input_tokens and usage.output_tokens are recorded.
@@ -22,6 +27,8 @@ from cha_bagan.paths import REPO_ROOT
 
 MAX_TOKENS = 8000
 EFFORT = "medium"  # Haiku 5.5's own default, set explicitly so a model change does not change it silently
+ROLE_EFFORT = {"triage": "low", "verifier": "low"}  # fewer thinking tokens where the answer is a short summary
+NON_STRICT_TOOLS = frozenset({"propose_attribution", "propose_plan"})  # too large for one strict grammar
 _PLACEHOLDERS = {"", "CHANGE_ME", "your-api-key"}
 
 
@@ -52,8 +59,21 @@ def _api_key() -> str | None:
 
 def to_anthropic_tools(specs: list[ToolSpec]) -> list[dict[str, Any]]:
     return [
-        {"name": s.name, "description": s.description, "input_schema": s.input_schema, "strict": True} for s in specs
+        {
+            "name": s.name,
+            "description": s.description,
+            "input_schema": s.input_schema,
+            "strict": s.name not in NON_STRICT_TOOLS,
+        }
+        for s in specs
     ]
+
+
+def effort_for(system: str) -> str:
+    """The effort level for the role named on the system prompt's first line: "[role:triage]"."""
+    first = system.splitlines()[0] if system else ""
+    role = first.strip().strip("[]").partition(":")[2]
+    return ROLE_EFFORT.get(role, EFFORT)
 
 
 def to_anthropic_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -167,7 +187,7 @@ class ClaudeReasoning:
                 system=request.system,
                 tools=to_anthropic_tools(request.tools),
                 messages=to_anthropic_messages(request.messages),
-                output_config={"effort": EFFORT},
+                output_config={"effort": effort_for(request.system)},
             )
         except anthropic.APITimeoutError:
             self._failed()
@@ -180,7 +200,10 @@ class ClaudeReasoning:
             raise ReasoningUnavailable("the API key was rejected (check .env)") from None
         except anthropic.APIStatusError as exc:
             self._failed()
-            raise ReasoningUnavailable(f"provider error {exc.status_code} ({type(exc).__name__})") from None
+            detail = ""
+            if exc.status_code == 400:  # the provider's own words say what to fix; they never contain the key
+                detail = ": " + " ".join(str(getattr(exc, "message", "")).split())[:200]
+            raise ReasoningUnavailable(f"provider error {exc.status_code} ({type(exc).__name__}){detail}") from None
         except anthropic.APIConnectionError:
             self._failed()
             raise ReasoningUnavailable("could not reach the provider") from None

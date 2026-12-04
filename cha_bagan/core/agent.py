@@ -91,6 +91,25 @@ class AgentContext:
     actions_this_hour: int = 0  # executed actions across the platform in the last hour
     human_principals: list[str] | None = None  # from the run, when it lists them
     prior_corrections: list[Correction] = dfield(default_factory=list)  # stored operator decisions (R14)
+    run_context: dict[str, Any] = dfield(default_factory=dict)  # the run's own context: remediation_attempt, services
+
+
+PLATFORM_ACTOR = "cha-bagan-ops"  # the identity our own actions are recorded under
+
+
+def platform_actions(ctx: AgentContext) -> list[dict[str, Any]]:
+    """Fixes the platform itself already applied in this run (run context `remediation_attempt`).
+
+    Each gets the reference the Brain uses for it: "<action>@<at>", for example "roll_back@2026-12-03T02:02:00+06:00".
+    """
+    raw = ctx.run_context.get("remediation_attempt")
+    attempts = raw if isinstance(raw, list) else [raw] if isinstance(raw, Mapping) else []
+    out = []
+    for attempt in attempts:
+        if not isinstance(attempt, Mapping) or not attempt.get("at") or "/" not in str(attempt.get("target", "")):
+            continue
+        out.append({**attempt, "id": f"{attempt.get('action', 'action')}@{attempt['at']}"})
+    return out
 
 
 # --------------------------------------------------------------------------- tool definitions (PLAN.md section 8.3)
@@ -298,6 +317,17 @@ def evidence_toolbox(ctx: AgentContext, tools: ToolsConfig, now: Callable[[], da
                 }
                 for c in sorted(changes, key=lambda c: c.at, reverse=True)[:30]
             ],
+            "platform_actions": [
+                {
+                    "id": a["id"],
+                    "at": str(a["at"]),
+                    "action": a.get("action"),
+                    "target": a.get("target"),
+                    "applied_value": a.get("applied_value"),
+                    "note": g.wrap_untrusted(a["id"], str(a.get("note") or "")),
+                }
+                for a in platform_actions(ctx)
+            ],
         }
 
     def get_revision(args: dict[str, Any]) -> Any:
@@ -498,7 +528,10 @@ def attribution_from_args(
         cited_ids = set(raw_cause.get("revision_ids") or [])
         if raw_cause.get("change_ref"):
             cited_ids.add(raw_cause["change_ref"])
-        if cited_ids & set(revisions):
+        action = next((a for a in platform_actions(ctx) if a["id"] == raw_cause.get("change_ref")), None)
+        if action is not None:
+            cause, problems = _cause_from_platform_action(raw_cause, action, ctx, now)
+        elif cited_ids & set(revisions):
             cause, problems = _cause_from_revisions(
                 raw_cause, [revisions[i] for i in cited_ids if i in revisions], ctx, now
             )
@@ -589,6 +622,52 @@ def _cause_from_revisions(
         message=main.message,
         is_emergency=main.is_emergency,
         fields=[CauseField(r.field, r.previous_value, r.current_value, r.id) for r in same_commit],
+    ), []
+
+
+def _cause_from_platform_action(
+    raw_cause: Mapping[str, Any], action: Mapping[str, Any], ctx: AgentContext, now: datetime
+) -> tuple[Cause | None, list[str]]:
+    """The cause is a fix the platform already applied (scenario H's shape). Checked against the run's record of it."""
+    target = f"{raw_cause['object_kind']}/{raw_cause['object_name']}"
+    if target != str(action.get("target")):
+        return None, [f"{action['id']} changed {action.get('target')}, not {target}"]
+    applied = action.get("applied_value")
+    applied = None if applied is None else str(applied)
+    earlier = sorted(
+        (r for r in ctx.evidence.revisions if _object_ref(r) == target),
+        key=lambda r: r.synced_at or r.merged_at or r.committed_at,
+    )
+    last = earlier[-1] if earlier else None
+    if last is not None and raw_cause["field"] != last.field:
+        return None, [f"{action['id']} acted on {last.field}, not {raw_cause['field']}"]
+    problems = _values_problem(
+        raw_cause, action["id"], last.current_value if last else raw_cause.get("previous_value"), applied
+    )
+    if problems:
+        return None, problems
+    try:
+        at = datetime.fromisoformat(str(action["at"]))
+    except ValueError:
+        return None, [f"{action['id']} has no readable time"]
+    note = str(action.get("note") or "")
+    return Cause(
+        object_kind=raw_cause["object_kind"],
+        object_name=raw_cause["object_name"],
+        field=raw_cause["field"],
+        previous_value=raw_cause.get("previous_value"),
+        current_value=applied,
+        change_event=action["id"],
+        author=PLATFORM_ACTOR,
+        author_kind=AuthorKind.OURS,
+        changed_at=at,
+        synced_at=at,
+        age_minutes=round((now - at).total_seconds() / 60, 1),
+        message=f"{action.get('action', 'action')} by the platform" + (f": {note}" if note else ""),
+        is_emergency=False,
+        fields=[
+            CauseField(raw_cause["field"], raw_cause.get("previous_value"), applied, None, "applied by the platform")
+        ],
     ), []
 
 
@@ -775,6 +854,7 @@ class _Run:
             from .attribution72h import change_views
 
             targets |= {f"{v.kind}/{v.name}" for v in change_views(self.ctx.evidence.changes) if v.writes}
+        targets |= {str(a["target"]) for a in platform_actions(self.ctx)}
         return targets
 
     # ---- guardrail chains

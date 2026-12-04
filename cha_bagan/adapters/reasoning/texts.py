@@ -94,6 +94,104 @@ _LADDER = {
 }
 
 
+# Codes shown to a person. English keeps the readable form; Bangla gets a word. Unknown codes stay as written.
+_LABELS: dict[str, dict[str, str]] = {
+    "en": {
+        "DETECTED": "detected",
+        "ATTRIBUTING": "finding the cause",
+        "ATTRIBUTED": "cause found",
+        "NEEDS_REVIEW": "needs review",
+        "PLANNING": "planning",
+        "AWAITING_APPROVAL": "awaiting approval",
+        "EXECUTING": "running the fix",
+        "VERIFYING": "verifying",
+        "RESOLVED": "resolved",
+        "ESCALATED": "escalated",
+        "corrected": "corrected statement",
+        "part1": "statement as first written",
+        "UNATTRIBUTED": "not assessed",
+        "pass": "pass",
+        "hold": "hold",
+        "refuse": "refuse",
+        "idempotent": "idempotent",
+        "non_idempotent": "not idempotent",
+        "irreversible": "irreversible",
+        "victim": "victim",
+        "constrained": "constrained",
+        "affected": "affected",
+        "unaffected": "unaffected",
+        "off_path": "off the request path",
+    },
+    "bn": {
+        "DETECTED": "শনাক্ত",
+        "ATTRIBUTING": "কারণ খোঁজা হচ্ছে",
+        "ATTRIBUTED": "কারণ পাওয়া গেছে",
+        "NEEDS_REVIEW": "পর্যালোচনা প্রয়োজন",
+        "PLANNING": "পরিকল্পনা চলছে",
+        "AWAITING_APPROVAL": "অনুমোদনের অপেক্ষায়",
+        "EXECUTING": "সমাধান চালানো হচ্ছে",
+        "VERIFYING": "যাচাই চলছে",
+        "RESOLVED": "সমাধান হয়েছে",
+        "ESCALATED": "এসকেলেট করা হয়েছে",
+        "corrected": "সংশোধিত বিবরণ",
+        "part1": "প্রথম লেখা বিবরণ",
+        "UNATTRIBUTED": "মূল্যায়ন হয়নি",
+        "pass": "পাস",
+        "hold": "অপেক্ষা",
+        "refuse": "প্রত্যাখ্যান",
+        "idempotent": "পুনরাবৃত্তিতে নিরাপদ",
+        "non_idempotent": "পুনরাবৃত্তিতে নিরাপদ নয়",
+        "irreversible": "ফেরানো যায় না",
+        "victim": "ভুক্তভোগী",
+        "constrained": "সীমাবদ্ধ",
+        "affected": "প্রভাবিত",
+        "unaffected": "অপ্রভাবিত",
+        "off_path": "অনুরোধের পথের বাইরে",
+        "pool_overflow": "কানেকশন পুল উপচে পড়া",
+        "no_healthy_upstream": "সুস্থ আপস্ট্রিম নেই",
+        "retry_exhausted": "পুনরায় চেষ্টা শেষ",
+        "connection_termination": "সংযোগ বিচ্ছিন্ন",
+        "upstream_error": "আপস্ট্রিমের নিজস্ব ত্রুটি",
+        "rate_limited": "রেট লিমিট",
+        "timeout": "টাইমআউট",
+        "canary_failure": "ক্যানারি ব্যর্থ",
+        "pod_crash": "পড ক্র্যাশ",
+        "unknown": "অজানা",
+    },
+}
+
+# The Brain's and the agent's fixed sentences. Anything else is shown as written, never machine-guessed.
+_PHRASES_BN = {
+    "why the change was made": "পরিবর্তনটি কেন করা হয়েছিল",
+    "why the container keeps crashing": "কন্টেইনারটি কেন বারবার ক্র্যাশ করছে",
+    "why the cap was applied during the freeze": "ফ্রিজের সময় সীমাটি কেন বসানো হয়েছিল",
+    "Part I rows carry no request id, so retry attempts cannot be linked to their user request": (
+        "Part I-এর সারিতে request id নেই, তাই পুনরায় চেষ্টাগুলোকে মূল ব্যবহারকারী-অনুরোধের সাথে মেলানো যায় না"
+    ),
+    "no metric from this run supports the cause": "এই রানের কোনো মেট্রিক কারণটিকে সমর্থন করে না",
+    "no log line from this run supports the cause": "এই রানের কোনো লগ লাইন কারণটিকে সমর্থন করে না",
+    "no span from this run supports the cause": "এই রানের কোনো স্প্যান কারণটিকে সমর্থন করে না",
+    "evidence is insufficient": "প্রমাণ যথেষ্ট নয়",
+}
+
+
+def label(code: Any, lang: str = "en") -> str:
+    """A readable word for a code such as NEEDS_REVIEW or corrected. Codes we do not know stay as written."""
+    value = getattr(code, "value", code)
+    if value is None:
+        return "—"
+    return _LABELS[_lang(lang)].get(str(value), _LABELS["en"].get(str(value), str(value)))
+
+
+def phrase(text: str, lang: str = "en") -> str:
+    """A known fixed sentence in the reader's language; any other text exactly as the source wrote it."""
+    return _PHRASES_BN.get(text, text) if lang == "bn" else text
+
+
+def phrases(items: list[str], lang: str = "en") -> str:
+    return "; ".join(phrase(i, lang) for i in items)
+
+
 def _lang(lang: str) -> str:
     if lang not in LANGS:
         raise ValueError(f"language must be one of {LANGS}, not {lang!r}")
@@ -168,7 +266,7 @@ def cause_sentences(detail: IncidentDetail, lang: str = "en") -> list[str]:
     if a is None:
         return []
     if a.status == AttributionStatus.DECLINED:
-        missing = "; ".join(a.missing_evidence) or "—"
+        missing = phrases(a.missing_evidence, lang) or "—"
         return [t["declined"].format(missing=missing)]
     out: list[str] = []
     if a.victim_service and a.constrained_service:
@@ -177,7 +275,7 @@ def cause_sentences(detail: IncidentDetail, lang: str = "en") -> list[str]:
         out.append(t["victim_only"].format(victim=a.victim_service))
     c = a.cause
     if c is None:
-        out.append(t["cause_no_change"].format(mode=a.failure_mode.value))
+        out.append(t["cause_no_change"].format(mode=label(a.failure_mode, lang)))
         return out
     values = dict(
         object=f"{c.object_kind}/{c.object_name}",
@@ -192,6 +290,32 @@ def cause_sentences(detail: IncidentDetail, lang: str = "en") -> list[str]:
     if a.intent is not None:
         out.append(t["intent"].format(intent=t[a.intent.reading.value]))
     return out
+
+
+def severity_sentence(detail: IncidentDetail, lang: str = "en") -> str:
+    """The severity with a reason built from the numbers, so Bangla needs no guessed translation.
+
+    The Brain's own reason is kept beside it, marked as the source, so nothing is lost or reworded.
+    """
+    lang = _lang(lang)
+    sev = detail.severity
+    if sev is None:
+        return "—"
+    level = label(sev.level, lang) if sev.level.value == "UNATTRIBUTED" else sev.level.value
+    if lang == "en":
+        return f"{level} — {sev.reason}"
+    burn = detail.burn
+    fired = next((t for t in burn.tiers if t.fired), None) if burn else None
+    if fired is not None:
+        why = (
+            f"টিয়ার {num(str(fired.tier), lang)} সক্রিয়: বার্ন {burn_x(fired.short_burn, lang)}x, "
+            f"সীমা {num(f'{fired.factor:g}', lang)}x"
+        )
+    elif burn is not None and burn.single_window.burn is not None:
+        why = f"বার্ন {burn_x(burn.single_window.burn, lang)}x, পেজ করার সীমার নিচে"
+    else:
+        why = "বার্ন মাপার মতো ডেটা নেই"
+    return f"{level} — {why} (উৎস, ইংরেজিতে: {sev.reason})"
 
 
 def plan_sentence(detail: IncidentDetail, lang: str = "en") -> str | None:
@@ -216,7 +340,7 @@ def incident_narrative(detail: IncidentDetail, lang: str = "en") -> str:
     parts = [impact_sentence(detail, lang), *cause_sentences(detail, lang), plan_sentence(detail, lang)]
     a = detail.attribution
     if a is not None and a.unknowns:
-        parts.append(t["unknowns"].format(items="; ".join(a.unknowns)))
+        parts.append(t["unknowns"].format(items=phrases(a.unknowns, lang)))
     if a is not None and a.injection_flags:
         parts.append(t["injection"].format(n=num(str(len(a.injection_flags)), lang)))
     if detail.flags.ai_unavailable:
@@ -260,7 +384,13 @@ def notification_text(detail: IncidentDetail, kind: str, lang: str = "en", reaso
     """Title and body for one phone notification. `kind` is one of the keys of _TITLES."""
     lang = _lang(lang)
     kind = kind if kind in _TITLES[lang] else "detected"
-    sev = detail.severity.level.value if detail.severity else ""
+    sev = ""
+    if detail.severity:
+        sev = (
+            label(detail.severity.level, lang)
+            if detail.severity.level.value == "UNATTRIBUTED"
+            else detail.severity.level.value
+        )
     title = _TITLES[lang][kind].format(id=detail.id, sev=sev, service=detail.service).strip()
     body: list[str | None] = [impact_sentence(detail, lang)]
     if kind == "approval_requested":
@@ -487,11 +617,11 @@ def incident_report(
 
     out += [f"## {r['summary']}", "", incident_narrative(detail, lang), ""]
     out += [
-        f"- {r['status']}: {detail.status.value}",
-        f"- {r['severity']}: {detail.severity.level.value + ' — ' + detail.severity.reason if detail.severity else '—'}",
+        f"- {r['status']}: {label(detail.status, lang)}",
+        f"- {r['severity']}: {severity_sentence(detail, lang)}",
         f"- {r['opened']}: {bst(detail.opened_at, lang, True)} BST",
         f"- {r['scenario_now']}: {bst(detail.scenario_now, lang, True)} BST",
-        f"- {r['reading']}: {detail.reading.value}",
+        f"- {r['reading']}: {label(detail.reading, lang)}",
         "",
     ]
 
@@ -554,12 +684,12 @@ def incident_report(
         out += [f"- {r['evidence']}: {', '.join(a.evidence.all_ids()) or r['none']}", ""]
         for key, items in (("ruled_out", a.ruled_out), ("missing", a.missing_evidence), ("unknowns", a.unknowns)):
             if items:
-                out += [f"**{r[key]}**", "", *[f"- {item}" for item in items], ""]
+                out += [f"**{r[key]}**", "", *[f"- {phrase(item, lang)}" for item in items], ""]
 
     blast = detail.blast_radius
     if blast is not None:
         out += [f"## {r['blast']}", ""]
-        out += _table([r["service"], r["role"]], [[s.service, s.role.value] for s in blast.services])
+        out += _table([r["service"], r["role"]], [[s.service, label(s.role, lang)] for s in blast.services])
         out.append("")
         if blast.routes:
             out += _table(
@@ -579,17 +709,21 @@ def incident_report(
             out += [sentence, ""]
         if plan.considered:
             out += [f"**{r['considered']}**", ""]
-            out += [f"- {c.ladder_level.value}: {c.reason}" for c in plan.considered]
+            out += [
+                f"- {_LADDER[lang].get(c.ladder_level.value, c.ladder_level.value)}: {c.reason}"
+                for c in plan.considered
+            ]
             out.append("")
         for action in plan.actions:
             out += [
                 f"**{action.id}** `{action.ladder_level.value}` → {action.target} "
-                f"({action.idempotency_class.value}; {action.reversibility.how}; {action.blast_radius})",
+                f"({label(action.idempotency_class, lang)}; {action.reversibility.how}; {action.blast_radius})",
                 "",
             ]
             if action.gates:
                 out += _table(
-                    [r["gate"], r["verdict"], r["reason"]], [[g.gate, g.verdict.value, g.reason] for g in action.gates]
+                    [r["gate"], r["verdict"], r["reason"]],
+                    [[g.gate, label(g.verdict, lang), g.reason] for g in action.gates],
                 )
                 out.append("")
 
