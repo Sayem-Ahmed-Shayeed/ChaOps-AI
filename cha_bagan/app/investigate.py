@@ -162,6 +162,7 @@ def investigate(
         evidence,
         safety=config.safety,
         human_principals=run.context.get("human_principals"),
+        run_context=run.context,
     )
     steps: list[AgentStep] = []
 
