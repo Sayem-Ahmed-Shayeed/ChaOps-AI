@@ -14,12 +14,12 @@ Points are indexed from 0. A window "ending at" index e covers the minutes after
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from .budget import allowed_rate, format_duration
-from .config import ServiceSlo, SloConfig
-from .models import BudgetResult, BurnResult, CounterSeries, SingleWindow, TierResult
+from .config import ExclusionRule, ServiceSlo, SloConfig
+from .models import BudgetResult, BurnResult, CounterSeries, Counts, ExclusionResult, SingleWindow, TierResult
 
 # Labels that split a total into parts. A series carrying one is never added to its total.
 BREAKDOWN_LABELS = frozenset({"pod", "route", "merchant", "rollout", "subset", "le"})
@@ -98,7 +98,9 @@ class WindowCounts:
         return self.errors / self.total
 
 
-def window_counts(series: Sequence[CounterSeries], end: int, minutes: int, is_error=_is_error) -> WindowCounts:
+def window_counts(series: Sequence[CounterSeries], end: int, minutes: int, is_error=_is_error,
+                  minus: Sequence[CounterSeries] = ()) -> WindowCounts:
+    """Growth of `series` over the window, less the growth of `minus` (parts an exclusion removed)."""
     start = end - minutes
     total = errors = 0.0
     gap_points: set[int] = set()
@@ -112,9 +114,14 @@ def window_counts(series: Sequence[CounterSeries], end: int, minutes: int, is_er
         total += grew
         if is_error(s):
             errors += grew
+    for s in minus:
+        grew = increase(s.values, start, end) or 0.0
+        total -= grew
+        if is_error(s):
+            errors -= grew
     if not seen_any:
         return WindowCounts(None, None, sorted(gap_points))
-    return WindowCounts(total, errors, sorted(gap_points))
+    return WindowCounts(max(total, 0.0), max(errors, 0.0), sorted(gap_points))
 
 
 def _burn(counts: WindowCounts, slo: ServiceSlo) -> Fraction | None:
@@ -156,11 +163,13 @@ def evaluate_72h(
     end: int | None = None,
     series: Sequence[CounterSeries] | None = None,
     indicator: str = "availability",
+    minus: Sequence[CounterSeries] = (),
 ) -> BurnResult:
     """All four tiers measured from real data, ending at point `end` (default: the last point).
 
     `series` narrows the indicator to a subset (one route, one merchant). By default it is the
-    service's own destination totals, with every breakdown series left out.
+    service's own destination totals, with every breakdown series left out. `minus` holds the
+    breakdown series an exclusion rule removed (see `counter_exclusions`).
     """
     chosen = list(series) if series is not None else _service_series(counters, slo.service)
     points = max((len(s.values) for s in chosen), default=0)
@@ -171,7 +180,7 @@ def evaluate_72h(
             notes.append(f"{s.id or s.name}: counter reset at point {index}, counted from the new value")
 
     def counts(at: int, minutes: int) -> WindowCounts:
-        return window_counts(chosen, at, minutes)
+        return window_counts(chosen, at, minutes, minus=minus)
 
     tiers, tier_notes = _ladder(counts, slo, config, points, end)
     notes += tier_notes
@@ -181,7 +190,7 @@ def evaluate_72h(
 
     budget = None
     if config.services and slo.budgeting_method == "timeslices":
-        budget = timeslice_budget(chosen, slo, end, points)
+        budget = timeslice_budget(chosen, slo, end, points, minus)
     else:
         whole = counts(end, end)
         burn = _burn(whole, slo)
@@ -209,12 +218,116 @@ def evaluate_72h(
     )
 
 
-def timeslice_budget(series: Sequence[CounterSeries], slo: ServiceSlo, end: int, points: int) -> BudgetResult:
+# --------------------------------------------------------------------------- exclusions (R1 on counters)
+
+# A rule's metric_match is written for the 5-minute edge counters, which say `status`. Istio says `response_code`.
+LABEL_ALIASES = {"status": "response_code"}
+
+
+def _label(series: CounterSeries, key: str) -> str | None:
+    if key in series.labels:
+        return str(series.labels[key])
+    alias = LABEL_ALIASES.get(key)
+    return str(series.labels[alias]) if alias and alias in series.labels else None
+
+
+def _matches(series: CounterSeries, labels: dict[str, str]) -> bool:
+    return all(_label(series, k) == str(v) for k, v in labels.items())
+
+
+def _part_of(part: CounterSeries, total: CounterSeries) -> bool:
+    """`part` splits `total` by one more label: same name, every label of the total, and more."""
+    return (part.name == total.name and part.id != total.id and set(part.labels) > set(total.labels)
+            and all(part.labels.get(k) == v for k, v in total.labels.items()))
+
+
+@dataclass(frozen=True)
+class CounterExclusions:
+    """What the exclusion rules leave of the indicator's series, and what each rule removed in the window."""
+
+    kept: list[CounterSeries]   # totals still counted
+    minus: list[CounterSeries]  # breakdown series removed from a kept total
+    raw: Counts
+    user_visible: Counts
+    results: list[ExclusionResult]
+    evidence_ids: list[str]
+    no_data: bool
+
+
+def counter_exclusions(
+    counters: Sequence[CounterSeries],
+    series: Sequence[CounterSeries],
+    rules: Sequence[ExclusionRule],
+    end: int,
+    minutes: int,
+    *,
+    _with_rates: bool = True,
+) -> CounterExclusions:
+    """Apply the rules in config order to the indicator's counter series, like `sli.compute_sli`.
+
+    - A rule matches on its `metric_match` labels (`status` also reads `response_code`).
+    - A series of the indicator that carries the labels is removed whole. A breakdown of one of
+      its series that carries them (for example `rollout = canary`) is subtracted from it.
+    - The first enabled rule that matches removes the requests. A later rule never counts them again.
+    - A rule without `metric_match` removes nothing: these counters count each request once.
+    - The counts cover the `minutes` before point `end`, the same window as the indicator.
+    """
+    def growth(group: Sequence[CounterSeries]) -> tuple[float, float]:
+        c = window_counts(group, end, minutes)
+        return c.total or 0.0, c.errors or 0.0
+
+    kept, minus = list(series), []
+    raw = window_counts(kept, end, minutes)
+    evidence = [s.id for s in kept]
+    staged: list[tuple[ExclusionResult, bool]] = []
+    for rule in rules:
+        labels = {k: str(v) for k, v in (rule.metric_match or {}).items()}
+        shown = " and ".join(f"{k} = {v}" for k, v in labels.items())
+        if not rule.enabled:
+            staged.append((ExclusionResult(rule.id, False, f"switched off: would match {shown or 'nothing here'}", 0, 0, None), False))
+            continue
+        if not labels:
+            staged.append((ExclusionResult(rule.id, True, "removes nothing on the counters: they count each request once",
+                                           0, 0, None), False))
+            continue
+        whole = [s for s in kept if _matches(s, labels)]
+        rest = [s for s in kept if s not in whole]
+        parts = [p for p in counters if p not in minus and _matches(p, labels) and any(_part_of(p, t) for t in rest)]
+        if not whole and not parts:
+            staged.append((ExclusionResult(rule.id, True, f"label {shown} is not on the counters, so nothing removed here",
+                                           0, 0, None), False))
+            continue
+        # A whole series also takes the parts an earlier rule removed from it: those are not counted twice.
+        earlier = [p for p in minus if any(_part_of(p, t) for t in whole)]
+        w_total, w_errors = growth(whole)
+        e_total, e_errors = growth(earlier)
+        p_total, p_errors = growth(parts)
+        requests, errors = int(w_total - e_total + p_total), int(w_errors - e_errors + p_errors)
+        kept = rest
+        minus = [p for p in minus if p not in earlier] + parts
+        evidence += [s.id for s in parts]
+        staged.append((ExclusionResult(rule.id, True, f"removed {requests:,} requests: {shown}", requests, errors, None), True))
+
+    left = window_counts(kept, end, minutes, minus=minus)
+    visible = Counts.of(int(left.total or 0), int(left.errors or 0))
+    results = []
+    for i, (result, _removed) in enumerate(staged):
+        rate = visible.error_rate
+        if _with_rates and result.enabled:
+            off = [replace(r, enabled=False) if j == i else r for j, r in enumerate(rules)]
+            rate = counter_exclusions(counters, series, off, end, minutes, _with_rates=False).user_visible.error_rate
+        results.append(replace(result, error_rate_without_rule=rate))
+    return CounterExclusions(kept, minus, Counts.of(int(raw.total or 0), int(raw.errors or 0)), visible, results,
+                             list(dict.fromkeys(evidence)), not left.total)
+
+
+def timeslice_budget(series: Sequence[CounterSeries], slo: ServiceSlo, end: int, points: int,
+                     minus: Sequence[CounterSeries] = ()) -> BudgetResult:
     """A minute is bad when its error rate is above the allowed rate. Gap minutes are not counted at all."""
     bad = good = 0
     allowed = float(allowed_rate(slo))
     for minute in range(1, end + 1):
-        counts = window_counts(series, minute, 1)
+        counts = window_counts(series, minute, 1, minus=minus)
         if counts.error_rate is None:
             continue
         if counts.error_rate > allowed:
