@@ -475,6 +475,15 @@ class Store:
             (key, body_hash, incident_id, plan_id, action_id, actor, role),
         )
 
+    def agent_runs_since(self, since: datetime) -> int:
+        """How many fixes the agent has started on its own since then."""
+        [row] = self._rows(
+            "SELECT COUNT(*) AS n FROM events WHERE event_type = 'status_changed' AND role = 'auto_agent' "
+            "AND json_extract(data, '$.trigger') = 'plan_ready' AND at >= ?",
+            (since.isoformat(),),
+        )
+        return row["n"]
+
     def next_in_outbox(self) -> dict[str, Any] | None:
         """The oldest pending action. It stays pending until its effect is committed."""
         rows = self._rows("SELECT * FROM outbox WHERE status = 'pending' ORDER BY id LIMIT 1")
