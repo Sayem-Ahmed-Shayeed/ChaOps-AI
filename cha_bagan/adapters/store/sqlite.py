@@ -410,3 +410,30 @@ class Store:
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             (key, json.dumps(value, ensure_ascii=False)),
         )
+
+    # ------------------------------------------------------------------- action outbox
+
+    def idempotency(self, key: str) -> dict[str, Any] | None:
+        rows = self._rows("SELECT * FROM outbox WHERE idempotency_key = ?", (key,))
+        return dict(rows[0]) if rows else None
+
+    def add_to_outbox(
+        self, key: str, body_hash: str, incident_id: str, plan_id: str, action_id: str, actor: str, role: str,
+        tx: sqlite3.Connection,
+    ) -> None:
+        tx.execute(
+            "INSERT INTO outbox (idempotency_key, body_hash, incident_id, plan_id, action_id, actor, role) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (key, body_hash, incident_id, plan_id, action_id, actor, role),
+        )
+
+    def next_in_outbox(self) -> dict[str, Any] | None:
+        """The oldest pending action. It stays pending until its effect is committed."""
+        rows = self._rows("SELECT * FROM outbox WHERE status = 'pending' ORDER BY id LIMIT 1")
+        return dict(rows[0]) if rows else None
+
+    def outbox_pending(self, item_id: int, tx: sqlite3.Connection) -> bool:
+        return tx.execute("SELECT 1 FROM outbox WHERE id = ? AND status = 'pending'", (item_id,)).fetchone() is not None
+
+    def finish_outbox(self, item_id: int, tx: sqlite3.Connection) -> None:
+        tx.execute("UPDATE outbox SET status = 'done' WHERE id = ?", (item_id,))

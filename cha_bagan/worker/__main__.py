@@ -15,7 +15,7 @@ import time
 from cha_bagan.adapters.config_files import database_path
 from cha_bagan.adapters.store.sqlite import Store
 
-from .jobs import process_next_job
+from .jobs import process_next_action, process_next_job
 
 POLL_SECONDS = 1
 
@@ -24,10 +24,11 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="worker: %(message)s")
     store = Store(database_path())
     store.requeue_running_jobs()  # whatever was running when we last stopped
-    print("worker: started. Analysis jobs only so far.", flush=True)
+    print("worker: started. Analysis jobs and approved actions.", flush=True)
     try:
         while True:
-            if not process_next_job(store):
+            busy = process_next_action(store)
+            if not process_next_job(store) and not busy:
                 time.sleep(POLL_SECONDS)
     except KeyboardInterrupt:
         print("worker: stopped", flush=True)

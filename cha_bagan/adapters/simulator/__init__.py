@@ -1,16 +1,69 @@
 """The simulated cluster behind the Remediation port (PLAN.md section 9.1). Owner: Tomal.
 
 The fixture files only cover the incident. To prove a recovery we need data from after the fix,
-and the simulator provides it. Everything it produces is labelled "simulated".
+and the simulator provides it. Everything it produces is labelled "simulated". It is built from
+the attributed cause and the run's own context, never from a scenario letter.
 
-TODO(Tomal):
-- World state per run: the current value of every object:field, the value Git declares, the
-  controllers and their sync windows, pod health.
-- Fault model built from the attribution, never from a scenario letter.
-- apply(action, dry_run), stepped through simulated time. The six behaviours are listed in
-  PLAN.md section 9.1: invalid value, healthy value restored, self-heal revert with the
-  controller's own backoff list, interval controller, deny window, undoing a real mitigation.
-- A dry run returns the SimResult and changes nothing ("What if we had just fixed it?").
-- A real apply writes request observations with phase "verify-N" and is idempotent by key.
-  It sets a value. It never adds to one.
+Done: invalid value, healthy value restored, self-heal revert with the controller's backoff
+list, a Git change the controller does not fight.
+
+TODO(Tomal): interval controllers (Flux), deny windows, undoing a real mitigation ("worse").
 """
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from cha_bagan.core.ladder import is_known_invalid, owned_by_self_heal
+from cha_bagan.core.models import Cause, PlanAction, SimPoint, SimResult, SimVerdict
+
+_BACKOFF = (2, 6, 18, 54, 162, 300)
+
+
+def simulate(
+    action: PlanAction,
+    cause: Cause | None,
+    *,
+    broken_rate: float,
+    healthy_rate: float,
+    controllers: Sequence[Mapping[str, Any]] | None,
+    repository: str | None,
+) -> SimResult:
+    """What this action would do. It changes nothing."""
+    start = SimPoint(0, broken_rate, "before the action")
+    invalid = [s for s in action.params.set if is_known_invalid(s.field, s.to_value)]
+    if invalid:
+        return SimResult(
+            [start, SimPoint(10, 1.0, "no healthy upstream")], 1.0, None, SimVerdict.WORSE,
+            f"{invalid[0].to_value} is not a valid value for {invalid[0].field}",
+        )
+
+    healthy = {}
+    if cause is not None:
+        healthy = {f.field: f.previous_value for f in cause.fields} or {cause.field: cause.previous_value}
+    restored = {s.field: s.to_value for s in action.params.set}
+    if not healthy or restored != healthy:
+        return SimResult(
+            [start, SimPoint(10, broken_rate, "no change")], broken_rate, None, SimVerdict.NO_CHANGE,
+            "the action does not restore the values the cause changed",
+        )
+
+    controller = owned_by_self_heal(list(controllers or []), repository)
+    if controller and action.action != "open_revert_pr":
+        after = int(controller.get("revert_within_seconds") or 30)
+        timeline = [start]
+        at = 0
+        for wait in controller.get("self_heal_backoff_seconds") or _BACKOFF:
+            timeline.append(SimPoint(at + 1, healthy_rate, "fix applied"))
+            at += max(int(wait), 1) + after
+            timeline.append(SimPoint(at, broken_rate, "reverted by the controller"))
+        return SimResult(
+            timeline, broken_rate, str(controller.get("name")), SimVerdict.FLAPS,
+            f"{controller.get('name')} sets the value back to what Git declares",
+        )
+
+    return SimResult(
+        [start, SimPoint(10, healthy_rate, "healthy values restored")], healthy_rate, None, SimVerdict.RECOVERS,
+        "the values from before the change are back",
+    )

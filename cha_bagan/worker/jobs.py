@@ -5,10 +5,20 @@ from __future__ import annotations
 import logging
 
 from cha_bagan.adapters.store.sqlite import Store
+from cha_bagan.app.commands import execute
 from cha_bagan.app.pipeline import analyse_run
 from cha_bagan.app.settings import slo_config
 
 log = logging.getLogger("cha_bagan.worker")
+
+
+def process_next_action(store: Store) -> bool:
+    """True when a queued action was handled. It stays queued until its effect is committed."""
+    item = store.next_in_outbox()
+    if item is None:
+        return False
+    execute(store, item)
+    return True
 
 
 def process_next_job(store: Store) -> bool:

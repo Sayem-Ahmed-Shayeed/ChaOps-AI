@@ -145,3 +145,35 @@ def test_any_failure_of_the_model_adapter_falls_back_to_the_rules(client, db, mo
     assert incident["status"] == "NEEDS_REVIEW"
     assert incident["flags"]["ai_unavailable"] is True
     assert incident["attribution"]["cause"]["object_name"] == "ledger-service"
+
+
+def test_a_severity_change_records_both_levels_and_why(client, db):
+    incident = _incident(client, db, "A")
+    slo = client.get("/api/slo").json()
+    slo["services"]["payments-api"]["objective"] = 0.99
+
+    client.put("/api/slo", json=slo, headers=ENGINEER)
+
+    last = [e for e in client.get(f"/api/history/{incident['id']}").json() if e["event_type"] == "severity_changed"][-1]
+    assert (last["before"]["level"], last["after"]["level"]) == ("SEV-1", "SEV-2")
+    assert last["actor"] == "rafi"
+    assert "settings" in last["data"]["because"]
+
+
+def test_a_cause_sent_to_review_is_not_recorded_as_declined(client, db):
+    incident = _incident(client, db, "A", adapter="llm")  # the model is unreachable, the rules name a cause
+
+    types = _types(client, incident)
+
+    assert incident["attribution"]["status"] == "attributed"
+    assert incident["status"] == "NEEDS_REVIEW"
+    assert "cause_declined" not in types
+    assert "status_changed" in types
+
+
+def test_the_agent_steps_are_numbered_once_each_in_order(client, db):
+    incident = _incident(client, db, "A", adapter="llm")
+
+    steps = client.get(f"/api/incidents/{incident['id']}/trajectory").json()
+
+    assert [s["step_no"] for s in steps] == list(range(1, len(steps) + 1))

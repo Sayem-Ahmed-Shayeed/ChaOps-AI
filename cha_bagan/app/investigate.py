@@ -25,7 +25,6 @@ from cha_bagan.core.attribution import attribute
 from cha_bagan.core.blast import assign_severity, compute_blast_radius
 from cha_bagan.core.config import SloConfig
 from cha_bagan.core.events import EventType, HistoryEvent
-from cha_bagan.core.gates import GateContext, apply_decision, evaluate_gates, known_values
 from cha_bagan.core.ladder import propose_plan
 from cha_bagan.core.lifecycle import Trigger, advance, attribution_trigger, chain_end, plan_trigger
 from cha_bagan.core.mechanisms import classify_failure
@@ -33,6 +32,7 @@ from cha_bagan.core.models import (
     ActionDecision,
     AgentStep,
     Attribution,
+    AttributionStatus,
     BlastRadius,
     BurnResult,
     GateVerdict,
@@ -46,6 +46,7 @@ from cha_bagan.core.models import (
 )
 from cha_bagan.paths import REPO_ROOT
 
+from .planning import gate, world
 from .settings_values import agent_config
 
 ACTOR, ROLE = "cha-bagan-ops", "auto_agent"
@@ -86,38 +87,35 @@ def _directory(run: Run) -> dict[str, ServiceInfo]:
     }
 
 
-def _world(run: Run, config: SloConfig, evidence) -> dict:
-    context = run.context
-    return {
-        "controllers": context.get("controllers"),
-        "metrics": evidence.metrics,
-        "repository": evidence.revisions[0].repository if evidence.revisions else None,
-        "remediation_attempts": 1 if context.get("remediation_attempt") else 0,
-        "max_remediation_attempts": config.safety.max_remediation_attempts,
-        "canary_routes": context.get("active_canary_routes"),
-    }
-
-
-def _gate(plan: Plan, run: Run, config: SloConfig, autonomy, attribution: Attribution, blast, evidence) -> None:
-    context = run.context
-    good, bad = known_values(attribution.cause)
-    canary = {str(r["route"]) for r in context.get("active_canary_routes") or [] if isinstance(r, dict) and r.get("route")}
-    gate_context = GateContext(
-        now=ScenarioClock.for_run(run).now(),
-        safety=config.safety,
-        autonomy=autonomy,
-        cause=attribution.cause,
-        controllers=list(context.get("controllers") or []),
-        blast_radius=blast,
-        known_good_values=good,
-        known_bad_values=bad,
-        human_principals=context.get("human_principals"),
-        declared_emergency_pattern=context.get("declared_emergency_pattern"),
-        repository=evidence.revisions[0].repository if evidence.revisions else None,
-        in_scope_objects=canary,
-    )
+def propose(
+    store: Store,
+    run: Run,
+    config: SloConfig,
+    attribution: Attribution,
+    blast: BlastRadius,
+    severity: Severity,
+    incident_id: str,
+    agent_plan: Plan | None = None,
+) -> tuple[Plan | None, Trigger | None]:
+    """The gated plan for an attributed cause, or nothing when the chain ends here."""
+    if chain_end(severity, attribution):
+        return None, None
+    evidence = store.evidence_bundle(run.run_id)
+    rules_plan = propose_plan(incident_id, attribution, blast, world(run, config, evidence))
+    plan = rules_plan
+    if rules_plan.state != "escalated" and agent_plan is not None and agent_plan.actions:
+        plan = agent_plan
+        plan.considered = plan.considered or rules_plan.considered
+    agent = agent_config(store)
     for action in plan.actions:
-        apply_decision(action, evaluate_gates(action, gate_context))
+        gate(action, run, config, agent, attribution.cause, blast, evidence)
+    trigger = plan_trigger(plan)
+    plan.state = {
+        Trigger.PLAN_HELD: "awaiting_approval",
+        Trigger.PLAN_REFUSED: "escalated",
+        Trigger.PLAN_READY: "ready",
+    }[trigger]
+    return plan, trigger
 
 
 def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResult, burn: BurnResult) -> None:
@@ -136,7 +134,7 @@ def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResul
         reading=run.reading,
         safety=config.safety,
         blast=rules_blast,
-        world=_world(run, config, evidence),
+        world=world(run, config, evidence),
     )
     agent_context = AgentContext(
         incident_id,
@@ -149,7 +147,8 @@ def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResul
     steps: list[AgentStep] = []
 
     def on_step(step: AgentStep) -> None:
-        steps.append(replace(step, at=WallClock().now()))
+        # numbered here: the input check and a fallback run each restart their own count
+        steps.append(replace(step, step_no=len(steps) + 1, at=WallClock().now()))
 
     def should_stop() -> bool:
         return agent_config(store).autonomy.kill_switch
@@ -223,38 +222,28 @@ def investigate(store: Store, incident_id: str, config: SloConfig, sli: SliResul
         cause=to_jsonable(attribution.cause),
         ruled_out=attribution.ruled_out,
     )
+    # Sent to review with a cause still named is not a refusal to attribute
+    if attribution.status is AttributionStatus.ATTRIBUTED:
+        history = [e for e in history if e.event_type is not EventType.CAUSE_DECLINED]
     event(EventType.SEVERITY_CHANGED, severity.reason, level=severity.level.value)
 
-    stop = chain_end(severity, attribution)
-    if status is IncidentState.ATTRIBUTED and stop:
-        event(EventType.STATUS_CHANGED, stop)
-    elif status is IncidentState.ATTRIBUTED:
-        move(Trigger.START_PLANNING)
-        world = _world(run, config, evidence)
-        rules_plan = propose_plan(incident_id, attribution, blast, world)
-        plan = rules_plan
-        if rules_plan.state != "escalated" and outcome.plan is not None and outcome.plan.actions:
-            plan = outcome.plan
-            plan.considered = plan.considered or rules_plan.considered
-        _gate(plan, run, config, agent.autonomy, attribution, blast, evidence)
-        next_step = plan_trigger(plan)
-        plan.state = {
-            Trigger.PLAN_HELD: "awaiting_approval",
-            Trigger.PLAN_REFUSED: "escalated",
-            Trigger.PLAN_READY: "ready",
-        }[next_step]
-        event(EventType.PLAN_PROPOSED, f"{len(plan.actions)} action(s), {plan.state}", plan=to_jsonable(plan))
-        for action in plan.actions:
-            if action.decision is ActionDecision.REFUSED:
-                reason = next((g.reason for g in action.gates if g.verdict is GateVerdict.REFUSE), "refused")
-                event(EventType.ACTION_REFUSED, reason, action_id=action.id, gate=action.stopped_at)
-        if next_step is Trigger.PLAN_READY:
-            # Execution is not built yet, so a ready plan waits in PLANNING
-            event(EventType.STATUS_CHANGED, "The plan is ready. Execution is not built yet")
+    if status is IncidentState.ATTRIBUTED:
+        plan, next_step = propose(store, run, config, attribution, blast, severity, incident_id, outcome.plan)
+        if plan is None:
+            event(EventType.STATUS_CHANGED, chain_end(severity, attribution))
         else:
-            refusals = [g.reason for a in plan.actions for g in a.gates if g.verdict is GateVerdict.REFUSE]
-            why = refusals or [c.reason for c in plan.considered[-2:]]
-            move(next_step, "; ".join(why) if next_step is Trigger.PLAN_REFUSED else "approval needed")
+            move(Trigger.START_PLANNING)
+            event(EventType.PLAN_PROPOSED, f"{len(plan.actions)} action(s), {plan.state}", plan=to_jsonable(plan))
+            for action in plan.actions:
+                if action.decision is ActionDecision.REFUSED:
+                    reason = next((g.reason for g in action.gates if g.verdict is GateVerdict.REFUSE), "refused")
+                    event(EventType.ACTION_REFUSED, reason, action_id=action.id, gate=action.stopped_at)
+            if next_step is Trigger.PLAN_READY:
+                event(EventType.STATUS_CHANGED, "The plan is ready to run")
+            else:
+                refusals = [g.reason for a in plan.actions for g in a.gates if g.verdict is GateVerdict.REFUSE]
+                why = refusals or [c.reason for c in plan.considered[-2:]]
+                move(next_step, "; ".join(why) if next_step is Trigger.PLAN_REFUSED else "approval needed")
 
     conflict = bool(plan) and any(
         g.gate == "self-heal-ownership" and g.verdict is GateVerdict.REFUSE for a in plan.actions for g in a.gates

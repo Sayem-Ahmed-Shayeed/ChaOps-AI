@@ -43,16 +43,20 @@ def services(run_id: str, store: Store = Depends(get_store)) -> list[dict[str, A
     ]
 
 
-def _removed_by(requests: list[RequestObservation], rule_id: str, store: Store) -> list[RequestObservation]:
-    """The requests this rule removed. A request counts for the first enabled rule that matches it."""
+def _by_rule(requests: list[RequestObservation], rule_id: str, store: Store) -> list[RequestObservation]:
+    """The requests this rule removed, or with "counted" the ones no enabled rule removed.
+
+    A request counts for the first enabled rule that matches it.
+    """
     rules = slo_config(store).exclusions
-    if rule_id not in {rule.id for rule in rules}:
+    if rule_id != "counted" and rule_id not in {rule.id for rule in rules}:
         raise not_found("exclusion rule", rule_id)
-    return [
-        request
-        for request in requests
-        if any(r.rule_id == rule_id and r.removed_requests for r in compute_sli([request], rules).exclusions)
-    ]
+
+    def removed_by(request: RequestObservation) -> str:
+        results = compute_sli([request], rules).exclusions
+        return next((r.rule_id for r in results if r.removed_requests), "counted")
+
+    return [request for request in requests if removed_by(request) == rule_id]
 
 
 @router.get("/observations")
@@ -80,7 +84,7 @@ def observations(
     if outcome:
         records = [r for r in records if r.outcome is outcome]
     if rule:
-        records = _removed_by(records, rule, store)
+        records = _by_rule(records, rule, store)
     return {"total": len(records), "limit": limit, "offset": offset, "items": to_jsonable(records[offset : offset + limit])}
 
 

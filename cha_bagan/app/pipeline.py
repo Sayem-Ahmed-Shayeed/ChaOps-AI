@@ -16,10 +16,14 @@ from dataclasses import dataclass
 from cha_bagan.adapters.clock import ScenarioClock, WallClock
 from cha_bagan.adapters.fixtures.part1 import LoadedRun
 from cha_bagan.adapters.store.sqlite import Store
+from cha_bagan.core.blast import reassess
 from cha_bagan.core.budget import burn_rate, compute_burn
 from cha_bagan.core.config import ServiceSlo, SloConfig
 from cha_bagan.core.events import EventType, HistoryEvent
+from cha_bagan.core.lifecycle import severity_event
 from cha_bagan.core.models import (
+    Attribution,
+    BlastRadius,
     BurnResult,
     IncidentDetail,
     IncidentState,
@@ -34,7 +38,8 @@ from cha_bagan.core.models import (
 )
 from cha_bagan.core.sli import compute_sli, compute_sli_from_metrics, with_metrics_path
 
-from .investigate import investigate, rules_view
+from .decode import from_json
+from .investigate import investigate
 
 STAGES: tuple[str, ...] = (
     "collect",
@@ -109,38 +114,47 @@ def _summary(service: str, sli: SliResult, unready: list[str], within_objective:
 def recompute_open_incidents(
     store: Store, config: SloConfig, actor: str, role: str, tx: sqlite3.Connection
 ) -> None:
-    """Measure every unresolved incident again from its stored data. Nothing is loaded again."""
+    """Measure every unresolved incident again from its stored data. Nothing is loaded again.
+
+    The stored attribution and blast radius are kept; only the arithmetic and severity change.
+    """
     for incident in store.incidents():
         slo = config.services.get(incident["service"])
         if incident["status"] == IncidentState.RESOLVED.value or slo is None:
             continue
         run = store.get_run(incident["run_id"])
-        sli, burn = _measure(store, run, store.requests(run.run_id), slo, config)
+        sli, _ = _measure(store, run, store.requests(run.run_id), slo, config)
+        burn, severity = reassess(
+            sli,
+            slo,
+            config,
+            from_json(BlastRadius, incident["blast_radius"]),
+            from_json(Attribution, incident["attribution"]),
+            data_seconds=int((run.window_end - run.window_start).total_seconds()),
+            requests_per_second=run.requests_per_second,
+        )
         raw_burn = burn_rate(sli.raw.error_rate, slo)
         unready = _unready_pods(store, run).get(incident["service"], [])
         summary = _summary(incident["service"], sli, unready, raw_burn is None or raw_burn <= 1)
-        incident.update(
-            indicator=to_jsonable(sli), burn=to_jsonable(burn), summary=summary, version=incident["version"] + 1
+        changed = severity_event(
+            from_json(Severity, incident["severity"]),
+            severity,
+            incident_id=incident["id"],
+            actor=actor,
+            role=role,
+            at=WallClock().now(),
+            because="the settings changed",
         )
-        _, _, severity = rules_view(store, run, config, sli, burn)
-        before = incident["severity"]["level"]
-        incident["severity"] = to_jsonable(severity)
+        incident.update(
+            indicator=to_jsonable(sli),
+            burn=to_jsonable(burn),
+            severity=to_jsonable(severity),
+            summary=summary,
+            version=incident["version"] + 1,
+        )
         store.update_incident(incident, tx)
-        if severity.level.value != before:
-            store.append(
-                HistoryEvent(
-                    event_type=EventType.SEVERITY_CHANGED,
-                    entity_type="incident",
-                    entity_id=incident["id"],
-                    incident_id=incident["id"],
-                    actor=actor,
-                    role=role,
-                    at=WallClock().now(),
-                    note=severity.reason,
-                    data={"level": severity.level.value},
-                ),
-                tx=tx,
-            )
+        if changed:
+            store.append(changed, tx=tx)
         store.append(
             HistoryEvent(
                 event_type=EventType.INDICATOR_COMPUTED,
