@@ -1,0 +1,156 @@
+{
+  "id": "INC-0001",
+  "run_id": "RUN-0001",
+  "version": 7,
+  "summary": "payments-api: 14.2% of user requests failing with 503",
+  "service": "payments-api",
+  "status": "AWAITING_APPROVAL",
+  "severity": { "level": "SEV-1", "reason": "Tier 1 fired: burn 142x at or above 14.4x on 1h (assumed: rate held) and 5m (measured)", "threshold_shown": 14.4 },
+  "opened_at": "2026-12-04T08:10:41Z",
+  "scenario_now": "2026-12-02T20:05:00Z",
+  "reading": "corrected",
+  "indicator": {
+    "measured_at": "gateway-edge",
+    "path": "requests",
+    "window": { "start": "2026-12-02T20:00:00Z", "end": "2026-12-02T20:05:00Z" },
+    "raw": { "total": 30000, "errors": 4260, "error_rate": 0.142 },
+    "exclusions": [
+      { "rule_id": "canary-route", "enabled": true, "explanation": "removed 0 requests: is_canary = true", "removed_requests": 0, "removed_errors": 0, "error_rate_without_rule": 0.142 },
+      { "rule_id": "mesh-local-rate-limit", "enabled": true, "explanation": "removed 0 requests: mesh_rejected = true", "removed_requests": 0, "removed_errors": 0, "error_rate_without_rule": 0.142 },
+      { "rule_id": "retried-attempt", "enabled": true, "explanation": "removed 0 requests: attempt_number > 1", "removed_requests": 0, "removed_errors": 0, "error_rate_without_rule": 0.142 }
+    ],
+    "user_visible": { "total": 30000, "errors": 4260, "error_rate": 0.142, "sli": 0.858 },
+    "no_data": false,
+    "metrics_path": { "total": 30000, "errors": 4260, "error_rate": 0.142, "agrees": true, "evidence_ids": ["MET-A1", "MET-A2"] },
+    "shed_rate": 0.0,
+    "canary": null
+  },
+  "burn": {
+    "objective": 0.999,
+    "window_days": 30,
+    "allowed_error_rate": 0.001,
+    "single_window": { "window": "5m", "burn": 142.0 },
+    "long_window_assumption": "rate_held",
+    "tiers": [
+      { "tier": 1, "long": "1h", "short": "5m", "factor": 14.4, "action": "page", "evaluable": true, "short_burn": 142.0, "short_source": "measured", "long_burn": 142.0, "long_source": "assumed:rate_held", "long_burn_other_assumption": 11.8, "fired": true },
+      { "tier": 2, "long": "6h", "short": "30m", "factor": 6, "action": "page", "evaluable": false, "fired": false, "note": "short window not covered by 5m of data" },
+      { "tier": 3, "long": "1d", "short": "2h", "factor": 3, "action": "ticket", "evaluable": false, "fired": false, "note": "short window not covered by 5m of data" },
+      { "tier": 4, "long": "3d", "short": "6h", "factor": 1, "action": "ticket", "evaluable": false, "fired": false, "note": "short window not covered by 5m of data" }
+    ],
+    "page": true,
+    "budget": { "allowed_errors": 259200, "consumed_errors": 4260, "consumed_fraction": 0.0164, "remaining_fraction": 0.9836 }
+  },
+  "attribution": {
+    "status": "attributed",
+    "wording": "caused_by",
+    "produced_by": "ai",
+    "rules_agree": true,
+    "failure_mode": "pool_overflow",
+    "victim_service": "payments-api",
+    "constrained_service": "ledger-service",
+    "distinguishing_signal": { "name": "envoy_cluster_upstream_rq_pending_overflow", "evidence_id": "MET-A4", "why": "it counts the 503s (flag UO at reporter=source) while ledger-service itself is healthy" },
+    "cause": {
+      "object_kind": "DestinationRule",
+      "object_name": "ledger-service",
+      "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+      "previous_value": "200",
+      "current_value": "20",
+      "change_event": "a41f9c2",
+      "author": "farhana.akter@kolapata.example",
+      "author_kind": "human",
+      "changed_at": "2026-12-02T19:55:00Z",
+      "synced_at": "2026-12-02T19:56:00Z",
+      "age_minutes": 10,
+      "message": "hotfix: cap ledger upstream connections during freeze",
+      "is_emergency": false,
+      "fields": [
+        { "field": "trafficPolicy.connectionPool.tcp.maxConnections", "previous_value": "200", "current_value": "20", "revision_id": "CFG-014", "note": "fewer connections, requests queue" },
+        { "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests", "previous_value": "1024", "current_value": "10", "revision_id": "CFG-014b", "note": "short queue, so overflow fails fast with 503 UO" }
+      ]
+    },
+    "intent": { "reading": "unclear", "reasons": ["the message says hotfix, which is not the declared EMERGENCY- pattern", "a human made the change 10 minutes ago"] },
+    "candidates": [
+      { "change_ref": "a41f9c2", "mechanism_match": true, "score": 0.93, "reason": "pool settings explain flag UO at reporter=source" },
+      { "change_ref": "7c21e0b", "mechanism_match": false, "score": 0.05, "reason": "raised the limit 100 to 200 on 27 November. A raise cannot cause an overflow" }
+    ],
+    "ruled_out": [
+      "ledger-service pod failure: 8 replicas ready (MET-A8), ledger serves 200s (SPN-A5)",
+      "older revision 7c21e0b on the same field: it raised the limit",
+      "fx-rates-cache: not on the edge request path"
+    ],
+    "evidence": { "metrics": ["MET-A3", "MET-A4", "MET-A7"], "logs": ["LOG-A1"], "spans": ["SPN-A3"], "revisions": ["CFG-014", "CFG-014b"] },
+    "missing_evidence": [],
+    "unknowns": ["why the cap was applied during the freeze"],
+    "sources_searched": ["git"],
+    "narrative": "payments-api is the victim. Its sidecar refuses calls to ledger-service because commit a41f9c2 cut the pool limits. ledger-service is healthy.",
+    "injection_flags": []
+  },
+  "blast_radius": {
+    "services": [
+      { "service": "gateway-edge", "role": "affected" },
+      { "service": "payments-api", "role": "victim" },
+      { "service": "ledger-service", "role": "constrained" },
+      { "service": "kyc-service", "role": "unaffected" },
+      { "service": "fx-rates-service", "role": "unaffected" },
+      { "service": "fx-rates-cache", "role": "off_path" },
+      { "service": "settlement-service", "role": "off_path" },
+      { "service": "notification-service", "role": "off_path" }
+    ],
+    "routes": [
+      { "route": "/v1/payments/charge", "requests": 20988, "errors": 2993, "error_rate": 0.1426 },
+      { "route": "/v1/payments/status", "requests": 6040, "errors": 862, "error_rate": 0.1427 },
+      { "route": "/v1/payments/refund", "requests": 2972, "errors": 405, "error_rate": 0.1363 }
+    ],
+    "pods": [],
+    "merchants": [],
+    "user_visible": { "requests": 30000, "errors": 4260, "error_rate": 0.142 },
+    "internal": { "attempts": 30000, "failed_attempts": 4260, "error_rate": 0.142 },
+    "amplification": null,
+    "topology": {
+      "nodes": [ { "id": "gateway-edge", "role": "affected" }, { "id": "payments-api", "role": "victim" }, { "id": "ledger-service", "role": "constrained" } ],
+      "edges": [ { "source": "gateway-edge", "target": "payments-api", "state": "failing" }, { "source": "payments-api", "target": "ledger-service", "state": "failing", "pinned_object": "DestinationRule/ledger-service" } ]
+    }
+  },
+  "plan": {
+    "id": "PLAN-0001",
+    "created_by": "ai",
+    "state": "awaiting_approval",
+    "considered": [
+      { "ladder_level": "retry_with_backoff", "verdict": "not_applicable", "reason": "retries add load to a pool that is already overflowing" },
+      { "ladder_level": "circuit_break", "verdict": "not_applicable", "reason": "the pool breaker is already open (MET-A6)" }
+    ],
+    "actions": [
+      {
+        "id": "ACT-0001",
+        "ladder_level": "roll_back",
+        "action": "apply_simulated_action",
+        "target": "DestinationRule/ledger-service",
+        "params": { "revert_of": "a41f9c2", "set": [ { "field": "trafficPolicy.connectionPool.tcp.maxConnections", "to_value": "200" }, { "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests", "to_value": "1024" } ] },
+        "idempotency_class": "idempotent",
+        "reversibility": { "reversible": true, "how": "set the values of commit a41f9c2 again" },
+        "blast_radius": "DestinationRule/ledger-service only. Caller: payments-api",
+        "action_hash": "sha256:9f2c...",
+        "idempotency_key": "INC-0001:ACT-0001",
+        "gates": [
+          { "gate": "target-validity", "verdict": "pass", "reason": "200 and 1024 are the last known good values" },
+          { "gate": "human-recency", "verdict": "hold", "reason": "farhana.akter changed this object 10 minutes ago (limit 30)" },
+          { "gate": "emergency", "verdict": "pass", "reason": "the message does not match ^EMERGENCY-" },
+          { "gate": "self-heal-ownership", "verdict": "pass", "reason": "no self-healing controller on infra/mesh in this run" },
+          { "gate": "sync-window", "verdict": "pass", "reason": "no sync window declared" },
+          { "gate": "idempotency", "verdict": "pass", "reason": "set-to-value is idempotent and reversible" },
+          { "gate": "blast-radius", "verdict": "pass", "reason": "the target is inside the incident's blast radius" },
+          { "gate": "autonomy-level", "verdict": "hold", "reason": "roll_back is L2: act with approval" },
+          { "gate": "approval", "verdict": "hold", "reason": "approval required from sre or platform_engineer" }
+        ],
+        "decision": "held",
+        "stopped_at": "human-recency",
+        "requires_approval": true,
+        "state": "held"
+      }
+    ]
+  },
+  "verification": null,
+  "closure": null,
+  "flags": { "ai_unavailable": false, "injection_detected": false, "controller_conflict": false, "degraded_mode": false, "unattributed": false },
+  "labels": { "indicator": "measured", "attribution": "implemented", "remediation": "simulated" }
+}

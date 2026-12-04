@@ -1,0 +1,4 @@
+{ "seq": 41, "event_type": "action_refused", "entity_type": "action", "entity_id": "ACT-0001", "incident_id": "INC-0001",
+  "actor": "auto-agent", "role": "auto_agent", "at": "2026-12-04T08:12:03Z",
+  "note": "held by gate human-recency: farhana.akter changed this object 10 minutes ago",
+  "before": { "state": "proposed" }, "after": { "state": "held" }, "data": { "gate": "human-recency" } }

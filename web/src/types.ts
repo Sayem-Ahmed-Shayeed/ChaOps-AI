@@ -1,0 +1,260 @@
+// Shapes returned by the API. They mirror PLAN.md section 7.3 and cha_bagan/core/models.py.
+// If a shape must change, change PLAN.md, models.py and this file in the same commit.
+
+export type IncidentStatus =
+  | "DETECTED"
+  | "ATTRIBUTING"
+  | "ATTRIBUTED"
+  | "NEEDS_REVIEW"
+  | "PLANNING"
+  | "AWAITING_APPROVAL"
+  | "EXECUTING"
+  | "VERIFYING"
+  | "RESOLVED"
+  | "ESCALATED";
+
+export type SeverityLevel = "SEV-1" | "SEV-2" | "SEV-3" | "UNATTRIBUTED";
+export type Reading = "corrected" | "part1";
+export type GateVerdict = "pass" | "hold" | "refuse";
+export type ActionDecision = "ready" | "held" | "refused";
+export type ServiceRole = "victim" | "constrained" | "affected" | "unaffected" | "off_path";
+export type HonestyLabel = "implemented" | "simulated" | "measured" | "proposed";
+
+export type LadderLevel =
+  | "retry_with_backoff"
+  | "refresh"
+  | "circuit_break"
+  | "fall_back"
+  | "roll_back"
+  | "quarantine"
+  | "escalate";
+
+export type ActionState =
+  | "proposed"
+  | "held"
+  | "approved"
+  | "rejected"
+  | "queued"
+  | "executing"
+  | "executed"
+  | "failed"
+  | "refused"
+  | "compensated";
+
+export interface Counts {
+  total: number;
+  errors: number;
+  error_rate: number | null;
+  sli?: number | null;
+}
+
+export interface ExclusionResult {
+  rule_id: string;
+  enabled: boolean;
+  explanation: string;
+  removed_requests: number;
+  removed_errors: number;
+  error_rate_without_rule: number | null;
+}
+
+export interface Indicator {
+  measured_at: string;
+  path: "requests" | "metrics";
+  window: { start: string; end: string } | null;
+  raw: Counts;
+  exclusions: ExclusionResult[];
+  user_visible: Counts;
+  no_data: boolean;
+  metrics_path: {
+    total: number;
+    errors: number;
+    error_rate: number | null;
+    agrees: boolean;
+    evidence_ids: string[];
+    note?: string;
+  } | null;
+  shed_rate: number | null;
+  canary: Counts | null;
+}
+
+export interface BurnTier {
+  tier: number;
+  long: string;
+  short: string;
+  factor: number;
+  action: "page" | "ticket";
+  evaluable: boolean;
+  fired: boolean;
+  short_burn?: number | null;
+  short_source?: string | null;
+  long_burn?: number | null;
+  long_source?: string | null;
+  long_burn_other_assumption?: number | null;
+  note?: string;
+}
+
+export interface Burn {
+  objective: number;
+  window_days: number;
+  allowed_error_rate: number;
+  single_window: { window: string; burn: number | null };
+  long_window_assumption: "rate_held" | "clean_before";
+  tiers: BurnTier[];
+  page: boolean;
+  budget: {
+    allowed_errors: number;
+    consumed_errors: number;
+    consumed_fraction: number;
+    remaining_fraction: number;
+  } | null;
+}
+
+export interface CauseField {
+  field: string;
+  previous_value: string | null;
+  current_value: string | null;
+  revision_id?: string | null;
+  note?: string;
+}
+
+export interface Cause {
+  object_kind: string;
+  object_name: string;
+  field: string;
+  previous_value: string | null;
+  current_value: string | null;
+  change_event: string | null;
+  author: string | null;
+  author_kind: "human" | "bot" | "service_account" | "ours" | "unknown";
+  changed_at: string | null;
+  synced_at?: string | null;
+  age_minutes: number | null;
+  message: string | null;
+  is_emergency: boolean;
+  fields: CauseField[];
+}
+
+export interface Attribution {
+  status: "attributed" | "declined";
+  wording: "caused_by" | "correlated_with";
+  produced_by: "ai" | "rules" | "operator";
+  rules_agree?: boolean | null;
+  failure_mode: string;
+  victim_service: string | null;
+  constrained_service: string | null;
+  distinguishing_signal: { name: string; evidence_id: string | null; why: string } | null;
+  cause: Cause | null;
+  intent: { reading: "deliberate_mitigation" | "likely_mistake" | "unclear"; reasons: string[] } | null;
+  candidates: { change_ref: string; mechanism_match: boolean; score: number; reason: string }[];
+  ruled_out: string[];
+  evidence: { metrics: string[]; logs: string[]; spans: string[]; revisions: string[] };
+  missing_evidence: string[];
+  unknowns: string[];
+  sources_searched: string[];
+  narrative: string;
+  injection_flags: { evidence_id: string; excerpt: string }[];
+}
+
+export interface BlastRadius {
+  services: { service: string; role: ServiceRole }[];
+  routes: { route: string; requests: number; errors: number; error_rate: number | null }[];
+  pods: string[];
+  merchants: string[];
+  user_visible: { requests: number; errors: number; error_rate: number | null };
+  internal: { attempts: number; failed_attempts: number; error_rate: number | null };
+  amplification: {
+    part1_factor: number | null;
+    attempts_per_failed_request: number | null;
+    load_amplification: number | null;
+    counters: Record<string, number>;
+  } | null;
+  topology: {
+    nodes: { id: string; role: ServiceRole }[];
+    edges: { source: string; target: string; state: "ok" | "failing"; pinned_object?: string | null }[];
+  };
+}
+
+export interface GateResult {
+  gate: string;
+  verdict: GateVerdict;
+  reason: string;
+  evidence?: string[];
+}
+
+export interface PlanAction {
+  id: string;
+  ladder_level: LadderLevel;
+  action: string;
+  target: string;
+  params: { set: { field: string; to_value: string }[]; revert_of?: string | null };
+  idempotency_class: "idempotent" | "non_idempotent" | "irreversible";
+  reversibility: { reversible: boolean; how: string };
+  blast_radius: string;
+  action_hash: string;
+  idempotency_key: string;
+  gates: GateResult[];
+  decision: ActionDecision;
+  stopped_at: string | null;
+  requires_approval: boolean;
+  state: ActionState;
+}
+
+export interface Plan {
+  id: string;
+  created_by: "ai" | "rules" | "operator";
+  state: string;
+  edited_from?: string | null;
+  considered: { ladder_level: LadderLevel; verdict: string; reason: string }[];
+  actions: PlanAction[];
+}
+
+export interface IncidentDetail {
+  id: string;
+  run_id: string;
+  version: number;
+  summary: string;
+  service: string;
+  status: IncidentStatus;
+  severity: { level: SeverityLevel; reason: string; threshold_shown: number | null };
+  opened_at: string;
+  scenario_now: string;
+  reading: Reading;
+  indicator: Indicator | null;
+  burn: Burn | null;
+  attribution: Attribution | null;
+  blast_radius: BlastRadius | null;
+  plan: Plan | null;
+  verification: Record<string, unknown> | null;
+  closure: Record<string, unknown> | null;
+  flags: {
+    ai_unavailable: boolean;
+    injection_detected: boolean;
+    controller_conflict: boolean;
+    degraded_mode: boolean;
+    unattributed: boolean;
+  };
+  labels: Record<string, HonestyLabel>;
+}
+
+export interface HistoryEvent {
+  seq: number;
+  event_type: string;
+  entity_type: string;
+  entity_id: string;
+  incident_id: string | null;
+  actor: string;
+  role: string;
+  at: string;
+  note: string;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  data: Record<string, unknown>;
+}
+
+export interface ScenarioInfo {
+  id: string;
+  part: string;
+  reading: string | null;
+  title: string | null;
+  path: string;
+}
