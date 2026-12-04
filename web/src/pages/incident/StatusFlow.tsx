@@ -20,7 +20,8 @@ const MAIN_PATH: IncidentStatus[] = [
 /** Steps where Sardar itself is working, so the current step shimmers. */
 const WORKING: IncidentStatus[] = ["ATTRIBUTING", "PLANNING", "EXECUTING", "VERIFYING"];
 
-export function StatusFlow({ status }: { status: IncidentStatus }) {
+/** `readyToRun`: the fix is approved and waits for a person to press Run, so nothing is executing yet. */
+export function StatusFlow({ status, readyToRun = false }: { status: IncidentStatus; readyToRun?: boolean }) {
   const at = MAIN_PATH.indexOf(status);
   const offPath = at === -1;
   const done = offPath ? 0 : status === "RESOLVED" ? MAIN_PATH.length : at;
@@ -71,11 +72,11 @@ export function StatusFlow({ status }: { status: IncidentStatus }) {
               ) : (
                 <span className="size-5 shrink-0 rounded-full ring-1 ring-stone-300 ring-inset" />
               )}
-              {current && WORKING.includes(step) ? (
+              {current && WORKING.includes(step) && !readyToRun ? (
                 <ShimmerText text={words(step)} className="font-medium" />
               ) : (
                 <span className={isDone ? "text-stone-800" : current ? "font-medium text-chai-800" : "text-stone-500"}>
-                  {words(step)}
+                  {current && readyToRun ? "Approved, ready to run" : words(step)}
                 </span>
               )}
             </li>

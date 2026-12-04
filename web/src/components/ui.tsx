@@ -54,8 +54,9 @@ const STATUS_TONE: Partial<Record<IncidentStatus, Tone>> = {
   VERIFYING: "sky",
 };
 
-export function StatusPill({ status }: { status: IncidentStatus }) {
-  return <Badge tone={STATUS_TONE[status] ?? "stone"}>{words(status)}</Badge>;
+/** `label` and `tone` replace the status's own words where the page knows more (approved, not run yet). */
+export function StatusPill({ status, label, tone }: { status: IncidentStatus; label?: string; tone?: Tone }) {
+  return <Badge tone={tone ?? STATUS_TONE[status] ?? "stone"}>{label ?? words(status)}</Badge>;
 }
 
 const HONESTY_HELP: Record<HonestyLabel, string> = {

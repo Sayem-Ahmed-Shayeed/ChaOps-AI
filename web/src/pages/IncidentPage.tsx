@@ -13,6 +13,7 @@ import { bstDateTime, bstTime, words } from "../format";
 import { BlastCard } from "./incident/BlastCard";
 import { BurnCard } from "./incident/BurnCard";
 import { CauseCard } from "./incident/CauseCard";
+import { pendingAction } from "./incident/DecisionPanel";
 import { ExplainCard } from "./incident/ExplainCard";
 import { GitChangeCard } from "./incident/GitChangeCard";
 import { IndicatorCard } from "./incident/IndicatorCard";
@@ -45,6 +46,9 @@ export function IncidentPage() {
     trajectory.reload();
   };
   const flags = Object.entries(inc.flags).filter(([, on]) => on);
+  // EXECUTING also covers "approved, waiting for a person to press Run": say that instead of "Executing".
+  const next = pendingAction(inc.plan);
+  const readyToRun = inc.status === "EXECUTING" && next?.awaiting === false && next.action.state === "approved";
 
   return (
     <SourceRowsProvider runId={inc.run_id} countersOnly={inc.indicator?.path === "metrics"}>
@@ -71,7 +75,7 @@ export function IncidentPage() {
               </h1>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <SeverityBadge level={inc.severity.level} reason={inc.severity.reason} />
-                <StatusPill status={inc.status} />
+                <StatusPill status={inc.status} {...(readyToRun ? { label: "Approved, ready to run", tone: "amber" as const } : {})} />
                 {flags.map(([name]) => (
                   <Badge key={name} tone="red">
                     {words(name)}
@@ -118,7 +122,7 @@ export function IncidentPage() {
             />
           </div>
           <div className="space-y-5 xl:col-span-4">
-            <StatusFlow status={inc.status} />
+            <StatusFlow status={inc.status} readyToRun={readyToRun} />
           </div>
         </div>
 
