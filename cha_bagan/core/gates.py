@@ -14,7 +14,7 @@ from typing import Any
 
 from .attribution import is_emergency
 from .config import AutonomyConfig, SafetyConfig
-from .ladder import is_known_invalid, owned_by_self_heal
+from .ladder import RETRY_FIELD, is_known_invalid, owned_by_self_heal
 from .models import (
     ActionDecision,
     ActionState,
@@ -216,6 +216,8 @@ def autonomy_key(action: PlanAction) -> str:
     """The `autonomy.per_action` key of an action."""
     if action.action == "open_revert_pr":
         return "open_revert_pr"
+    if any(item.field.split(".")[-1] == RETRY_FIELD.split(".")[-1] for item in action.params.set):
+        return "retry_budget"  # sheds load after a fix that did not end the incident: not listed, so the default level
     if action.ladder_level is LadderLevel.CIRCUIT_BREAK:
         return "circuit_break_single_route"
     return action.ladder_level.value
