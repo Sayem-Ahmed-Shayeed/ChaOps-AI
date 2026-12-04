@@ -339,6 +339,11 @@ class Store:
         with self.transaction() as db:
             db.execute("UPDATE jobs SET status = 'queued' WHERE status = 'running'")
 
+    def job_summary(self) -> dict[str, dict[str, Any]]:
+        """Jobs by status, with when the oldest of each was queued. Read by GET /platform."""
+        rows = self._rows("SELECT status, COUNT(*) AS n, MIN(created_at) AS oldest FROM jobs GROUP BY status")
+        return {row["status"]: {"count": row["n"], "oldest_queued_at": row["oldest"]} for row in rows}
+
     def job_status(self, run_id: str, kind: str = "analysis") -> str | None:
         rows = self._rows(
             "SELECT status FROM jobs WHERE run_id = ? AND kind = ? ORDER BY id DESC LIMIT 1", (run_id, kind)

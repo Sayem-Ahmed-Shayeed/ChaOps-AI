@@ -13,7 +13,18 @@ from fastapi import FastAPI
 from cha_bagan import __version__
 
 from .errors import install_error_handlers
-from .routes import commands, incidents, judge, observations, platform, runs, scenarios, scorecard, settings
+from .routes import (
+    commands,
+    incidents,
+    judge,
+    observations,
+    platform,
+    platform_status,
+    runs,
+    scenarios,
+    scorecard,
+    settings,
+)
 
 
 def create_app(db_path: Path | None = None) -> FastAPI:
@@ -27,7 +38,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     app.state.db_path = db_path
     app.state.store = None  # opened on first use, see store.py
     install_error_handlers(app)
-    for module in (platform, scenarios, runs, incidents, settings, observations, commands, scorecard, judge):
+    for module in (platform, platform_status, scenarios, runs, incidents, settings, observations, commands, scorecard, judge):
         app.include_router(module.router, prefix="/api")
     return app
 
