@@ -6,15 +6,17 @@ Add a route module in routes/ and include it below. Every route lives under /api
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import FastAPI
 
 from cha_bagan import __version__
 
 from .errors import install_error_handlers
-from .routes import platform, scenarios
+from .routes import incidents, platform, runs, scenarios
 
 
-def create_app() -> FastAPI:
+def create_app(db_path: Path | None = None) -> FastAPI:
     app = FastAPI(
         title="ChaOps-AI: CHA-BAGAN OPS AI",
         version=__version__,
@@ -22,8 +24,10 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    app.state.db_path = db_path
+    app.state.store = None  # opened on first use, see store.py
     install_error_handlers(app)
-    for module in (platform, scenarios):
+    for module in (platform, scenarios, runs, incidents):
         app.include_router(module.router, prefix="/api")
     return app
 
