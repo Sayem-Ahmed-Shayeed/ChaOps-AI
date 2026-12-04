@@ -27,7 +27,7 @@ from cha_bagan.core.blast import assign_severity, compute_blast_radius
 from cha_bagan.core.config import SloConfig
 from cha_bagan.core.events import EventType, HistoryEvent
 from cha_bagan.core.ladder import propose_plan
-from cha_bagan.core.lifecycle import Trigger, advance, attribution_trigger, chain_end, plan_trigger
+from cha_bagan.core.lifecycle import Trigger, advance, agent_stop_path, attribution_trigger, chain_end, plan_trigger
 from cha_bagan.core.mechanisms import classify_failure
 from cha_bagan.core.models import (
     ActionDecision,
@@ -236,14 +236,22 @@ def investigate(
         event(EventType.AI_UNAVAILABLE, outcome.reason)
 
     move(Trigger.START_ATTRIBUTION)
-    trigger = Trigger.CAUSE_DECLINED if review_reason else attribution_trigger(attribution)
+    # An agent that stopped and escalated (a budget breach, PLAN.md 8.4) takes the statement's own moves
+    # from ATTRIBUTING: ATTRIBUTED -> PLANNING -> ESCALATED with a named cause, NEEDS_REVIEW without one.
+    stop_path = agent_stop_path(outcome.status, attribution) if outcome.status == "escalated" else ()
+    if stop_path:
+        trigger = stop_path[0]
+    else:
+        trigger = Trigger.CAUSE_DECLINED if review_reason else attribution_trigger(attribution)
     move(
         trigger,
-        review_reason or attribution.narrative,
+        attribution.narrative if len(stop_path) > 1 else (review_reason or attribution.narrative),
         evidence=to_jsonable(attribution.evidence),
         cause=to_jsonable(attribution.cause),
         ruled_out=attribution.ruled_out,
     )
+    for later in stop_path[1:]:
+        move(later, f"The agent stopped: {outcome.reason}")
     # Sent to review with a cause still named is not a refusal to attribute
     if attribution.status is AttributionStatus.ATTRIBUTED:
         history = [e for e in history if e.event_type is not EventType.CAUSE_DECLINED]

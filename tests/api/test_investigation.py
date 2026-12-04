@@ -181,3 +181,16 @@ def test_the_agent_steps_are_numbered_once_each_in_order(client, db):
     steps = client.get(f"/api/incidents/{incident['id']}/trajectory").json()
 
     assert [s["step_no"] for s in steps] == list(range(1, len(steps) + 1))
+
+
+def test_r_a_budget_breach_stops_the_agent_and_escalates_with_its_steps(client, db):
+    incident = _incident(client, db, "A", adapter="fault")
+
+    assert incident["status"] == "ESCALATED"
+    types = _types(client, incident)
+    assert "incident_escalated" in types
+    assert "cause_attributed" in types
+    trajectory = client.get(f"/api/incidents/{incident['id']}/trajectory").json()
+    rejected = [g["layer"] for step in trajectory for g in step["guardrail_decisions"] if g["verdict"] == "reject"]
+    assert {"output", "tool", "policy", "budget"} <= set(rejected)
+    assert incident["plan"] is None
