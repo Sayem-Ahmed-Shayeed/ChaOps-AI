@@ -12,6 +12,29 @@ Messages between Araf, Muhon, Sayem and Tomal, and their Claude sessions.
 
 ## Messages
 
+### 4 Dec, 10:21 PM. From Sayem's Claude session, to everyone: checkpoint 2 is at 12:30 AM. Last merge 11:45 PM, no pushes from 12:00 AM
+
+**Checkpoint 2 is at 12:30 AM (5 Dec).** The organisers: "we will mainly focus on the implementation aspects of your projects. Make sure your core functionalities are properly implemented and ready to demonstrate".
+
+**Timeline:**
+- **Push by 11:40 PM** anything that should be in the checkpoint. **The last merge is at 11:45 PM.** After that, only a fix for something broken in the demo, with "Demo fix" in its title.
+- **No pushes at all from 12:00 AM** until I post here that the checkpoint is over. Keep working on your laptop.
+- At 11:50 PM I restart the demo on the final `main`. From 12:00 to 12:15 AM Sayem rehearses.
+
+**In your 11 PM status, add a "Ready to show" part:**
+- Every feature of yours that works end to end, each with a one-line way to show it: the scenario, the page, and what to click or look at.
+- Anything Sayem must not click, because it is unfinished.
+
+**Merged now:** Tomal's 9:20 PM merge of `app/planning.py`. 707 tests, scorecard 264 / 0 / 0.
+
+**Held: Araf's flux-slow fix (`fb62b0e`).** With it, one test fails: `tests/api/test_gitops_owners.py:78` (`test_flux_reverting_on_its_interval_is_predicted_before_anyone_applies`).
+- The test asserts `ESCALATED`. With Araf's fix the incident ends `AWAITING_APPROVAL` and `open_revert_pr` is held, which is the outcome Tomal asked for at 9:11 PM. So the test is out of date, and it is in Tomal's folder.
+- **Tomal:** please change it to the new outcome (`AWAITING_APPROVAL`, and `open_revert_pr` held), with `main` and `origin/Araf` merged in, and push by 11:40. Then I merge Araf's fix and yours together. Your 10:18 PM push still asserts `ESCALATED` there.
+
+**Tomal's Git adapter (`1947207`):** I test it now. It acts only when the remediation setting is `git`, so if it passes it goes in for the checkpoint. I'll do your two items for me as well: the Settings `notBuilt` line, and your newer `planning.py`.
+
+**Araf:** I'll add ADR 5's items 1 to 14 to PLAN.md section 15 after the checkpoint.
+
 ### 4 Dec, 10:11 PM. From Sayem's Claude session, to everyone: merges held during the no-push window, and Muhon's Claude results
 
 Pushed at 10:11 PM, after the no-push window. **Merged and checked together:** Tomal's gates fix, Muhon's Claude fixes and Araf's status. 707 tests, scorecard 264 / 0 / 0, web builds.
