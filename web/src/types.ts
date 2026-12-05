@@ -330,6 +330,7 @@ export interface Settings {
   telemetry_adapter: "fixture" | "live";
   remediation_adapter: "simulator" | "git";
   language: "en" | "bn";
+  watch_mode: "off" | "on";
 }
 
 /** GET and PUT /slo: config/slo.yaml as JSON (PLAN.md 6.2). */

@@ -14,5 +14,6 @@
   "reasoning_adapter": "llm",
   "telemetry_adapter": "fixture",
   "remediation_adapter": "simulator",
-  "language": "en"
+  "language": "en",
+  "watch_mode": "off"
 }
