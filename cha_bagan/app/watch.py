@@ -8,8 +8,9 @@ Two sources open a watch alert, both recorded as a `watch_alert` event with the 
   app/alerts.py reads), evaluated on a 1 hour and a 5 minute window, and both must page.
 - the webhook: a firing Alertmanager alert (api/routes/alerts_webhook.py) calls `open_from_alert`.
 
-A watch alert is not an incident: no run can be started for a live window (only scenario loads create runs),
-so the watcher writes the alert, and the notifier writes the notification that the on-call person sees.
+When Settings has telemetry live, a new watch alert also opens a live run and its incident (app/live_runs.py):
+one service, from 30 minutes before the alert until now, investigated by the worker like any other run. The
+notification then names the incident. With telemetry fixture it opens only the watch alert, and says why.
 Nothing here approves or runs a fix. Every gate stays where it is.
 
 State lives in platform_state under `watch_state`. Every change of it is made in one transaction with its event.
@@ -30,6 +31,7 @@ from cha_bagan.core.config import ServiceSlo, SloConfig
 from cha_bagan.core.events import EventType, HistoryEvent
 from cha_bagan.core.models import Counts, SliResult
 
+from . import live_runs
 from .settings import current_settings, slo_config
 
 STATE_KEY = "watch_state"
@@ -39,6 +41,7 @@ SHORT_WINDOW_S = 300
 LONG_WINDOW_S = 3600
 SEEN_LIMIT = 500
 DISPLAY_TZ = timezone(timedelta(hours=6))  # the team's clock (PLAN.md section 6.1: BST, +06:00)
+NOT_LIVE = "A live investigation needs Settings, Telemetry: live. Load a run to investigate"
 
 
 class BurnSource(Protocol):
@@ -80,8 +83,9 @@ def _sli(total: int, errors: int) -> SliResult:
     )
 
 
-def paging(source: BurnSource, service: str, slo: ServiceSlo, config: SloConfig, now: datetime) -> tuple[bool, float]:
-    """The page decision of the ladder, on both windows. Returns (pages, the 1 hour burn for the message)."""
+def paging(source: BurnSource, service: str, slo: ServiceSlo, config: SloConfig,
+           now: datetime) -> tuple[bool, float, tuple[int, int]]:
+    """The page decision of the ladder, on both windows. Returns (pages, the 1 hour burn, the 1 hour counts)."""
     long_total, long_errors = source.error_counts(service, LONG_WINDOW_S, now)
     short_total, short_errors = source.error_counts(service, SHORT_WINDOW_S, now)
     long_burn = compute_burn(_sli(long_total, long_errors), slo, config,
@@ -89,7 +93,7 @@ def paging(source: BurnSource, service: str, slo: ServiceSlo, config: SloConfig,
     short_burn = compute_burn(_sli(short_total, short_errors), slo, config,
                               data_seconds=SHORT_WINDOW_S, requests_per_second=None)
     burn = long_burn.single_window.burn or 0.0
-    return bool(long_burn.page and short_burn.page), burn
+    return bool(long_burn.page and short_burn.page), burn, (long_total, long_errors)
 
 
 def _load(db) -> dict[str, Any]:
@@ -114,13 +118,13 @@ def _save(db, state: dict[str, Any], now: datetime) -> None:
 
 
 def _event(store: Store, db, alert_id: str, state: str, title: str, note: str, service: str, now: datetime,
-           **data: Any) -> None:
+           link: str | None = None, **data: Any) -> None:
     store.append(
         HistoryEvent(
             event_type=EventType.WATCH_ALERT,
             entity_type="watch",
             entity_id=alert_id,
-            incident_id=alert_id,  # the notifier keys its rows by this id
+            incident_id=link or alert_id,  # the notifier keys its rows by this id: the incident, when one opened
             actor=ACTOR,
             role=ROLE,
             at=now,
@@ -131,31 +135,58 @@ def _event(store: Store, db, alert_id: str, state: str, title: str, note: str, s
     )
 
 
+def _blocked(state: dict[str, Any], service: str, fingerprint: str | None, now: datetime, cooldown_s: int) -> bool:
+    """The rules: one open watch alert per service, a fingerprint never twice, the cooldown after a close."""
+    if (fingerprint and fingerprint in state["seen"]) or service in state["open"]:
+        return True
+    closed = state["closed_at"].get(service)
+    return bool(cooldown_s and closed and (now - datetime.fromisoformat(closed)).total_seconds() < cooldown_s)
+
+
+def would_open(store: Store, service: str, fingerprint: str | None, now: datetime, cooldown_s: int = 0) -> bool:
+    """A look before a live run is prepared. open_alert decides again in its own transaction."""
+    with store.transaction() as db:
+        return not _blocked(_load(db), service, fingerprint, now, cooldown_s)
+
+
 def open_alert(store: Store, service: str, source: str, summary: str, now: datetime,
-               fingerprint: str | None = None, cooldown_s: int = 0) -> str | None:
+               fingerprint: str | None = None, cooldown_s: int = 0,
+               live: live_runs.LiveStart | None = None) -> str | None:
     """Open one watch alert for a service. None when the service already has one, the fingerprint is known,
-    or the service closed one less than `cooldown_s` ago. Returns the new alert id."""
+    or the service closed one less than `cooldown_s` ago. Returns the new alert id.
+
+    With `live`, the same transaction stores the live run, opens its incident and queues its investigation,
+    and the alert's message names the incident."""
     with store.transaction() as db:
         state = _load(db)
-        if fingerprint and fingerprint in state["seen"]:
-            return None
-        if service in state["open"]:
-            if fingerprint:
+        if _blocked(state, service, fingerprint, now, cooldown_s):
+            if fingerprint and fingerprint not in state["seen"] and service in state["open"]:
                 state["seen"][fingerprint] = state["open"][service]["id"]
                 _save(db, state, now)
             return None
-        closed = state["closed_at"].get(service)
-        if cooldown_s and closed and (now - datetime.fromisoformat(closed)).total_seconds() < cooldown_s:
-            return None
         alert_id = store.next_id("WCH", db)
+        run_id = incident_id = None
+        if live is not None:
+            run_id, incident_id = live_runs.open_in(store, db, live, now)
+            summary = f"Sardar opened {incident_id} for {service}: {live.headline}"
         state["open"][service] = {"id": alert_id, "source": source, "since": now.isoformat(),
-                                  "fingerprint": fingerprint, "summary": summary}
+                                  "fingerprint": fingerprint, "summary": summary,
+                                  "run_id": run_id, "incident_id": incident_id}
         if fingerprint:
             state["seen"][fingerprint] = alert_id
         _save(db, state, now)
         title = f"{service} is burning its error budget"
-        _event(store, db, alert_id, "firing", title, summary, service, now, source=source, fingerprint=fingerprint)
+        extra = {"run_id": run_id, "incident": incident_id} if incident_id else {}
+        _event(store, db, alert_id, "firing", title, summary, service, now, link=incident_id,
+               source=source, fingerprint=fingerprint, **extra)
     return alert_id
+
+
+def opened_incident(store: Store, alert_id: str | None) -> str | None:
+    """The incident an open watch alert opened. None for an alert without a live run."""
+    with store.transaction() as db:
+        state = _load(db)
+    return next((o.get("incident_id") for o in state["open"].values() if o["id"] == alert_id), None)
 
 
 def close_alert(store: Store, service: str, now: datetime, source: str | None = None) -> str | None:
@@ -208,14 +239,19 @@ def sweep(store: Store, source: BurnSource, now: datetime | None = None, *, forc
     result: dict[str, Any] = {"mode": "on", "swept": True, "services": {}}
     for service, service_slo in slo.services.items():
         try:
-            pages, burn = paging(source, service, service_slo, slo, now)
+            pages, burn, counts = paging(source, service, service_slo, slo, now)
         except TelemetryUnavailable as problem:
             result["services"][service] = {"checked": False, "problem": str(problem)[:200]}
             continue
         if pages:
-            summary = f"Sardar saw {service} burning at {burn:.0f}x since {_when(now)} BST. Load a run to investigate"
-            opened = open_alert(store, service, "sweep", summary, now, cooldown_s=cfg["cooldown_seconds"])
-            result["services"][service] = {"checked": True, "pages": True, "burn": round(burn, 1), "opened": opened}
+            summary = f"Sardar saw {service} burning at {burn:.0f}x since {_when(now)} BST. {NOT_LIVE}"
+            live = None
+            if live_runs.live_enabled(store) and would_open(store, service, None, now, cfg["cooldown_seconds"]):
+                live = live_runs.prepare(store, service, now, now, {"kind": "sweep", "at": now.isoformat()},
+                                         f"burning at {burn:.0f}x", counts=counts, counts_window_s=LONG_WINDOW_S)
+            opened = open_alert(store, service, "sweep", summary, now, cooldown_s=cfg["cooldown_seconds"], live=live)
+            result["services"][service] = {"checked": True, "pages": True, "burn": round(burn, 1), "opened": opened,
+                                           "incident": opened_incident(store, opened) if opened else None}
         else:
             closed = close_alert(store, service, now, source="sweep")
             result["services"][service] = {"checked": True, "pages": False, "closed": closed}
@@ -240,13 +276,37 @@ def maybe_sweep(store: Store, now: datetime | None = None) -> dict[str, Any] | N
 
 
 def open_from_alert(store: Store, alert: dict[str, Any], now: datetime) -> str | None:
-    """A firing webhook alert: open a watch alert for its service, once per fingerprint and service."""
+    """A firing webhook alert: open a watch alert for its service, once per fingerprint and service.
+    With telemetry live it opens a live run and its incident too. The alert's status is trusted to open them,
+    and the run measures the indicator itself."""
     labels = alert.get("labels") or {}
     service = str(labels.get("service", "")).strip()
     name = str(labels.get("alertname", "")).strip()
     starts = str(alert.get("startsAt", "")).strip()
-    summary = f'Sardar saw {service} firing "{name[:80]}" since {starts[:16]}. Load a run to investigate'
-    return open_alert(store, service, "webhook", summary, now, fingerprint=str(alert["fingerprint"]))
+    fingerprint = str(alert["fingerprint"])
+    watching = mode(store) == "on"  # with watch_mode off the webhook opens only the watch alert, as before
+    tail = NOT_LIVE if watching else "Load a run to investigate"
+    summary = f'Sardar saw {service} firing "{name[:80]}" since {starts[:16]}. {tail}'
+    live = None
+    if watching and live_runs.live_enabled(store) and would_open(store, service, fingerprint, now):
+        try:
+            alert_at = datetime.fromisoformat(starts)
+        except ValueError:
+            alert_at = now
+        alert_at = alert_at if alert_at.tzinfo else alert_at.replace(tzinfo=UTC)
+        trigger = {"kind": "webhook", "fingerprint": fingerprint, "alertname": name[:80], "starts_at": starts[:64]}
+        headline = f'Alertmanager "{name[:80]}" firing since {starts[:16]}'
+        live = live_runs.prepare(store, service, alert_at, now, trigger, headline)
+    return open_alert(store, service, "webhook", summary, now, fingerprint=fingerprint, live=live)
+
+
+def investigation(store: Store) -> str:
+    """What a new alert starts now, for the webhook's reply."""
+    if mode(store) != "on":
+        return "none: watch_mode is off, so an alert opens only a watch alert"
+    if not live_runs.live_enabled(store):
+        return "none: a live investigation needs Settings, Telemetry: live"
+    return "live"
 
 
 def snapshot(store: Store) -> dict[str, Any]:

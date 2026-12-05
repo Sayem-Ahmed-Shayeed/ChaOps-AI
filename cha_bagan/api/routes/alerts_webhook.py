@@ -2,7 +2,8 @@
 
 Owner: Tomal. Authentication: `Authorization: Bearer <token>`, compared in constant time with the value of
 CHA_BAGAN_WEBHOOK_TOKEN. Without that variable the endpoint refuses everything. The token is never logged.
-A firing alert opens a watch alert (app/watch.py), a resolved one is recorded on the open one. Label and
+A firing alert opens a watch alert (app/watch.py), a resolved one is recorded on the open one. With watch_mode
+on and telemetry live, a firing alert also opens a live run and its incident (app/live_runs.py). Label and
 annotation text is data: it goes into a notification, never into a prompt.
 """
 
@@ -94,4 +95,6 @@ async def alertmanager_webhook(request: Request, store: Store = Depends(get_stor
         "opened": opened,
         "resolved": resolved,
         "not_opened": sum(1 for a in payload.alerts if a.status == "firing") - len(opened),
+        "incidents": [i for i in (watch.opened_incident(store, a) for a in opened) if i],
+        "investigation": watch.investigation(store),
     }
