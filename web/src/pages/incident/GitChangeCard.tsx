@@ -27,6 +27,16 @@ interface Published {
   error?: string;
 }
 
+// The fix proposed to the company's own config repository (config/gitops.yaml `remote`), from the worker.
+interface CompanyPr {
+  status: "opened" | "pushed" | "refused" | "not_published";
+  remote: string;
+  base: string;
+  branch: string;
+  pull_request?: string;
+  reason?: string;
+}
+
 const BUTTON =
   "rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-50";
 
@@ -102,6 +112,8 @@ export function GitChangeCard({ incidentId, events }: { incidentId: string; even
   const change = executed.data.git_change as GitChange;
   const published = events?.filter((e) => e.data.github && e.data.action_id === executed.data.action_id).at(-1)
     ?.data.github as Published | undefined;
+  const company = events?.filter((e) => e.data.company_pr && e.data.action_id === executed.data.action_id).at(-1)
+    ?.data.company_pr as CompanyPr | undefined;
 
   const copy = () => {
     if (!change.kubectl) return;
@@ -166,6 +178,29 @@ export function GitChangeCard({ incidentId, events }: { incidentId: string; even
               Not on GitHub: {published.error}. The commit is in the local repository.
             </p>
           ) : null}
+          {company && (
+            <p className={`mt-2 text-sm ${company.status === "opened" || company.status === "pushed" ? "text-stone-700" : "text-amber-800"}`}>
+              {company.status === "opened" && company.pull_request?.startsWith("https://") ? (
+                <>
+                  <a href={company.pull_request} target="_blank" rel="noreferrer" className="text-leaf-800 underline">
+                    Pull request on {company.remote}
+                  </a>{" "}
+                  into <span className="font-mono">{company.base}</span>, waiting for a person to merge it and for the
+                  GitOps controller to sync it.
+                </>
+              ) : company.status === "opened" || company.status === "pushed" ? (
+                <>
+                  Branch <span className="font-mono">{company.branch}</span> pushed to{" "}
+                  <span className="font-mono">{company.remote}</span>, waiting for a person to merge it.
+                </>
+              ) : (
+                <>
+                  Not proposed to <span className="font-mono">{company.remote}</span>: {company.reason}. The local fix
+                  stands.
+                </>
+              )}
+            </p>
+          )}
           {change.diff && <WhereItChanged diff={change.diff} fileUrl={fileUrl(published, change)} />}
           {change.diff && <DiffView diff={change.diff} />}
         </>
