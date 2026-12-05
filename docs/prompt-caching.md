@@ -29,3 +29,7 @@ Cache reads cost 0.1 times the base input price. Writes with the 5-minute lifeti
 ## Tests
 
 `tests/agent/test_prompt_caching.py` uses a fake client and no network. It checks the request field, the recorded numbers, a response without the cache fields, the byte-identical prefix across two calls, and the step records.
+
+## Measured live
+
+One run of scenario A with the Claude adapter on 5 Dec 2026 (a throwaway database, read from `GET /api/incidents/{id}/trajectory`) made 8 calls. Four of them read from the cache: 6,222, 7,943, 5,243 and 6,260 tokens, 25,668 in all. The other four started a new prompt and wrote 4,251, 6,222, 5,243 and 4,902 tokens to the cache. Only 24 input tokens were sent uncached. At 0.1 times the input price, the 25,668 cached tokens cost what about 2,567 full-price tokens would.
