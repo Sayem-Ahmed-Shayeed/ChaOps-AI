@@ -4,7 +4,7 @@ Our entry for **CHA-BAGAN OPS AI** at the AI Builders Hackathon 2026 (Metropolit
 
 At two in the morning one number in a config file changes, and 14 of every 100 payments fail. The dashboard blames `payments-api`, which is only the victim. **Sardar** reads the telemetry and the config changes and answers four questions in order: are real users hurt, what exactly broke, how bad is it, and which fix is safe. Code outside the model enforces every safety rule. A human, the **Malik**, approves risky fixes and closes the incident.
 
-**Frozen commit:** `ed9c458` (5 Dec, 7:14 AM), the last code change on `main` before the code freeze. The commits after it change only this line and the team chat.
+**Frozen commit:** `1a9ead0` (5 Dec, 7:43 AM), the last code change on `main` before the code freeze. The commits after it change only this line and the team chat.
 
 > The team plan and the shared contract are in [PLAN.md](PLAN.md).
 
@@ -21,13 +21,14 @@ At two in the morning one number in a config file changes, and 14 of every 100 p
 9. [Where to see each requirement](#where-to-see-each-requirement)
 10. [AI approach](#ai-approach)
 11. [What each of us built](#what-each-of-us-built)
-12. [Assumptions and readings](#assumptions-and-readings)
-13. [Tests and evidence](#tests-and-evidence)
-14. [Architecture](#architecture)
-15. [External dependencies](#external-dependencies)
-16. [Attribution](#attribution)
-17. [Known limitations](#known-limitations)
-18. [Team](#team)
+12. [Connecting it to a real company](#connecting-it-to-a-real-company)
+13. [Assumptions and readings](#assumptions-and-readings)
+14. [Tests and evidence](#tests-and-evidence)
+15. [Architecture](#architecture)
+16. [External dependencies](#external-dependencies)
+17. [Attribution](#attribution)
+18. [Known limitations](#known-limitations)
+19. [Team](#team)
 
 ## Quick start
 
@@ -292,10 +293,20 @@ The web app in `web/` (React, Vite, TypeScript, Tailwind) shows every decision w
 - **Sardar explains**, at the top of every incident, with an EN / বাংলা switch in the header, and a **one-click report** that downloads as Markdown or prints to PDF.
 - **Messages** with a count in the header, shown as a chat: one conversation per incident, Sardar's messages on the left, people's replies on the right and a box to answer what waits. **Ask the author** is on the cause card (signature move 8).
 - **Ask Sardar** on the incident page, a messenger-style chat: questions about the incident ("Why did this break?", "Is the fix safe?"), answered only from its checked record with the evidence IDs, by Claude when the AI setting is Claude and by the rules otherwise. It is read-only: it cannot approve, run or change anything, and an evidence ID the model invents is removed before the answer is shown (`app/chat.py`, `adapters/reasoning/chat.py`, `tests/api/test_chat.py`).
+- **A floating chat head** on Android: a round Sardar bubble over the home screen and other apps, with the number of messages waiting. It is dragged to an edge, opens the inbox when tapped and is turned on in the phone app's Settings (the phone asks once to allow "Display over other apps").
 - **The on-call phone app** in `phone/` (Flutter, Android and web): the messages, the alert with its cause, hold to approve with a reason, run the fix once, reply, and Ask the author, in English and Bangla ([phone/README.md](phone/README.md)).
 - **The fix in Git** card on every fixed incident: the real commit and its diff with line numbers, the file and line of every changed setting (linked to GitHub), the GitHub commit or pull request, the same change as one `kubectl patch` command to copy, and the patch to download.
 - **Scenarios** (including R in one click), **Settings** with live recompute, **Platform health** (signature move 7), **Judge mode** with any seed (signature move 5) and the **Scorecard** page (signature move 6).
 - Docs: [the C4 diagram](docs/c4.md), [the rules of evidence](docs/evidence.md), [the problem explained](docs/problem-explained.md) and [the speech](docs/speech.md).
+
+## Connecting it to a real company
+
+Four additions take Sardar past the scenario files. Each is off by default, so the demo and the scorecard behave as before, and each has its own page in `docs/`.
+
+- **It watches by itself.** `POST /api/alerts/webhook` takes Prometheus Alertmanager alerts, with a shared token in `CHA_BAGAN_WEBHOOK_TOKEN`. With Settings, Watcher = **On**, the worker also checks the live telemetry every minute. A service that pages gets one watch alert in its history and a message in **Messages** and on the phone. It does not start a run by itself yet: a scenario load still does that. A cron job can run one check with `make watch-once` ([docs/watcher.md](docs/watcher.md)).
+- **It can reach a real cluster.** `config/gitops.yaml` maps each object Sardar changes to its file in the company's config repository, and the incident says the fix waits for a person to merge it and for Argo CD or Flux to apply it. Pushing to that repository is not wired yet. A direct `kubernetes` remediation adapter reads the object, checks the patch with a server-side dry run, applies it and reads it back, only for allowed kinds and namespaces and a named context. Both are tested with a fake `kubectl` and a local repository only ([docs/real-cluster.md](docs/real-cluster.md)).
+- **It knows the company's services.** With Settings, Service catalog = **Backstage files** or **Backstage API**, each incident shows the owner team, on-call, tier and the services that depend on it according to the catalog, and says when a service is not in it. `examples/catalog/` is a sample for the demo's services ([docs/service-catalog.md](docs/service-catalog.md)).
+- **It costs less per incident.** Every Claude call uses prompt caching, so later agent steps and Ask Sardar questions read the unchanging start of the prompt from the cache, and each step records its cache reads and writes ([docs/prompt-caching.md](docs/prompt-caching.md)).
 
 ## Assumptions and readings
 
@@ -310,8 +321,8 @@ Every assumption is on screen where it applies.
 
 ## Tests and evidence
 
-- `make test`: 828 tests pass, 1 skipped (5 Dec, 7:14 AM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library. `tests/cli/` checks the `sardar` terminal tool.
-- Phone app: `cd phone && flutter analyze` finds no issues, and `flutter test` runs 14 tests, all passing (5 Dec, 5:20 AM): the JSON, the hold button (also with the phone's animations turned off), the inbox order and states, Bangla on a small dark screen, and the whole approve-then-run flow against a fake API.
+- `make test`: 915 tests pass, 1 skipped (5 Dec, 7:40 AM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library. `tests/cli/` checks the `sardar` terminal tool.
+- Phone app: `cd phone && flutter analyze` finds no issues, and `flutter test` runs 20 tests, all passing (5 Dec, 7:36 AM): the JSON, the chat head's channel calls, the hold button (also with the phone's animations turned off), the inbox order and states, Bangla on a small dark screen, and the whole approve-then-run flow against a fake API.
 - `make scorecard`: **264 checks pass, 0 fail, 0 to do**. Every scenario is checked against the organisers' expected answers in `vendor/pset/tests/acceptance/`. Since 7 PM this includes every Part I file run through the platform itself: approve, run once (sent twice), verify, then close or escalate.
 - Judge mode: seeds 7, 424242 and 474310 each regenerate 38 of 39 data files, and every check still passes. Seed 7 was rerun at 7:15 PM against all 264 checks: 264 / 0 / 0. A new seed keeps the record IDs, so renamed IDs are not tested this way.
 - [docs/evidence.md](docs/evidence.md) lists each claim with the steps to repeat it.
@@ -348,6 +359,7 @@ ops/                  nginx config
 - **Python packages** (see `pyproject.toml`): FastAPI, Uvicorn, Pydantic, PyYAML, the Anthropic Python SDK, python-multipart. For development: pytest, Ruff, HTTPX.
 - **Web packages** (see `web/package.json`): React, React DOM, React Router. For building: Vite, TypeScript, Tailwind CSS.
 - **nginx**, only for the load balancer (`make lb`). On macOS: `brew install nginx`.
+- **hatchling**, only to build the `sardar` tool as a package (`uv tool install` fetches it).
 - **No other service.** SQLite is built into Python. The telemetry comes from the files in `fixtures/`.
 
 ## Attribution
