@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../api.dart';
 import '../../config.dart';
 import '../../models.dart';
+import '../../shared/chat_head.dart';
 import '../../shared/section_label.dart';
 import '../../shared/state_message.dart';
 import '../../shared/tea_leaf_mark.dart';
@@ -63,6 +64,9 @@ class _InboxScreenState extends State<InboxScreen> {
         _newest = newest;
         _baseline ??= newest;
       });
+      // The chat head shows the same "waiting" count as this screen, newest first.
+      final waitingNow = items.where((n) => n.needsAnswer).toList();
+      chatHead.update(waitingNow.length, waitingNow.isEmpty ? '' : waitingNow.first.title);
     } catch (e) {
       if (mounted) setState(() => _unreachable = true);
     }

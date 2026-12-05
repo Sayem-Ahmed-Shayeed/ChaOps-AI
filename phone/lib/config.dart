@@ -10,16 +10,18 @@ class Settings extends ChangeNotifier {
   String actor = 'oncall.phone';
   String role = 'sre';
   String lang; // the web build starts in Bangla with ?lang=bn
+  bool floatingChatHead = false; // the user turned the chat head on (Android only)
 
   static const roles = ['sre', 'platform_engineer', 'service_owner'];
 
   bool get canApprove => role == 'sre' || role == 'platform_engineer';
 
-  void update({String? baseUrl, String? actor, String? role, String? lang}) {
+  void update({String? baseUrl, String? actor, String? role, String? lang, bool? floatingChatHead}) {
     if (baseUrl != null) this.baseUrl = baseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     if (actor != null && actor.trim().isNotEmpty) this.actor = actor.trim();
     if (role != null) this.role = role;
     if (lang != null) this.lang = lang;
+    if (floatingChatHead != null) this.floatingChatHead = floatingChatHead;
     notifyListeners();
   }
 

@@ -63,3 +63,15 @@ Run `adb reverse` again after the cable is unplugged.
 **On a real phone** on the same Wi-Fi, start the API on every interface (`uv run uvicorn cha_bagan.api.main:app --port 8001 --host 0.0.0.0`). Then set the laptop's address in the app's Settings, for example `http://192.168.0.10:8001`. The demo has no login: the role header is the demo identity (PLAN.md section 7), so do this only on a network you trust.
 
 Build an APK with `flutter build apk --debug`. The Android project uses NDK `30.0.16248370` (`android/app/build.gradle.kts`).
+
+## Floating chat head (Android)
+
+A round Sardar bubble floats over the home screen and other apps, like a Messenger chat head. Its red badge shows how many messages wait for a person (the same count as the inbox). Drag it to a side edge and it snaps there. Tap it to open the inbox.
+
+To turn it on, open Settings in the app and switch on "Floating chat head". Android asks you to allow "Display over other apps" for Sardar. Samsung phones may also ask about it under the app's permissions or special access, so allow it there too. Then go back to the app: the bubble starts by itself.
+
+The bubble runs as a foreground service with an ongoing notification, "Sardar chat head is on". The notification is the only sign it is running, and it is low importance.
+
+To remove it, drag the bubble onto the red close button at the bottom of the screen, or press and hold the bubble. You can also switch the setting off in Settings.
+
+The code is in `android/app/src/main/kotlin/bd/deepnetlab/chaops_oncall/ChatHeadService.kt`, with the channel `chaops/chat_head` in `MainActivity.kt` and the Dart side in `lib/shared/chat_head.dart`. The chat head does nothing on the web build.

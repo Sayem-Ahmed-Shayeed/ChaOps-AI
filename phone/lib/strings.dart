@@ -78,6 +78,12 @@ const _en = {
   'age.min': '{n} min ago',
   'age.h': '{n} h ago',
   'age.d': '{n} d ago',
+  'chat_head': 'Floating chat head',
+  'chat_head_hint': 'A Sardar bubble over other apps shows how many messages wait for you. Tap it to open the inbox.',
+  'chat_head_permission': 'Allow "Display over other apps" for Sardar, then come back here. The bubble starts by itself.',
+  'chat_head_allow': 'Open Display over other apps',
+  'chat_head_failed': 'The chat head could not start. Check the permission, then try again.',
+  'chat_head_android_only': 'The chat head works on the Android app only.',
 };
 
 const _bn = {
@@ -143,4 +149,10 @@ const _bn = {
   'age.min': '{n} মিনিট আগে',
   'age.h': '{n} ঘণ্টা আগে',
   'age.d': '{n} দিন আগে',
+  'chat_head': 'ভাসমান চ্যাট হেড',
+  'chat_head_hint': 'অন্য অ্যাপের ওপরে সর্দারের একটি বুদবুদ দেখায় কতগুলো বার্তা আপনার অপেক্ষায়। ট্যাপ করলে ইনবক্স খুলবে।',
+  'chat_head_permission': 'সর্দারের জন্য "অন্য অ্যাপের ওপরে প্রদর্শন" অনুমতি দিন, তারপর এখানে ফিরে আসুন। বুদবুদ নিজে থেকেই শুরু হবে।',
+  'chat_head_allow': 'অন্য অ্যাপের ওপরে প্রদর্শন খুলুন',
+  'chat_head_failed': 'চ্যাট হেড শুরু করা যায়নি। অনুমতি দেখে আবার চেষ্টা করুন।',
+  'chat_head_android_only': 'চ্যাট হেড শুধু অ্যান্ড্রয়েড অ্যাপে কাজ করে।',
 };

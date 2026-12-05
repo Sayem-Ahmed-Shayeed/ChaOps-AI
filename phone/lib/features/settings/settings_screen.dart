@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../config.dart';
+import '../../shared/chat_head.dart';
 import '../../shared/section_label.dart';
 import '../../strings.dart';
 
@@ -12,18 +13,73 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen> with WidgetsBindingObserver {
   late final _address = TextEditingController(text: settings.baseUrl);
   late final _actor = TextEditingController(text: settings.actor);
   late String _role = settings.role;
   late String _lang = settings.lang;
 
+  bool _needsOverlayPermission = false; // the switch is on, but "Display over other apps" is not allowed yet
+  bool _chatHeadFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _address.dispose();
     _actor.dispose();
     super.dispose();
   }
+
+  /// Back from the system screen: if the user allowed it, start the bubble now.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && settings.floatingChatHead && _needsOverlayPermission) {
+      _checkAndStartChatHead();
+    }
+  }
+
+  Future<void> _toggleChatHead(bool on) async {
+    if (!on) {
+      settings.update(floatingChatHead: false);
+      setState(() {
+        _needsOverlayPermission = false;
+        _chatHeadFailed = false;
+      });
+      await chatHead.hide();
+      return;
+    }
+    settings.update(floatingChatHead: true);
+    await _checkAndStartChatHead();
+  }
+
+  Future<void> _checkAndStartChatHead() async {
+    if (!await chatHead.canDrawOverlays()) {
+      if (mounted) setState(() => _needsOverlayPermission = true);
+      return;
+    }
+    final ok = await chatHead.show();
+    if (!mounted) return;
+    if (ok) {
+      setState(() {
+        _needsOverlayPermission = false;
+        _chatHeadFailed = false;
+      });
+    } else {
+      settings.update(floatingChatHead: false);
+      setState(() {
+        _needsOverlayPermission = false;
+        _chatHeadFailed = true;
+      });
+    }
+  }
+
+  Future<void> _openOverlaySettings() => chatHead.openOverlaySettings();
 
   void _save() {
     settings.update(baseUrl: _address.text, actor: _actor.text, role: _role, lang: _lang);
@@ -53,6 +109,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onChanged: (r) => setState(() => _role = r ?? _role),
             ),
           ]),
+          ListenableBuilder(
+            listenable: settings,
+            builder: (context, _) => _Group(children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(tr('chat_head')),
+                subtitle: Text(
+                  ChatHead.supported ? tr('chat_head_hint') : tr('chat_head_android_only'),
+                ),
+                value: settings.floatingChatHead,
+                onChanged: ChatHead.supported ? _toggleChatHead : null,
+              ),
+              if (_needsOverlayPermission) ...[
+                Text(tr('chat_head_permission')),
+                FilledButton.tonal(onPressed: _openOverlaySettings, child: Text(tr('chat_head_allow'))),
+              ],
+              if (_chatHeadFailed) Text(tr('chat_head_failed'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ]),
+          ),
           _Group(children: [
             SectionLabel(tr('language')),
             SegmentedButton<String>(
