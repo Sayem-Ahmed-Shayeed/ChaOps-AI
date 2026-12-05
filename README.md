@@ -4,7 +4,7 @@ Our entry for **CHA-BAGAN OPS AI** at the AI Builders Hackathon 2026 (Metropolit
 
 At two in the morning one number in a config file changes, and 14 of every 100 payments fail. The dashboard blames `payments-api`, which is only the victim. **Sardar** reads the telemetry and the config changes and answers four questions in order: are real users hurt, what exactly broke, how bad is it, and which fix is safe. Code outside the model enforces every safety rule. A human, the **Malik**, approves risky fixes and closes the incident.
 
-**Frozen commit:** `4e0e93a` (5 Dec, 8:36 AM), the last code change on `main` before the code freeze. The commits after it change only this line and the team chat.
+**Frozen commit:** `3d37bba` (5 Dec, 8:44 AM), the last code change on `main` before the code freeze. The commits after it change only this line and the team chat.
 
 > The team plan and the shared contract are in [PLAN.md](PLAN.md).
 
