@@ -53,6 +53,7 @@ class EventType(StrEnum):
     CONTROLLER_CONFLICT_DETECTED = "controller_conflict_detected"
     AUTHOR_ASKED = "author_asked"
     AUTHOR_REPLIED = "author_replied"
+    WATCH_ALERT = "watch_alert"  # the watcher saw a service page, or a webhook alert fired or resolved
 
 
 @dataclass

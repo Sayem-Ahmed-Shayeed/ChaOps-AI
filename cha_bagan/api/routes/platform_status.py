@@ -18,7 +18,7 @@ from fastapi.responses import PlainTextResponse
 
 from cha_bagan import __version__
 from cha_bagan.adapters.store.sqlite import Store
-from cha_bagan.app import alerts
+from cha_bagan.app import alerts, watch
 from cha_bagan.app.live_state import HEARTBEAT_KEY, LLM_BREAKER_KEY
 
 from .. import telemetry
@@ -72,6 +72,7 @@ def platform_status(store: Store = Depends(get_store)) -> dict[str, Any]:
             **{state: jobs.get(state, {}).get("count", 0) for state in JOB_STATES},
             "oldest_queued_age_s": _age_s(queued.get("oldest_queued_at"), now),
         },
+        "watch": {"mode": watch.mode(store), "open_alerts": len(watch.snapshot(store)["open_alerts"])},
     }
 
 

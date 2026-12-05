@@ -134,6 +134,20 @@ class Prometheus:
         except TelemetryUnavailable:
             return False
 
+    def error_counts(self, service: str, window_s: int, at: datetime) -> tuple[int, int]:
+        """Requests and 5xx answers at the caller side of one service over the last `window_s` seconds (Istio)."""
+        selector = f'reporter="source",destination_service_name={json.dumps(service)}'
+        total = self._scalar(f"sum(increase(istio_requests_total{{{selector}}}[{window_s}s]))", at)
+        errors = self._scalar(f'sum(increase(istio_requests_total{{{selector},response_code=~"5.."}}[{window_s}s]))', at)
+        return round(total), round(errors)
+
+    def _scalar(self, query: str, at: datetime) -> float:
+        reply = get_json("prometheus", self.base, "/api/v1/query", {"query": query, "time": int(at.timestamp())})
+        if reply.get("status") != "success":
+            raise TelemetryUnavailable("prometheus", str(reply.get("error", reply))[:200])
+        rows = reply["data"]["result"]
+        return float(rows[0]["value"][1]) if rows else 0.0
+
     def counters(self, start: datetime, step_s: int, points: int,
                  catalogue: Mapping[str, str] | None = None) -> list[CounterSeries]:
         """Every backfilled series on the run's grid. Series with a job label are scraped, not the estate's."""

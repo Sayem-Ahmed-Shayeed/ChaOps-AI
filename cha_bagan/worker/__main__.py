@@ -20,7 +20,7 @@ from cha_bagan.adapters.config_files import database_path
 from cha_bagan.adapters.resilience import breaker_for
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.adapters.telemetry_live import LiveTelemetryStore
-from cha_bagan.app import alerts
+from cha_bagan.app import alerts, watch
 from cha_bagan.app.live_state import HEARTBEAT_KEY, LLM_BREAKER_KEY
 
 from .jobs import run_once
@@ -47,6 +47,10 @@ def _heartbeat_forever(store: Store, stop: threading.Event) -> None:
                 alerts.evaluate(store)
         except Exception:  # a busy or missing database: the next beat tries again
             log.warning("heartbeat or alert check not written", exc_info=True)
+        try:
+            watch.maybe_sweep(store)  # the watcher: does nothing unless Settings has watch_mode on
+        except Exception:  # a failed sweep is retried at the next interval
+            log.warning("watch sweep failed", exc_info=True)
 
 
 def main() -> None:

@@ -31,7 +31,12 @@ _NEEDS_A_PERSON = {
 
 def on_event(event: HistoryEvent, db: sqlite3.Connection) -> None:
     """Called by the store for every event it appends, with the event's own transaction."""
-    if event.incident_id is None or event.seq is None:
+    if event.seq is None:
+        return
+    if event.event_type is EventType.WATCH_ALERT:
+        _watch_alert(event, db)
+        return
+    if event.incident_id is None:
         return
     data: dict[str, Any] = {}
     if event.event_type is EventType.STATUS_CHANGED:
@@ -60,6 +65,19 @@ def on_event(event: HistoryEvent, db: sqlite3.Connection) -> None:
         "INSERT OR IGNORE INTO notifications (event_seq, incident_id, kind, title, body, data, at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (event.seq, event.incident_id, kind, title, body.strip(), json.dumps(data, ensure_ascii=False),
+         event.at.isoformat()),
+    )
+
+
+def _watch_alert(event: HistoryEvent, db: sqlite3.Connection) -> None:
+    """A watch alert needs a person when it opens (firing). Its resolution is only recorded in the history."""
+    if event.data.get("state") == "resolved":
+        return
+    db.execute(
+        "INSERT OR IGNORE INTO notifications (event_seq, incident_id, kind, title, body, data, at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (event.seq, event.incident_id, "watch_alert", f"{event.incident_id}: {event.data.get('title', '')}",
+         event.note.strip(), json.dumps({"service": event.data.get("service")}, ensure_ascii=False),
          event.at.isoformat()),
     )
 

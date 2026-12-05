@@ -1,5 +1,5 @@
 # ChaOps-AI commands (PLAN.md section 5.4). Run them from the repo root.
-.PHONY: setup api api2 worker web lb test scorecard reset check
+.PHONY: setup api api2 worker watch-once web lb test scorecard reset check
 
 setup:            ## install Python and web packages
 	uv sync
@@ -13,6 +13,9 @@ api2:             ## API copy 2 on port 8002
 
 worker:           ## the worker process
 	uv run python -m cha_bagan.worker
+
+watch-once:       ## one watcher sweep then exit (for cron; does nothing while watch_mode is off)
+	uv run python -m cha_bagan.worker.watch --once
 
 web:              ## web app on http://localhost:5173, proxies /api to port 8001
 	cd web && npm run dev

@@ -6,3 +6,7 @@ adapters:
 database_url: sqlite:///./data/platform.db
 simulator: { healthy_error_rate: 0.0007, step_seconds: 10 }
 language: en                       # en | bn
+
+watch:                            # the watcher (docs/watcher.md). Its mode is set in Settings, off by default
+  interval_seconds: 60             # how often the sweep runs while watch_mode is on
+  cooldown_seconds: 900            # after a service's watch alert closes, none opens again for this long

@@ -31,6 +31,7 @@ _CHOICES = {
     "catalog_adapter": ("none", "backstage_files", "backstage_api"),
     "language": ("en", "bn"),
     "autonomy_default": tuple(level.value for level in AutonomyLevel),
+    "watch_mode": ("off", "on"),
 }
 
 
@@ -98,6 +99,7 @@ def current_settings(store: Store) -> dict[str, Any]:
         "remediation_adapter": app.adapters.get("remediation", "simulator"),
         "catalog_adapter": str(load_catalog().get("catalog_adapter", "none")),
         "language": app.language,
+        "watch_mode": "off",  # the watcher is off until someone turns it on in Settings
     }
     return {
         "reading": slo.reading.value,
