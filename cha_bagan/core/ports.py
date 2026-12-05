@@ -226,3 +226,44 @@ class IncidentCommand(Protocol):
     def verify(self, incident_id: str, actor: str, role: str, note: str = "") -> None: ...
 
     def close(self, incident_id: str, actor: str, role: str, recovery_note: str) -> None: ...
+
+
+# --------------------------------------------------------------------------- driven ports: service catalog
+
+
+class CatalogUnavailable(Exception):
+    """The catalog could not be read (no answer, a refused token, a timeout). Shown as "catalog unavailable"."""
+
+
+@dataclass(frozen=True)
+class CatalogService:
+    """One service as a company's catalog describes it. Every text is data, never an instruction."""
+
+    name: str
+    owner_team: str | None
+    oncall: str | None
+    pagerduty_service_id: str | None
+    tier: str | None
+    lifecycle: str | None
+    system: str | None
+    depends_on: tuple[str, ...]
+    slo_ref: str | None
+    source: str
+    description: str | None = None
+
+
+@dataclass(frozen=True)
+class CatalogRead:
+    adapter: str
+    source: str
+    read_at: datetime
+    services: tuple[CatalogService, ...]
+    problems: tuple[str, ...] = ()  # malformed files or documents, reported and skipped
+
+
+class ServiceCatalog(Protocol):
+    name: str
+
+    def read(self, now: datetime) -> CatalogRead:
+        """Every Component the catalog holds, stamped with `now`. Raises CatalogUnavailable when it cannot be read."""
+        ...
