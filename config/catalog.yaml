@@ -1,0 +1,11 @@
+# catalog.yaml: the service catalog (see docs/service-catalog.md). Owner: Tomal.
+# Off by default. With catalog_adapter: none nothing about incidents changes.
+# The setting can also be changed through PUT /api/settings (platform engineer).
+catalog_adapter: none              # none | backstage_files | backstage_api
+refresh_seconds: 300               # the catalog is read at most this often, then cached
+backstage_files:
+  directory: examples/catalog      # a folder with catalog-info.yaml files (searched recursively)
+backstage_api:
+  base_url: https://backstage.example.internal   # placeholder: your Backstage address
+  token_env: BACKSTAGE_TOKEN       # NAME of the environment variable that holds the token, not the token
+  timeout_seconds: 5

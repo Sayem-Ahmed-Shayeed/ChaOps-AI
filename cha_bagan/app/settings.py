@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from cha_bagan.adapters.clock import WallClock
-from cha_bagan.adapters.config_files import load_agent, load_app, read_yaml
+from cha_bagan.adapters.config_files import load_agent, load_app, load_catalog, read_yaml
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.core.config import ConfigError, SloConfig
 from cha_bagan.core.events import EventType, HistoryEvent
@@ -28,6 +28,7 @@ _CHOICES = {
     "reasoning_adapter": ("llm", "rules", "fault"),
     "telemetry_adapter": ("fixture", "live"),
     "remediation_adapter": ("simulator", "git"),
+    "catalog_adapter": ("none", "backstage_files", "backstage_api"),
     "language": ("en", "bn"),
     "autonomy_default": tuple(level.value for level in AutonomyLevel),
 }
@@ -95,6 +96,7 @@ def current_settings(store: Store) -> dict[str, Any]:
         "reasoning_adapter": agent.reasoning.adapter,
         "telemetry_adapter": app.adapters.get("telemetry", "fixture"),
         "remediation_adapter": app.adapters.get("remediation", "simulator"),
+        "catalog_adapter": str(load_catalog().get("catalog_adapter", "none")),
         "language": app.language,
     }
     return {

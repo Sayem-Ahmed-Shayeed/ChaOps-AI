@@ -1,0 +1,135 @@
+# SAMPLE CATALOG for the demo. Not the company's real catalog.
+# Owners, dependencies and namespaces come from the scenario fixtures (fixtures/*.compact.json, context.services
+# and context.edge_path). Tiers, on-call addresses, PagerDuty IDs, lifecycle and system are placeholders.
+# To turn it on: set catalog_adapter: backstage_files in config/catalog.yaml, or PUT /api/settings.
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: gateway-edge
+  description: Edge gateway that every user request enters through.
+  labels:
+    tier: "1"
+  annotations:
+    cha-bagan.io/oncall: "oncall-platform@example.com"
+    pagerduty.com/service-id: "PSAMPLE-EDGE"
+spec:
+  type: service
+  owner: TEAM-PLATFORM
+  lifecycle: production
+  system: edge
+  dependsOn:
+    - component:default/payments-api
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payments-api
+  description: Charges and payment status for merchants.
+  labels:
+    tier: "1"
+  annotations:
+    cha-bagan.io/oncall: "oncall-payments@example.com"
+    pagerduty.com/service-id: "PSAMPLE-PAYMENTS"
+    cha-bagan.io/slo: "payments-api-availability-30d"
+spec:
+  type: service
+  owner: TEAM-PAYMENTS
+  lifecycle: production
+  system: payments
+  dependsOn:
+    - component:default/ledger-service
+    - component:default/kyc-service
+    - component:default/fx-rates-service
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ledger-service
+  description: Double-entry ledger that records every payment.
+  labels:
+    tier: "1"
+  annotations:
+    cha-bagan.io/oncall: "oncall-ledger@example.com"
+    pagerduty.com/service-id: "PSAMPLE-LEDGER"
+spec:
+  type: service
+  owner: TEAM-LEDGER
+  lifecycle: production
+  system: payments
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: kyc-service
+  description: Identity checks before a merchant may receive settlements.
+  labels:
+    tier: "2"
+  annotations:
+    cha-bagan.io/oncall: "oncall-risk@example.com"
+spec:
+  type: service
+  owner: TEAM-RISK
+  lifecycle: production
+  system: risk
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: fx-rates-service
+  description: Exchange rates for payments in other currencies.
+  labels:
+    tier: "2"
+  annotations:
+    cha-bagan.io/oncall: "oncall-platform@example.com"
+    pagerduty.com/service-id: "PSAMPLE-FX"
+spec:
+  type: service
+  owner: TEAM-PLATFORM
+  lifecycle: production
+  system: payments
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: fx-rates-cache
+  description: Cache in front of the exchange-rate feed. Off the user path.
+  labels:
+    tier: "3"
+  annotations:
+    cha-bagan.io/oncall: "oncall-platform@example.com"
+spec:
+  type: service
+  owner: TEAM-PLATFORM
+  lifecycle: production
+  system: payments
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: settlement-service
+  description: Pays merchants after the daily batch closes. Off the user path.
+  labels:
+    tier: "2"
+  annotations:
+    cha-bagan.io/oncall: "oncall-settlement@example.com"
+spec:
+  type: service
+  owner: TEAM-SETTLEMENT
+  lifecycle: production
+  system: settlement
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: notification-service
+  description: Sends receipts and alerts by SMS and e-mail. Off the user path.
+  labels:
+    tier: "3"
+  annotations:
+    cha-bagan.io/oncall: "oncall-platform@example.com"
+spec:
+  type: service
+  owner: TEAM-PLATFORM
+  lifecycle: production
+  system: notifications

@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 
 from cha_bagan.adapters.store.sqlite import Store
+from cha_bagan.app.catalog import current_catalog, incident_catalog_block
 from cha_bagan.core.events import EventType
 from cha_bagan.core.models import to_jsonable
 
@@ -31,7 +32,8 @@ def get_incident(incident_id: str, store: Store = Depends(get_store)) -> dict[st
     incident = store.incident(incident_id)
     if incident is None:
         raise not_found("incident", incident_id)
-    return incident
+    block = incident_catalog_block(current_catalog(store), incident)
+    return incident if block is None else incident | {"catalog": block}  # no key at all while the catalog is off
 
 
 @router.get("/incidents/{incident_id}/trajectory")

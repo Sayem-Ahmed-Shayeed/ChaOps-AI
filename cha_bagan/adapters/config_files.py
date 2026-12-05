@@ -28,8 +28,24 @@ def read_yaml(path: Path) -> dict[str, Any]:
     return data
 
 
+def read_yaml_documents(path: Path, label: str | None = None) -> list[Any]:
+    """Every document in a multi-document YAML file (Backstage catalog-info.yaml). Same errors as read_yaml."""
+    name = label or path.name
+    try:
+        return list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+    except FileNotFoundError as exc:
+        raise ConfigError(f"{name}: file not found at {path}") from exc
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{name}: not valid YAML: {exc}") from exc
+
+
 def load_slo(path: Path | None = None) -> SloConfig:
     return SloConfig.from_dict(read_yaml(path or CONFIG_DIR / "slo.yaml"))
+
+
+def load_catalog(path: Path | None = None) -> dict[str, Any]:
+    """config/catalog.yaml: which catalog adapter is on and its settings. Read as a plain mapping."""
+    return read_yaml(path or CONFIG_DIR / "catalog.yaml")
 
 
 def load_agent(path: Path | None = None) -> AgentConfig:

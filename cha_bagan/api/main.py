@@ -15,6 +15,7 @@ from cha_bagan import __version__
 from . import telemetry
 from .errors import install_error_handlers
 from .routes import (
+    catalog,
     commands,
     incidents,
     judge,
@@ -45,7 +46,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     telemetry.install(app)
     for module in (
         platform, platform_status, scenarios, runs, incidents, settings, observations, commands, scorecard, judge, texts,
-        notifications,
+        notifications, catalog,
     ):
         app.include_router(module.router, prefix="/api")
     app.include_router(chat_router, prefix="/api")  # Ask Sardar, read-only
