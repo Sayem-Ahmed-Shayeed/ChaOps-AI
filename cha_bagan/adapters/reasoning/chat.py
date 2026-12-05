@@ -258,19 +258,37 @@ def incident_evidence_ids(detail: IncidentDetail) -> set[str]:
     return ids
 
 
+def incident_record_ids(stored: Any) -> set[str]:
+    """Every ID the stored incident carries in a field named `id` or ending in `_id`: its own, the run's,
+    the plan's, each action's and any other. They are real, but they are not evidence."""
+    ids: set[str] = set()
+    if isinstance(stored, Mapping):
+        for key, value in stored.items():
+            if isinstance(value, str) and value and (key == "id" or str(key).endswith("_id")):
+                ids.add(value)
+            else:
+                ids |= incident_record_ids(value)
+    elif isinstance(stored, list | tuple):
+        for item in stored:
+            ids |= incident_record_ids(item)
+    return ids
+
+
 _CITED = re.compile(r"\[\s*([A-Za-z0-9][A-Za-z0-9._:/#-]{0,79})\s*\]")
 _MAX_LOOKUPS = 12
 MAX_ANSWER_CHARS = 1500
 
 
 def check_answer(
-    text: str, known: set[str], exists: Callable[[str], bool] | None = None
+    text: str, known: set[str], exists: Callable[[str], bool] | None = None, record: Iterable[str] = ()
 ) -> tuple[str, list[str], int]:
     """The answer with only real evidence IDs: (text, evidence_ids, how many cited IDs were dropped).
 
     A bracketed ID counts when the incident cites it, or when `exists` finds it in the incident's run.
-    Any other bracketed ID is removed from the text. Known IDs named without brackets are listed too.
+    A bracketed ID of the incident's own record (`record`, such as an action ID) stays in the text but
+    is not evidence. Any other bracketed ID is removed. Known IDs named without brackets are listed too.
     """
+    record = set(record)
     kept: list[str] = []
     dropped = 0
     lookups = 0
@@ -294,6 +312,8 @@ def check_answer(
         if real(evidence_id):
             if evidence_id not in kept:
                 kept.append(evidence_id)
+            return f"[{evidence_id}]"
+        if evidence_id in record:
             return f"[{evidence_id}]"
         dropped += 1
         return ""
