@@ -6,7 +6,7 @@ Today Sardar runs on a simulated cluster. This page explains the two ways to poi
 
 | Path | Setting | What happens to the cluster | Status |
 |---|---|---|---|
-| GitOps (recommended) | `remediation_adapter: git` plus `config/gitops.yaml` | Sardar opens a pull request in your config repository. A person merges it. Argo CD or Flux applies it. | Built, tested with a local stand-in repository |
+| GitOps (recommended) | `remediation_adapter: git` plus `config/gitops.yaml` | Sardar opens a pull request in your config repository. A person merges it. Argo CD or Flux applies it. | Built, tested with local bare repositories and a fake `gh` |
 | Direct Kubernetes | `remediation_adapter: kubernetes` plus `config/kubernetes.yaml` | Sardar runs `kubectl` itself, after the same approval. | Built, tested with a fake `kubectl` only |
 
 The simulator (`remediation_adapter: simulator`) stays the default.
@@ -17,6 +17,14 @@ The change goes through the company's own Git review. Sardar never writes to the
 
 1. A reviewer approves the fix in Sardar. The gates run as they always do.
 2. Sardar commits the one changed field on a branch and opens a pull request.
+   - It clones the repository (shallow) under `data/gitops-remote/<safe name>`, or updates that clone, and fetches `base_branch`.
+   - It branches `sardar/<incident id>-<action id>` from the latest `base_branch`. The IDs are lowercased and every other character becomes a dash.
+   - It changes only the planned fields in the mapped file, and only when each still holds the value Sardar expects. A missing file, a missing field or a value someone changed since is a refusal with the reason, and nothing is committed.
+   - The commit message names the incident, the object, the field and the old and new values.
+   - It pushes the branch, never forced. On GitHub it opens the pull request with `gh pr create` against `base_branch`. Title and body are plain text built from the incident's fields.
+   - The incident's history says "Pull request opened on owner/repo; waiting for a person to merge it and for Argo CD to sync it", with the link, the branch and the commit (`company_pr` in the event's data). For a local-path remote it says the branch was pushed.
+   - Running the same action again reuses the branch and the pull request. It pushes nothing new and opens nothing new.
+   - No access, a failed clone, a refused push, or `gh` missing or not logged in is one "Not published" line with the reason. The fix in Sardar's own repository stands. No token is read or written: git uses the `gh` login.
 3. A person merges the pull request.
 4. Argo CD or Flux sees the merge and applies it to the cluster.
 5. The incident says it is waiting for the merge and the sync. It does not say the cluster changed until the verify step reads the recovery.
@@ -48,13 +56,20 @@ With `selfHeal: true`, Argo CD reverts any change made straight to the cluster. 
 
 Settings are in `config/gitops.yaml`. An empty `remote` means off, and the layout stays as it is today. To turn it on, set:
 
-- `remote`: `owner/repo` or a local clone path of the config repository;
+- `remote`: `owner/repo` on GitHub, or a local path (starting with `/`, `./`, `../` or `~`) or `file://` URL of a Git repository;
 - `base_branch`: the branch pull requests target;
 - `controller`: `Argo CD` or `Flux`, named in the incident's history;
 - `default_namespace` and `pattern`: how an object maps to a file, for example `{namespace}/{kind_lower}/{name}.yaml`;
 - `overrides`: a per-object file path that wins over the pattern.
 
-Limits: only recorded revisions (config history) are moved to the mapped path. Git change events without an object kind keep their current path. The `remote` and `base_branch` values are validated and shown in the history, but today's code still commits to the local repository and does not clone or push to the remote. Pushing to a real company repository is the next step.
+Limits: only recorded revisions (config history) are moved to the mapped path. Git change events without an object kind keep their current path. The fix is first merged in Sardar's own local repository, as before. Only the worker's own loop then proposes it to `remote`, after the fix is committed, so the scorecard, Judge mode and the tests never push. Every object maps through `default_namespace`, since the evidence does not name a namespace per object. Other remote forms (an `https://` or `git@` URL) are refused with a reason.
+
+To try it on a private test repository:
+
+1. The repository holds, on `base_branch`, the file that the pattern or an override gives for the object, with each field at the bad value Sardar found. For scenario G that is `DestinationRule/ledger-service` with `maxConnections: 20` under `spec.trafficPolicy.connectionPool.tcp` and `http1MaxPendingRequests: 10` under `spec.trafficPolicy.connectionPool.http`. With the shipped pattern the file is `example-namespace/destinationrule/ledger-service.yaml`.
+2. `gh auth status` shows a login that can push to the repository.
+3. Set `remote: owner/repo`, then `remediation_adapter: git`, and restart the worker.
+4. Approve and run the Git fix. The pull request link appears in the incident's history.
 
 ## Path 2: direct Kubernetes adapter (off by default)
 
@@ -111,14 +126,15 @@ The settings API accepts `simulator`, `git` or `kubernetes`. Both YAML files are
 
 - The GitOps file mapping: the pattern, an override, and bad mappings that must be refused.
 - A fix commit and branch built in a local repository and pushed to a local bare repository that stands in for the company repository.
+- The proposal to the company repository, with a local bare repository and a fake `gh` (`tests/adapters/test_company_repo.py`, `tests/api/test_company_pr.py`): the branch from the latest base with only the mapped field changed and the commit message checked, the pull request's base, head and title, one commit and one pull request after two runs, a wrong old value and a missing file or field refused with no commit, a refused push and a failed clone recorded with no token in the reason, `gh` missing, a local-path remote that gets the branch only, an ID with odd characters giving a safe branch name, and an empty `remote` changing nothing.
 - The direct adapter with a fake `kubectl`: an allowed change, a refused kind, a refused namespace, no context, a failed dry run, a read-back mismatch, a timeout, and the undo data.
 - Through the API with the fake: an approved change, a failed dry run that escalates, an unapproved action and a recent human change, both refused before any `kubectl` call, and the simulator default never calling `kubectl`.
 
-Not tested: a real cluster, a real Argo CD or Flux controller, a real company repository, real RBAC, and a real kubeconfig. No test calls a real `kubectl` or pushes to a real remote.
+Not tested: a real cluster, a real Argo CD or Flux controller, real RBAC, and a real kubeconfig. No test calls a real `kubectl`, a real `gh`, or pushes to a real remote. A pull request on a real GitHub repository is left for one live test by hand.
 
 ## Not done
 
-- Pushing the GitOps branch to a real remote, and opening the pull request there. The existing GitHub publishing only mirrors the local repository.
+- Watching the pull request: Sardar does not see the merge or the sync, so the incident does not move when a person merges it.
 - Verifying recovery after the controller's sync. The verify step still reads the simulated telemetry, as it does today, so the recovery shown can come before the cluster changes.
 - Namespace per object: the direct adapter works in one configured namespace.
 - Undo: the before-values are recorded, but no undo command is wired in.
