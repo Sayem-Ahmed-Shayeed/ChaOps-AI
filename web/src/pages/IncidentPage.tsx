@@ -13,6 +13,7 @@ import { bstDateTime, bstTime, words } from "../format";
 import { AskSardar } from "./incident/AskSardar";
 import { BlastCard } from "./incident/BlastCard";
 import { BurnCard } from "./incident/BurnCard";
+import { CatalogCard } from "./incident/CatalogCard";
 import { CauseCard } from "./incident/CauseCard";
 import { pendingAction } from "./incident/DecisionPanel";
 import { ExplainCard } from "./incident/ExplainCard";
@@ -144,6 +145,7 @@ export function IncidentPage() {
               onChanged={refresh}
             />
             <BlastCard blast={inc.blast_radius} />
+            <CatalogCard catalog={inc.catalog} />
             <PlanCard
               incidentId={inc.id}
               plan={inc.plan}

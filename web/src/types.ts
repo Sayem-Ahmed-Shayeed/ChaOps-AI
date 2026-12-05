@@ -267,6 +267,29 @@ export interface IncidentDetail {
     unattributed: boolean;
   };
   labels: Record<string, HonestyLabel>;
+  /** Only present when a service catalog is configured (catalog_adapter is not none). */
+  catalog?: CatalogBlock;
+}
+
+/** The "From the service catalog" block of an incident. Every text is plain data. */
+export interface CatalogBlock {
+  adapter: string;
+  source: string | null;
+  read_at: string | null;
+  status: "listed" | "not_listed" | "unavailable";
+  service: string;
+  reason?: string;
+  text?: string;
+  owner_team?: string | null;
+  oncall?: string | null;
+  pagerduty_service_id?: string | null;
+  tier?: string | null;
+  lifecycle?: string | null;
+  system?: string | null;
+  slo_ref?: string | null;
+  depends_on?: string[];
+  dependents?: string[];
+  differences?: { kind: "catalog_only" | "trace_only"; service: string; text: string }[];
 }
 
 /**
