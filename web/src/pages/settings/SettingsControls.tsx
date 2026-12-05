@@ -204,6 +204,11 @@ export function SettingsControls() {
                   label: "Git pull request",
                   hint: "An approved pull-request fix becomes a real commit on a branch of a local repository (data/gitops), then CI, merge and a simulated sync",
                 },
+                {
+                  value: "kubernetes",
+                  label: "Kubernetes",
+                  hint: "An approved field change goes to the Kubernetes API named in config/kubernetes.yaml through kubectl: a server dry run, the patch, then a read-back",
+                },
               ]}
               disabled={busy}
               onChange={(v) => change({ remediation_adapter: v }, "Remediation adapter")}

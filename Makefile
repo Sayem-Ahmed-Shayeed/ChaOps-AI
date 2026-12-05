@@ -1,5 +1,5 @@
 # ChaOps-AI commands (PLAN.md section 5.4). Run them from the repo root.
-.PHONY: setup api api2 worker watch-once web lb test scorecard reset check package
+.PHONY: setup api api2 worker watch-once web lb test scorecard reset check package k8s-get k8s-start k8s-setup
 
 setup:            ## install Python and web packages
 	uv sync
@@ -42,3 +42,12 @@ package:          ## build the web app into the package, then the installable wh
 	cd web && npm run build
 	rm -rf cha_bagan/cli/webapp && cp -r web/dist cha_bagan/cli/webapp
 	uv build --wheel
+
+k8s-get:          ## download kubectl, kube-apiserver and etcd (about 167 MB, checksums checked) into .stack/k8s
+	bash ops/k8s-local/get.sh
+
+k8s-start:        ## a real Kubernetes API server on 127.0.0.1:16443 (no nodes or pods). Leave it running
+	bash ops/k8s-local/start.sh
+
+k8s-setup:        ## load the DestinationRule type, Sardar's Role and the broken ledger-service object (again resets it)
+	bash ops/k8s-local/setup.sh
