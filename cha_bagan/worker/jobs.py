@@ -7,6 +7,7 @@ import sqlite3
 
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.app.commands import execute, fail_action
+from cha_bagan.app.company_pr import propose_fix
 from cha_bagan.app.pipeline import analyse_run
 from cha_bagan.app.publishing import publish_fix
 from cha_bagan.app.settings import slo_config
@@ -17,7 +18,8 @@ log = logging.getLogger("cha_bagan.worker")
 def process_next_action(store: Store, *, publish: bool = False) -> bool:
     """True when a queued action was handled. It stays queued until its effect is committed.
 
-    `publish`: also push the fix to GitHub afterwards. Only the worker's own loop asks for it, so the
+    `publish`: also push the fix to GitHub afterwards, and propose it to the company's config repository
+    when config/gitops.yaml sets a remote. Only the worker's own loop asks for it, so the
     scorecard, Judge mode and the tests, which run actions through here too, never publish anything.
     """
     item = store.next_in_outbox()
@@ -38,6 +40,10 @@ def process_next_action(store: Store, *, publish: bool = False) -> bool:
         publish_fix(store, item)  # GitHub, after the fix is committed. It never undoes the fix
     except Exception:
         log.exception("action %s: publishing to GitHub failed", item["id"])
+    try:
+        propose_fix(store, item)  # the company's config repository, only when config/gitops.yaml sets a remote
+    except Exception:
+        log.exception("action %s: proposing the fix to the company's repository failed", item["id"])
     return True
 
 

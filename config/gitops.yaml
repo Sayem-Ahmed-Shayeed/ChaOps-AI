@@ -1,7 +1,8 @@
 # gitops.yaml: where a Git fix lands in the company's config repository. Owner: Tomal.
 # An empty `remote` is OFF: the fix keeps the local repository and its file layout.
 # Placeholders only. Fill in with the company's values, then restart the worker. See docs/real-cluster.md.
-remote: ""                          # owner/repo, or a local path to a clone of the config repository
+# CHA_BAGAN_GITOPS_REMOTE in the worker's environment replaces `remote`, so a private repo's name stays out of Git.
+remote: ""                          # owner/repo on GitHub, or a local path (/, ./, ../ or ~) or file:// URL of a Git repository
 base_branch: main                   # the branch pull requests are opened against
 controller: Argo CD                 # Argo CD or Flux: named in the incident's history only
 default_namespace: example-namespace

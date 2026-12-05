@@ -10,6 +10,7 @@ merge and the sync. Nothing here changes the cluster.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from cha_bagan.core.config import ConfigError
 from cha_bagan.paths import CONFIG_DIR
 
 _NAME = re.compile(r"^[A-Za-z0-9._-]+$")
+REMOTE_ENV = "CHA_BAGAN_GITOPS_REMOTE"  # set in the environment, it replaces `remote` (a private repo stays out of Git)
 _PATTERN_KEYS = {"namespace", "kind", "kind_lower", "name"}
 
 
@@ -93,8 +95,10 @@ def from_dict(data: dict[str, Any]) -> GitOpsTarget:
 
 
 def load(path=None) -> GitOpsTarget:
-    """config/gitops.yaml. A file with an empty remote is the off setting, so this never needs a network."""
-    return from_dict(read_yaml(path or CONFIG_DIR / "gitops.yaml"))
+    """config/gitops.yaml, with `remote` from CHA_BAGAN_GITOPS_REMOTE when that is set. Empty remote: off."""
+    data = read_yaml(path or CONFIG_DIR / "gitops.yaml")
+    remote = os.environ.get(REMOTE_ENV, "").strip()
+    return from_dict({**data, "remote": remote} if remote else data)
 
 
 def moves(target: GitOpsTarget, revisions: Iterable[Any]) -> dict[str, str]:

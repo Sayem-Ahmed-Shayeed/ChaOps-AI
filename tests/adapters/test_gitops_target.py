@@ -97,3 +97,15 @@ def test_a_fix_is_committed_on_a_branch_of_a_bare_company_repository(tmp_path):
     assert branch in _git("--git-dir", str(bare), "branch", "--format=%(refname:short)").split()
     assert read_field(_git("--git-dir", str(bare), "show", f"{branch}:{path}"), TIMEOUT) == "200"
     assert read_field(_git("--git-dir", str(bare), "show", f"main:{path}"), TIMEOUT) == "20"  # main is unchanged
+
+
+def test_the_remote_can_come_from_the_environment(monkeypatch):
+    from cha_bagan.adapters.git_remediation import gitops
+
+    monkeypatch.delenv(gitops.REMOTE_ENV, raising=False)
+    assert gitops.load().remote == ""  # the shipped file: off
+    monkeypatch.setenv(gitops.REMOTE_ENV, "acme/mesh-config")
+    assert gitops.load().remote == "acme/mesh-config"
+    monkeypatch.setenv(gitops.REMOTE_ENV, "bad remote;rm")
+    with pytest.raises(ConfigError):
+        gitops.load()
