@@ -328,7 +328,7 @@ export interface Settings {
   autonomy_per_action: Record<string, AutonomyLevel>;
   reasoning_adapter: "llm" | "rules" | "fault";
   telemetry_adapter: "fixture" | "live";
-  remediation_adapter: "simulator" | "git";
+  remediation_adapter: "simulator" | "git" | "kubernetes";
   language: "en" | "bn";
   watch_mode: "off" | "on";
   catalog_adapter?: "none" | "backstage_files" | "backstage_api";
