@@ -82,6 +82,30 @@ def test_a_rolled_back_event_leaves_no_notification(db):
     assert store.notifications() == []
 
 
+def _escalate(store: Store, incident_id: str) -> None:
+    store.append(
+        HistoryEvent(
+            event_type=EventType.STATUS_CHANGED, entity_type="incident", entity_id=incident_id,
+            incident_id=incident_id, actor="x", role="sre", at=datetime.now(UTC),
+            before={"status": "EXECUTING"}, after={"status": "ESCALATED"},
+        )
+    )
+
+
+def test_without_since_the_list_holds_the_newest_messages_and_since_still_polls_after_it(client, db):
+    store = Store(db)
+    for n in range(1, 6):
+        _escalate(store, f"INC-{n:04d}")
+
+    def ids(query: str) -> list[str]:
+        return [n["id"] for n in client.get(f"/api/notifications?{query}").json()]
+
+    assert ids("limit=3") == ["NTF-0003", "NTF-0004", "NTF-0005"]  # the newest, still oldest first
+    assert ids("since=0&limit=3") == ["NTF-0003", "NTF-0004", "NTF-0005"]
+    assert ids("since=1&limit=3") == ["NTF-0002", "NTF-0003", "NTF-0004"]  # a poller sees every row in turn
+    assert ids("since=4&limit=3") == ["NTF-0005"]
+
+
 def test_asking_the_author_notifies_them_and_their_answer_notifies_the_on_call(client, db):
     a = _load(client, db, "A")
 

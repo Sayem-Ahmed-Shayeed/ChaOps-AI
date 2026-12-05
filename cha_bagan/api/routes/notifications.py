@@ -1,6 +1,7 @@
 """Notifications for the on-call phone and the web inbox (signature move 8). Owner: Tomal (written by Sayem).
 
-GET /notifications?since=SEQ polls: oldest first, so a client keeps the last seq it saw.
+GET /notifications?since=SEQ polls: oldest first, so a client keeps the last seq it saw. Without `since` it
+returns the newest `limit` messages, still oldest first.
 POST /notifications/{id}/reply answers one. POST /incidents/{id}/ask-author drafts and records the
 question to the person who made the causal change. Nothing leaves this machine.
 """
