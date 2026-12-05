@@ -1,0 +1,11 @@
+# ledger-service as scenario A leaves it: maxConnections cut from 200 to 20 (and, in the corrected reading,
+# http1MaxPendingRequests from 1024 to 10).
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata: {name: ledger-service, namespace: payments}
+spec:
+  host: ledger-service.payments.svc.cluster.local
+  trafficPolicy:
+    connectionPool:
+      tcp: {maxConnections: 20}
+      http: {http1MaxPendingRequests: 10}

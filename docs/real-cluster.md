@@ -7,7 +7,7 @@ Today Sardar runs on a simulated cluster. This page explains the two ways to poi
 | Path | Setting | What happens to the cluster | Status |
 |---|---|---|---|
 | GitOps (recommended) | `remediation_adapter: git` plus `config/gitops.yaml` | Sardar opens a pull request in your config repository. A person merges it. Argo CD or Flux applies it. | Built, tested with a local stand-in repository |
-| Direct Kubernetes | `remediation_adapter: kubernetes` plus `config/kubernetes.yaml` | Sardar runs `kubectl` itself, after the same approval. | Built, tested with a fake `kubectl` only |
+| Direct Kubernetes | `remediation_adapter: kubernetes` plus `config/kubernetes.yaml` | Sardar runs `kubectl` itself, after the same approval. | Built, tested with a fake `kubectl` and against a real Kubernetes API server on this laptop |
 
 The simulator (`remediation_adapter: simulator`) stays the default.
 
@@ -56,7 +56,7 @@ Settings are in `config/gitops.yaml`. An empty `remote` means off, and the layou
 
 Limits: only recorded revisions (config history) are moved to the mapped path. Git change events without an object kind keep their current path. The `remote` and `base_branch` values are validated and shown in the history, but today's code still commits to the local repository and does not clone or push to the remote. Pushing to a real company repository is the next step.
 
-## Path 2: direct Kubernetes adapter (off by default)
+## Path 2: direct Kubernetes adapter
 
 Sardar reads the current value, checks the change with a server-side dry run, applies it with the field manager `chaops-sardar`, and reads it back. The values before the change are kept, so the change can be undone by hand.
 
@@ -74,6 +74,7 @@ Safety rules that apply before any `kubectl` call:
 - The kind must be on the allowlist in `config/kubernetes.yaml` (DestinationRule and VirtualService to start).
 - The namespace must be on the namespace allowlist.
 - A kubeconfig context must be named. The implicit default is never used, and an empty context refuses every change.
+- `kubeconfig` and `kubectl` in `config/kubernetes.yaml` can name a kubeconfig file and a kubectl program, relative to the repo root. The shipped file names the local server's own kubeconfig, so your `~/.kube/config` is never read.
 - The usual gates still run: approval, the recent-human-change hold, run-once, the idempotency key and the safety labels.
 
 Least-privilege Role for the adapter, get and patch on DestinationRules in one namespace only:
@@ -97,7 +98,23 @@ Why it is off by default:
 - It changes the cluster directly, and on a cluster with Argo CD or Flux self-healing the change can be reverted.
 - Git stays out of the loop, so the review that the company relies on does not happen.
 - The read-back proves the object holds the value, not that the users recovered. Recovery still comes from the verify step.
-- It needs a real kubeconfig context and real rights, which we have not tested.
+- On a company cluster it needs that cluster's context and rights. We have tested it only on the local API server below.
+
+## Trying it on a real Kubernetes API server on this laptop
+
+`ops/k8s-local` runs the real Kubernetes API server and etcd on 127.0.0.1, with no sudo and no Docker. Objects are stored, checked by a server-side dry run, patched and read back for real. There are no nodes, pods or mesh, so no traffic changes. Recovery is still measured on the simulated data.
+
+1. `make k8s-get` downloads kubectl and kube-apiserver v1.31.4 from dl.k8s.io and etcd v3.5.17 from the etcd GitHub releases (about 167 MB) into `.stack/k8s`, and checks each file against its official SHA-256 checksum.
+2. `make k8s-start` starts etcd and the API server on https://127.0.0.1:16443. It writes `.stack/k8s/kubeconfig` with two logins: `chaops-local-admin` for setup, and `chaops-local`, Sardar's own login. Leave it running.
+3. `make k8s-setup` loads the DestinationRule type, the `payments` namespace, the Role above (get and patch on DestinationRules in `payments` only) bound to Sardar's login, and `ledger-service` with scenario A's broken values (maxConnections 20, http1MaxPendingRequests 10). Run it again to put the broken values back.
+4. In Settings, choose Remediation: Kubernetes. Load scenario A or G, approve the revert and run it. The history shows "applied through kubectl and read back on DestinationRule/ledger-service", and the server records `chaops-sardar` as the field manager:
+
+```bash
+.stack/k8s/bin/kubectl --kubeconfig=.stack/k8s/kubeconfig --context=chaops-local-admin \
+  get dr ledger-service -n payments -o jsonpath='{.spec.trafficPolicy.connectionPool}'
+```
+
+If the server is not running, the fix stops at the first `kubectl` call and the incident records the failure. Nothing is marked done.
 
 ## How to switch adapters
 
@@ -113,8 +130,9 @@ The settings API accepts `simulator`, `git` or `kubernetes`. Both YAML files are
 - A fix commit and branch built in a local repository and pushed to a local bare repository that stands in for the company repository.
 - The direct adapter with a fake `kubectl`: an allowed change, a refused kind, a refused namespace, no context, a failed dry run, a read-back mismatch, a timeout, and the undo data.
 - Through the API with the fake: an approved change, a failed dry run that escalates, an unapproved action and a recent human change, both refused before any `kubectl` call, and the simulator default never calling `kubectl`.
+- Against the real local API server (`tests/adapters/test_kubernetes_local_cluster.py`, skipped when it is not running): a change that is dry-run, patched and read back with `chaops-sardar` as the field manager, the undo patch putting the old values back, Kubernetes RBAC refusing a namespace outside Sardar's Role even when the allowlist is widened, a dry run the server refuses stopping before the patch, and the whole app path (settings, run, approval, worker) changing the object on the server.
 
-Not tested: a real cluster, a real Argo CD or Flux controller, a real company repository, real RBAC, and a real kubeconfig. No test calls a real `kubectl` or pushes to a real remote.
+Not tested: a company cluster with nodes, a mesh and real traffic, a real Argo CD or Flux controller, and a real company repository. Only the local-server tests call a real `kubectl`.
 
 ## Not done
 

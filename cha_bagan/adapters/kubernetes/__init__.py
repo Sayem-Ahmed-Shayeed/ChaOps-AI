@@ -48,6 +48,8 @@ class KubeConfig:
     allowed: tuple[Allowed, ...] = ()
     namespaces: tuple[str, ...] = ()  # allowlist of namespaces
     timeout_seconds: float = 15.0
+    kubectl: str = "kubectl"  # the kubectl program: a name on PATH, or a path (relative to the repo root)
+    kubeconfig: str = ""  # a kubeconfig file (relative to the repo root). Empty: kubectl's own default
 
 
 @dataclass
@@ -94,7 +96,16 @@ def from_dict(data: dict[str, Any]) -> KubeConfig:
         raise ConfigError("kubernetes.timeout_seconds: must be a number") from exc
     if not 0 < timeout <= 120:
         raise ConfigError("kubernetes.timeout_seconds: must be more than 0 and at most 120")
-    return KubeConfig(context, namespace, tuple(allowed), namespaces, timeout)
+    kubectl = str(data.get("kubectl") or "kubectl").strip()
+    kubeconfig = str(data.get("kubeconfig") or "").strip()
+    return KubeConfig(context, namespace, tuple(allowed), namespaces, timeout, kubectl=kubectl, kubeconfig=kubeconfig)
+
+
+def _local(path: str) -> str:
+    """A configured path, relative to the repo root unless it is absolute. A plain program name stays as it is."""
+    if not path or os.sep not in path:
+        return path
+    return path if os.path.isabs(path) else str(CONFIG_DIR.parent / path)
 
 
 def load(path=None) -> KubeConfig:
@@ -107,7 +118,9 @@ def make_runner(config: KubeConfig) -> Runner:
         raise KubectlError("no kubeconfig context is named in config/kubernetes.yaml")
 
     def run(args: Sequence[str], timeout: float) -> str:
-        argv = ["kubectl", f"--context={config.context}", f"--request-timeout={int(timeout)}s", *args]
+        where = [f"--kubeconfig={_local(config.kubeconfig)}"] if config.kubeconfig else []
+        argv = [_local(config.kubectl) or "kubectl", *where, f"--context={config.context}",
+                f"--request-timeout={int(timeout)}s", *args]
         env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": os.environ.get("HOME", "")}
         try:
             done = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=env)

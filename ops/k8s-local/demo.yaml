@@ -1,0 +1,20 @@
+# The payments namespace, and the least-privilege role of Sardar's own login (chaops-sardar): read and patch
+# DestinationRules in payments, nothing else.
+apiVersion: v1
+kind: Namespace
+metadata: {name: payments}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: chaops-sardar, namespace: payments}
+rules:
+  - apiGroups: [networking.istio.io]
+    resources: [destinationrules]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: chaops-sardar, namespace: payments}
+subjects:
+  - {kind: User, name: chaops-sardar, apiGroup: rbac.authorization.k8s.io}
+roleRef: {kind: Role, name: chaops-sardar, apiGroup: rbac.authorization.k8s.io}

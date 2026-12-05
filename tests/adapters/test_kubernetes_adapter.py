@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from typing import Any
 
 import pytest
@@ -143,8 +144,9 @@ def test_the_real_runner_is_not_built_without_a_context():
 
 
 def test_the_config_file_parses_and_refuses_bad_values():
-    loaded = kube.load()  # the shipped placeholder: off
-    assert loaded.context == "" and loaded.namespaces == () and {a.kind for a in loaded.allowed} == {
+    loaded = kube.load()  # the shipped file: the local API server from ops/k8s-local, through its own kubeconfig only
+    assert loaded.context == "chaops-local" and loaded.kubeconfig == ".stack/k8s/kubeconfig"
+    assert loaded.namespace == "payments" and loaded.namespaces == ("payments",) and {a.kind for a in loaded.allowed} == {
         "DestinationRule", "VirtualService"}
     with pytest.raises(ConfigError):
         kube.from_dict({"timeout_seconds": 500})
@@ -152,3 +154,20 @@ def test_the_config_file_parses_and_refuses_bad_values():
         kube.from_dict({"context": "bad context;rm"})
     with pytest.raises(ConfigError):
         kube.from_dict({"allowed_kinds": [{"kind": "DestinationRule"}]})
+
+
+def test_kubectl_and_kubeconfig_come_from_the_config_relative_to_the_repo_root(monkeypatch):
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen["argv"] = argv
+        return subprocess.CompletedProcess(argv, 0, stdout="{}", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    config = kube.from_dict({"context": "c1", "kubectl": ".stack/k8s/bin/kubectl", "kubeconfig": ".stack/k8s/kubeconfig"})
+    kube.make_runner(config)(["get", "x"], 5)
+    root = kube.CONFIG_DIR.parent
+    assert seen["argv"][:3] == [str(root / ".stack/k8s/bin/kubectl"), f"--kubeconfig={root / '.stack/k8s/kubeconfig'}", "--context=c1"]
+    plain = kube.from_dict({"context": "c1"})
+    kube.make_runner(plain)(["get", "x"], 5)
+    assert seen["argv"][:2] == ["kubectl", "--context=c1"]

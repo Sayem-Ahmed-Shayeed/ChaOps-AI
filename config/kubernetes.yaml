@@ -1,10 +1,14 @@
 # kubernetes.yaml: the direct Kubernetes adapter, used only when remediation_adapter is `kubernetes`. Owner: Tomal.
-# Off by default. Placeholders only: the context is empty, so every change is refused until it is set.
-# Read docs/real-cluster.md before turning it on. Use a Role with get and patch only (see the doc).
-context: ""                         # the kubeconfig context to use. Never the implicit default
-namespace: ""                       # the one namespace the adapter changes objects in
-allowed_namespaces: []             # every namespace the adapter may touch
-allowed_kinds:                      # kind and the kubectl resource behind it
+# The values below point at the local Kubernetes API server from ops/k8s-local (make k8s-get, make k8s-start,
+# make k8s-setup). The kubeconfig is that server's own file, never your default ~/.kube/config. For a company
+# cluster, set its context, kubeconfig, namespace and allowlist. Read docs/real-cluster.md first, and give
+# Sardar's login a Role with get and patch only (see the doc). An empty context refuses every change.
+context: chaops-local                # the kubeconfig context to use. Never the implicit default
+kubeconfig: .stack/k8s/kubeconfig    # the kubeconfig file, relative to the repo root. Empty: kubectl's own default
+kubectl: .stack/k8s/bin/kubectl      # the kubectl program: a path relative to the repo root, or a name on PATH
+namespace: payments                  # the one namespace the adapter changes objects in
+allowed_namespaces: [payments]       # every namespace the adapter may touch
+allowed_kinds:                       # kind and the kubectl resource behind it
   - { kind: DestinationRule, resource: destinationrules.networking.istio.io }
   - { kind: VirtualService, resource: virtualservices.networking.istio.io }
-timeout_seconds: 15                 # per kubectl call, between 1 and 120
+timeout_seconds: 15                  # per kubectl call, between 1 and 120
