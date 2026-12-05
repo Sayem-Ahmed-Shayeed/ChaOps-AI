@@ -1,0 +1,10 @@
+# kubernetes.yaml: the direct Kubernetes adapter, used only when remediation_adapter is `kubernetes`. Owner: Tomal.
+# Off by default. Placeholders only: the context is empty, so every change is refused until it is set.
+# Read docs/real-cluster.md before turning it on. Use a Role with get and patch only (see the doc).
+context: ""                         # the kubeconfig context to use. Never the implicit default
+namespace: ""                       # the one namespace the adapter changes objects in
+allowed_namespaces: []             # every namespace the adapter may touch
+allowed_kinds:                      # kind and the kubectl resource behind it
+  - { kind: DestinationRule, resource: destinationrules.networking.istio.io }
+  - { kind: VirtualService, resource: virtualservices.networking.istio.io }
+timeout_seconds: 15                 # per kubectl call, between 1 and 120

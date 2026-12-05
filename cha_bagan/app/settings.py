@@ -27,7 +27,7 @@ _CHOICES = {
     "long_window_assumption": ("rate_held", "clean_before"),
     "reasoning_adapter": ("llm", "rules", "fault"),
     "telemetry_adapter": ("fixture", "live"),
-    "remediation_adapter": ("simulator", "git"),
+    "remediation_adapter": ("simulator", "git", "kubernetes"),
     "catalog_adapter": ("none", "backstage_files", "backstage_api"),
     "language": ("en", "bn"),
     "autonomy_default": tuple(level.value for level in AutonomyLevel),

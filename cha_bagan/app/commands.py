@@ -9,12 +9,15 @@ from __future__ import annotations
 import subprocess
 from typing import Any
 
+from cha_bagan.adapters import kubernetes as kube
 from cha_bagan.adapters.clock import ScenarioClock, WallClock
 from cha_bagan.adapters.config_files import load_app
 from cha_bagan.adapters.git_remediation import GitError
+from cha_bagan.adapters.kubernetes import KubectlError
 from cha_bagan.adapters.simulator import near_limit, simulate
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.core.budget import burn_rate
+from cha_bagan.core.config import ConfigError
 from cha_bagan.core.events import EventType
 from cha_bagan.core.lifecycle import Trigger
 from cha_bagan.core.models import (
@@ -209,8 +212,21 @@ def execute(store: Store, item: dict[str, Any]) -> None:
                 return
             done["pull_request"] = {"branch": fix.branch, "merge": fix.merge, "mode": fix.mode, "kept": fix.kept}
             done["git_change"] = pull_request_change(store, incident_id, candidate, fix, who)
-            sync = "sync waiting for the deny window" if fix.waiting else "sync simulated"
+            if fix.gitops:  # the company's controller applies the merge later: the cluster has not changed yet
+                sync = f"waiting for {fix.gitops} to sync it to the cluster"
+            else:
+                sync = "sync waiting for the deny window" if fix.waiting else "sync simulated"
             how = f"merged from {fix.branch} in the local Git repository, {sync}"
+        elif current_settings(store)["remediation_adapter"] == "kubernetes" and candidate.params.set:
+            direct = _through_kubernetes(candidate, item)
+            done["kubernetes"] = direct.as_record()
+            if not direct.ok:
+                action["state"] = ActionState.FAILED.value
+                change.move(Trigger.ACTION_FAILED, f"the Kubernetes change was not confirmed, nothing is recorded as done: {direct.reason}")
+                change.save()
+                store.finish_outbox(item["id"], tx, status="failed")
+                return
+            how = f"applied through kubectl and read back on {direct.kind}/{direct.name}"
         elif candidate.params.set:  # any step that changes config fields on the cluster goes into Git too
             done["git_change"] = _record_direct(store, incident, candidate, item["plan_id"], who)
             if done["git_change"].get("commit"):
@@ -245,11 +261,25 @@ def _through_git(store: Store, change: Change, action: PlanAction, item: dict[st
         name = {"open_pr": "pull request", "ci": "CI checks"}.get(step, step)
         said = {"executed": "done", "compensated": "undone", "compensation_failed": "could NOT be undone",
                 "resumed": "already merged"}.get(kind, kind)
-        if step == "sync" and kind == "executed" and fix.waiting:
+        if step == "sync" and kind == "executed" and (fix.waiting or fix.gitops):
             said = "waiting"
         change.event(EventType.STATUS_CHANGED, f"Git {name}: {said}" + (f". {detail}" if detail else ""),
                      action_id=item["action_id"], saga_step=step, saga_kind=kind)
     return fix
+
+
+def _through_kubernetes(action: PlanAction, item: dict[str, Any]) -> kube.DirectChange:
+    """The direct Kubernetes change (remediation_adapter: kubernetes). Never raises: a problem is a refusal."""
+    kind, _, name = action.target.partition("/")
+    sets = [(s.field, str(s.to_value)) for s in action.params.set]
+    key = f"{item['plan_id']}:{item['action_id']}"
+    try:
+        config = kube.load()
+        runner = kube.make_runner(config)
+    except (ConfigError, KubectlError, OSError) as exc:
+        return kube.DirectChange(ok=False, stage="refused", reason=str(exc), kind=kind, name=name, namespace="",
+                                 idempotency_key=key)
+    return kube.change_fields(config, runner, kind, name, config.namespace, sets, idempotency_key=key)
 
 
 def fail_action(store: Store, item: dict[str, Any], reason: str) -> None:

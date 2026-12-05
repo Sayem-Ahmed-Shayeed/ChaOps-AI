@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as dfield
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -12,8 +12,11 @@ from typing import Any
 from cha_bagan.adapters.clock import ScenarioClock
 from cha_bagan.adapters.git_remediation import Change, GitError, LocalGitRepo
 from cha_bagan.adapters.git_remediation.github import GitHubMirror
+from cha_bagan.adapters.git_remediation.gitops import load as load_gitops
+from cha_bagan.adapters.git_remediation.gitops import moves as gitops_moves
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.core.attribution72h import git_commits
+from cha_bagan.core.config import ConfigError
 from cha_bagan.core.events import EventType
 from cha_bagan.core.ladder import owned_by_self_heal
 from cha_bagan.core.models import Attribution, ChangeSource, EvidenceBundle, PlanAction
@@ -30,6 +33,7 @@ class GitFix:
     merge: str | None = None
     mode: str = ""  # revert | field | refuse
     waiting: bool = False  # a deny window is open: merged, but the controller syncs it only later
+    gitops: str = ""  # the GitOps controller's name when the fix goes to the company repository, else ""
     kept: list[str] = dfield(default_factory=list)  # later commits left as they are
     log: list[tuple[str, str, str]] = dfield(default_factory=list)  # (kind, step, detail)
     failed_step: str | None = None
@@ -46,11 +50,16 @@ class GitFix:
         return "what was done is undone" if kinds & {"executed", "resumed"} else "nothing was changed"
 
 
-def history(evidence: EvidenceBundle, repository_name: str | None) -> list[Change]:
-    """What the evidence recorded about this repository: config revisions, or else Git change events."""
+def history(evidence: EvidenceBundle, repository_name: str | None, moves: dict[str, str] | None = None) -> list[Change]:
+    """What the evidence recorded about this repository: config revisions, or else Git change events.
+
+    `moves` renames a file to its place in the company's config repository (GitOps, config/gitops.yaml).
+    """
+    moves = moves or {}
     if evidence.revisions:
         return [
-            Change(r.commit_sha, r.path, r.field, r.previous_value, r.current_value, r.author, r.committed_at, r.message)
+            Change(r.commit_sha, moves.get(r.path, r.path), r.field, r.previous_value, r.current_value, r.author,
+                   r.committed_at, r.message)
             for r in evidence.revisions if r.repository == repository_name
         ]
     text = lambda value: None if value is None else str(value)  # noqa: E731
@@ -79,17 +88,27 @@ def fix_through_git(store: Store, incident: dict[str, Any], action: PlanAction, 
     owner = owned_by_self_heal(controllers(run.context), where)
     name = owner.get("name") if owner else "the GitOps controller"
     waiting = deny_window_active(run.context, ScenarioClock.for_run(run).now())
+    try:
+        gitops = load_gitops()
+        moves = gitops_moves(gitops, evidence.revisions)
+    except ConfigError as exc:
+        return GitFix(ok=False, branch=branch_for(key), failed_step="prepare", error=str(exc))
+    if edit.path in moves:
+        edit = replace(edit, path=moves[edit.path])
 
     def sync(revision: str) -> str:
+        if gitops.enabled:  # the company's controller applies the merge; nothing here reaches the cluster
+            return f"{gitops.controller} syncs {revision[:7]} to the cluster after the merge (not confirmed yet)"
         if waiting:
             return f"A deny window is active: {name} syncs {revision[:7]} only when it ends (simulated)"
         return f"{name} synced {revision[:7]} (simulated)"
 
-    fix = GitFix(ok=False, branch=branch_for(key), mode=edit.mode, kept=edit.kept, waiting=waiting)
+    fix = GitFix(ok=False, branch=branch_for(key), mode=edit.mode, kept=edit.kept, waiting=waiting,
+                 gitops=gitops.controller if gitops.enabled else "")
     state: dict[str, str] = {}
     try:
         repo = LocalGitRepo(repository_folder(store, incident["id"]), sync=sync, approved_by=approved_by)
-        repo.seed(history(evidence, where))
+        repo.seed(history(evidence, where, moves))
         done: tuple[str, ...] = ()
         found = repo.merged(key)
         if found:  # an earlier try merged it and stopped before the database heard
