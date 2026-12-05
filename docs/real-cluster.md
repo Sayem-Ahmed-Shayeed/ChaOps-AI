@@ -6,7 +6,7 @@ Today Sardar runs on a simulated cluster. This page explains the two ways to poi
 
 | Path | Setting | What happens to the cluster | Status |
 |---|---|---|---|
-| GitOps (recommended) | `remediation_adapter: git` plus `config/gitops.yaml` | Sardar opens a pull request in your config repository. A person merges it. Argo CD or Flux applies it. | Built, tested with local bare repositories and a fake `gh` |
+| GitOps (recommended) | `remediation_adapter: git` plus `config/gitops.yaml` | Sardar opens a pull request in your config repository. A person merges it. Argo CD or Flux applies it. | Built, tested with local bare repositories and a fake `gh`, and once live on a private GitHub repository |
 | Direct Kubernetes | `remediation_adapter: kubernetes` plus `config/kubernetes.yaml` | Sardar runs `kubectl` itself, after the same approval. | Built, tested with a fake `kubectl` only |
 
 The simulator (`remediation_adapter: simulator`) stays the default.
@@ -68,8 +68,10 @@ To try it on a private test repository:
 
 1. The repository holds, on `base_branch`, the file that the pattern or an override gives for the object, with each field at the bad value Sardar found. For scenario G that is `DestinationRule/ledger-service` with `maxConnections: 20` under `spec.trafficPolicy.connectionPool.tcp` and `http1MaxPendingRequests: 10` under `spec.trafficPolicy.connectionPool.http`. With the shipped pattern the file is `example-namespace/destinationrule/ledger-service.yaml`.
 2. `gh auth status` shows a login that can push to the repository.
-3. Set `remote: owner/repo`, then `remediation_adapter: git`, and restart the worker.
+3. Set `remote: owner/repo`, or start the worker with `CHA_BAGAN_GITOPS_REMOTE=owner/repo` so a private repository's name stays out of Git. Then set `remediation_adapter: git`, and restart the worker.
 4. Approve and run the Git fix. The pull request link appears in the incident's history.
+
+Tested live on 5 Dec 2026 on the team's private demo repository: scenario G through the API and the worker opened a real pull request from `sardar/inc-0001-act-0002` into `main`. Its diff changes only `maxConnections` 20 to 200 and `http1MaxPendingRequests` 10 to 1024, and keeps the file's comment.
 
 ## Path 2: direct Kubernetes adapter (off by default)
 
@@ -130,7 +132,7 @@ The settings API accepts `simulator`, `git` or `kubernetes`. Both YAML files are
 - The direct adapter with a fake `kubectl`: an allowed change, a refused kind, a refused namespace, no context, a failed dry run, a read-back mismatch, a timeout, and the undo data.
 - Through the API with the fake: an approved change, a failed dry run that escalates, an unapproved action and a recent human change, both refused before any `kubectl` call, and the simulator default never calling `kubectl`.
 
-Not tested: a real cluster, a real Argo CD or Flux controller, real RBAC, and a real kubeconfig. No test calls a real `kubectl`, a real `gh`, or pushes to a real remote. A pull request on a real GitHub repository is left for one live test by hand.
+Not tested: a real cluster, a real Argo CD or Flux controller, real RBAC, and a real kubeconfig. No automated test calls a real `gh` or pushes to a real remote. The pull request on a real GitHub repository was tested once by hand (above).
 
 ## Not done
 
