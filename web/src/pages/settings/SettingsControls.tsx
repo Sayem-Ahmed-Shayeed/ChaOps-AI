@@ -160,7 +160,7 @@ export function SettingsControls() {
               onChange={(v) => change({ telemetry_adapter: v }, "Telemetry adapter")}
             />
           </Row>
-          <Row label="Watcher" hint="On: Sardar checks live telemetry every minute and opens a watch alert when a service pages. Off: nothing is checked (docs/watcher.md)">
+          <Row label="Watcher" hint="On: Sardar takes Alertmanager alerts and checks live telemetry every minute. When a service pages it opens a watch alert and, with Telemetry on Live stack, an incident it investigates. Off: nothing is checked (docs/watcher.md)">
             <Segmented
               value={s.watch_mode}
               options={[
