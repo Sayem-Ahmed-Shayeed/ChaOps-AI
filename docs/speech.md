@@ -153,7 +153,7 @@ Claude does the detective work, but code checks every claim, and the rules give 
 1. Install the tool from GitHub (see the README, [Install as a tool](../README.md#install-as-a-tool)). Use `--compile-bytecode`, or the first run takes about 40 seconds.
 2. Run `sardar investigate A --ai rules --no-input` **once** beforehand. The first run of the day is slower. After that it takes about 2 seconds.
 3. Use **`--ai rules`** on stage. With Claude, A takes about 40 seconds, which is too long for a live demo. Claude's answer for A is already on the website (INC-0008). If a judge asks, say so.
-4. Terminal full screen, large text, dark background. The output is 56 lines, so make the window tall enough to show "Are real users hurt?" at the top and "Decision: held" at the bottom without scrolling. If it does not fit, run it once beforehand and scroll up to the top.
+4. Terminal full screen, large text, dark background. The output is 57 lines, so make the window tall enough to show "Are real users hurt?" at the top and "Decision: held" at the bottom without scrolling. If it does not fit, run it once beforehand and scroll up to the top.
 5. Type the command in advance and leave it there. Press only Enter on stage.
 6. **Do not use `sardar up` for the website part.** The installed tool keeps its own database in `~/.sardar`, separate from the one `make api` uses. The website demo stays as prepared, with INC-0008.
 
