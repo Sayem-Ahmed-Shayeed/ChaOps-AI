@@ -126,7 +126,7 @@ The **map** shows payments-api in amber as the **victim**, and the broken limit 
 
 An incident closes **only** after recovery is verified, and **only by a human**. The closure records how much of the monthly error budget it used: **1.6%** for scenario A.
 
-How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **264 checks pass, zero fail**, plus **824 automated tests**.
+How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **264 checks pass, zero fail**, plus **829 automated tests**.
 
 So in one line: **Sardar does the work. The Malik, the human, makes the decisions.**
 

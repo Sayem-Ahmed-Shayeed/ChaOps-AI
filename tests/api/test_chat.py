@@ -270,6 +270,66 @@ def test_an_invented_evidence_id_never_reaches_the_page(incident, monkeypatch):
     assert "Removed 1 evidence reference" in body["note"]
 
 
+def test_a_real_action_id_stays_in_the_text_and_is_not_evidence(incident, monkeypatch):
+    client, inc = incident
+    action = inc["plan"]["actions"][0]["id"]
+    signal = inc["attribution"]["distinguishing_signal"]["evidence_id"]
+    fake = _FakeReasoning(f"The fix [{action}] waits for a person, as [{signal}] shows.")
+    _use_claude(client, monkeypatch, fake)
+
+    body = _ask(client, inc["id"], "Is the proposed fix safe?", lang="en")
+
+    assert body["source"] == "claude"
+    assert f"[{action}]" in body["answer"] and f"[{signal}]" in body["answer"]
+    assert action not in body["evidence_ids"] and signal in body["evidence_ids"]
+    assert body["note"] is None
+
+
+def test_the_incident_run_and_plan_ids_stay_in_the_text(incident, monkeypatch):
+    client, inc = incident
+    ids = [inc["id"], inc["run_id"], inc["plan"]["id"]]
+    fake = _FakeReasoning("This is " + ", ".join(f"[{i}]" for i in ids) + ".")
+    _use_claude(client, monkeypatch, fake)
+
+    body = _ask(client, inc["id"], "What is this?", lang="en")
+
+    assert all(f"[{i}]" in body["answer"] for i in ids)
+    assert not set(ids) & set(body["evidence_ids"])
+    assert body["note"] is None
+
+
+def test_an_invented_id_is_removed_and_noted(incident, monkeypatch):
+    client, inc = incident
+    fake = _FakeReasoning("The latency rose in [MET-Z9].")
+    _use_claude(client, monkeypatch, fake)
+
+    body = _ask(client, inc["id"], "Is the proposed fix safe?", lang="en")
+
+    assert "MET-Z9" not in body["answer"] and "MET-Z9" not in body["evidence_ids"]
+    assert "Removed 1 evidence reference" in body["note"]
+
+
+def test_a_mix_removes_only_the_invented_id(incident, monkeypatch):
+    client, inc = incident
+    action = inc["plan"]["actions"][0]["id"]
+    signal = inc["attribution"]["distinguishing_signal"]["evidence_id"]
+    fake = _FakeReasoning(f"Run [{action}] once, it rests on [{signal}], not on [MET-Z9].")
+    _use_claude(client, monkeypatch, fake)
+
+    body = _ask(client, inc["id"], "Is the proposed fix safe?", lang="en")
+
+    assert f"[{action}]" in body["answer"] and f"[{signal}]" in body["answer"]
+    assert "MET-Z9" not in body["answer"]
+    assert body["evidence_ids"] == [signal]
+    assert "Removed 1 evidence reference" in body["note"]
+
+
+def test_check_answer_keeps_a_record_id_without_listing_it():
+    text, evidence, dropped = check_answer("See [X-1], [EV-2] and [NOPE-3].", {"EV-2"}, record={"X-1"})
+
+    assert text == "See [X-1], [EV-2] and." and evidence == ["EV-2"] and dropped == 1
+
+
 def test_an_answer_cut_at_the_token_cap_says_so(incident, monkeypatch):
     client, inc = incident
     fake = _FakeReasoning("payments-api users see errors because")

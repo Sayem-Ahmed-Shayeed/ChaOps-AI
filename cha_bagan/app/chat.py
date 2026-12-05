@@ -17,6 +17,7 @@ from cha_bagan.adapters.reasoning.chat import (
     check_answer,
     incident_context,
     incident_evidence_ids,
+    incident_record_ids,
 )
 from cha_bagan.adapters.reasoning.texts import incident_narrative
 from cha_bagan.adapters.reasoning.texts.chat import rules_answer
@@ -70,7 +71,10 @@ def ask(
         return _rules(detail, question, lang, "Claude could not answer, so this comes from the rules.")
 
     text, evidence_ids, dropped = check_answer(
-        reply.text or "", incident_evidence_ids(detail), lambda i: store.evidence(detail.run_id, i) is not None
+        reply.text or "",
+        incident_evidence_ids(detail),
+        lambda i: store.evidence(detail.run_id, i) is not None,
+        incident_record_ids(stored),
     )
     if not text:
         return _rules(detail, question, lang, "Claude gave no answer, so this comes from the rules.")

@@ -4,7 +4,7 @@ Our entry for **CHA-BAGAN OPS AI** at the AI Builders Hackathon 2026 (Metropolit
 
 At two in the morning one number in a config file changes, and 14 of every 100 payments fail. The dashboard blames `payments-api`, which is only the victim. **Sardar** reads the telemetry and the config changes and answers four questions in order: are real users hurt, what exactly broke, how bad is it, and which fix is safe. Code outside the model enforces every safety rule. A human, the **Malik**, approves risky fixes and closes the incident.
 
-**Frozen commit:** `136e460` (5 Dec, 5:23 AM), the last code change on `main` before the code freeze. The commits after it change only this line and the team chat.
+**Frozen commit:** `d02386d` (5 Dec, 6:12 AM), the last code change on `main` before the code freeze. The commits after it change only this line and the team chat.
 
 > The team plan and the shared contract are in [PLAN.md](PLAN.md).
 
@@ -310,7 +310,7 @@ Every assumption is on screen where it applies.
 
 ## Tests and evidence
 
-- `make test`: 819 tests pass, 1 skipped (5 Dec, 5:23 AM). On the `cli` branch: 824, with the 5 tests of the terminal tool (5 Dec, 6:20 AM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
+- `make test`: 824 tests pass, 1 skipped (5 Dec, 6:12 AM). On the `cli` branch: 829, with the 5 tests of the terminal tool. They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
 - Phone app: `cd phone && flutter analyze` finds no issues, and `flutter test` runs 14 tests, all passing (5 Dec, 5:20 AM): the JSON, the hold button (also with the phone's animations turned off), the inbox order and states, Bangla on a small dark screen, and the whole approve-then-run flow against a fake API.
 - `make scorecard`: **264 checks pass, 0 fail, 0 to do**. Every scenario is checked against the organisers' expected answers in `vendor/pset/tests/acceptance/`. Since 7 PM this includes every Part I file run through the platform itself: approve, run once (sent twice), verify, then close or escalate.
 - Judge mode: seeds 7, 424242 and 474310 each regenerate 38 of 39 data files, and every check still passes. Seed 7 was rerun at 7:15 PM against all 264 checks: 264 / 0 / 0. A new seed keeps the record IDs, so renamed IDs are not tested this way.
