@@ -11,7 +11,30 @@ dependencies = [
     "pyyaml>=6.0",
     "anthropic>=0.40",
     "python-multipart>=0.0.9",
+    # Not a new package: FastAPI already pulls it in. `uv tool install` ignores uv.lock, and with 1.46
+    # FastAPI's built-in telemetry fails on every request (get_logger() signature). 1.45.3 is the tested one.
+    "opentelemetry-api<1.46",
 ]
+
+[project.scripts]
+sardar = "cha_bagan.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+# An installed copy carries what the product reads at run time (cha_bagan/paths.py, "installed").
+# The built web app ships inside the package, in cha_bagan/cli/webapp (refresh it with `make package`).
+[tool.hatch.build.targets.wheel]
+packages = ["cha_bagan"]
+exclude = ["**/__pycache__"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"config" = "cha_bagan/_bundled/config"
+"prompts" = "cha_bagan/_bundled/prompts"
+"fixtures" = "cha_bagan/_bundled/fixtures"
+"vendor/pset" = "cha_bagan/_bundled/vendor/pset"
+".env.example" = "cha_bagan/_bundled/.env.example"
 
 [dependency-groups]
 dev = [
@@ -20,9 +43,10 @@ dev = [
     "httpx>=0.27",
 ]
 
-# The app runs from the repo root (uvicorn and "python -m" put it on the path), so it is not built as a package.
+# Built as a package so `uv tool install` gives the `sardar` command. In the repo, `uv sync` installs it
+# editable, so make api, make worker and the tests run from the repo exactly as before.
 [tool.uv]
-package = false
+package = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

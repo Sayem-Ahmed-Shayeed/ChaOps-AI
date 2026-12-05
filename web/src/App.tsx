@@ -9,6 +9,7 @@ import { bstTime } from "./format";
 import { type Lang, LanguageContext, saveLang, savedLang } from "./language";
 import { loadNotifications, needsAnswer } from "./notifications";
 import { useTheme } from "./theme";
+import { CliPage } from "./pages/CliPage";
 import { IncidentBoard } from "./pages/IncidentBoard";
 import { IncidentPage } from "./pages/IncidentPage";
 import { JudgePage } from "./pages/JudgePage";
@@ -259,6 +260,7 @@ export default function App() {
                 <Route path="/platform" element={<PlatformPage />} />
                 <Route path="/judge" element={<JudgePage />} />
                 <Route path="/scorecard" element={<ScorecardPage />} />
+                <Route path="/cli" element={<CliPage />} />
                 <Route path="*" element={<Placeholder title="Not found" note="This page does not exist." />} />
               </Routes>
             </main>

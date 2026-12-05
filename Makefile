@@ -1,5 +1,5 @@
 # ChaOps-AI commands (PLAN.md section 5.4). Run them from the repo root.
-.PHONY: setup api api2 worker watch-once web lb test scorecard reset check
+.PHONY: setup api api2 worker watch-once web lb test scorecard reset check package
 
 setup:            ## install Python and web packages
 	uv sync
@@ -37,3 +37,8 @@ reset:            ## delete the local database
 
 check: test scorecard   ## what the merger runs before every merge
 	cd web && npm run build
+
+package:          ## build the web app into the package, then the installable wheel (dist/). Run before the freeze
+	cd web && npm run build
+	rm -rf cha_bagan/cli/webapp && cp -r web/dist cha_bagan/cli/webapp
+	uv build --wheel

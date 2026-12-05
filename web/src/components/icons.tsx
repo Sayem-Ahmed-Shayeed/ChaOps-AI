@@ -51,6 +51,12 @@ export const IconMessages = (p: P) => (
     <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
   </Svg>
 );
+export const IconTerminal = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="m7 9 3 3-3 3M12.5 15H17" />
+  </Svg>
+);
 export const IconChevron = (p: P) => (
   <Svg {...p}>
     <path d="m6 9 6 6 6-6" />

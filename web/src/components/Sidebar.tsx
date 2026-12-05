@@ -13,6 +13,7 @@ import {
   IconJudge,
   IconMessages,
   IconSettings,
+  IconTerminal,
   TeaLeafMark,
 } from "./icons";
 
@@ -50,6 +51,7 @@ const SECTIONS: Section[] = [
   { id: "messages", label: "Messages", icon: IconMessages, path: "/messages" },
   { id: "judge", label: "Judge mode", icon: IconJudge, path: "/judge" },
   { id: "settings", label: "Settings", icon: IconSettings, path: "/settings" },
+  { id: "cli", label: "CLI", icon: IconTerminal, path: "/cli" },
 ];
 
 /** The incident pages and the report live under "All incidents". */

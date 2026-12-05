@@ -1,6 +1,6 @@
 # Speech for the judges
 
-About 4 minutes in total. Short sentences, said slowly. Words in **bold** are the ones to stress.
+About 4 minutes 20 seconds in total. Short sentences, said slowly. Words in **bold** are the ones to stress.
 Lines in [brackets] are actions, not words. Each speaker hands over by name.
 
 Before they arrive: the slide (`docs/checkpoint-1.html`) open on one screen, the app on the other, with INC-0008 (A with Claude) ready.
@@ -35,23 +35,42 @@ So Sardar has to make **three decisions**.
 
 The statement tells every team **what** a correct answer looks like. Our solution is **how** we make every answer **provably right**, so you can **check** it instead of trusting it.
 
-Araf will show how we find the truth in the numbers.
+Araf will show you Sardar working, right now.
 
 ---
 
-## 2. Araf: the honest number and the real cause (about 45 seconds)
+## 2. Araf: Sardar in the terminal, then the honest number and the real cause (about 70 seconds)
 
-[Point at the error-rate card, then the cause card]
+### In the terminal (about 25 seconds)
 
-Thank you. I built the Brain: the maths and the rules.
+[Switch to the terminal. It is full screen, with large text, and this line is already typed:]
+[`sardar investigate A --ai rules --no-input`]
 
-First, the **honest number**. We remove canary traffic, rate-limited requests and retries. And we **show what each rule removed**, so you can disagree with a rule and see the effect. In scenario B, the dashboard says 14%, but only **0.07%** of real customers are hurt. No alarm.
+Thank you. I built the Brain: the maths and the rules. And I made Sardar a **tool** you install with **one command**, like any developer tool. A platform team doesn't change **one line** of its own code.
 
-We calculate the rate **two independent ways**, from single requests and from counters, and check that they agree.
+[Press Enter. The answer appears in about two seconds.]
 
-One thing we noticed: the files are **five minutes long**, but the alarm rule needs a **one-hour** window. So we don't hide that. The assumption is **on screen and switchable**.
+**Two seconds.** The same four questions Sayem just asked.
 
-Second, the **real cause**. We find it by **how the failure works**, not by what changed last. The overflow errors appear only on the caller's side, and one commit lowered exactly that limit. So we name the object, the field, **200 to 20**, and commit **a41f9c2**. We also list what we **ruled out**. If the evidence is not enough, we say **"I don't know"** and list what is missing.
+[Point at each line as you say it]
+
+Are real users hurt? **Yes, 14.2%.** What broke? payments-api is **the victim, not the cause**: ledger-service, **200 to 20**. How bad? **SEV-1.** Is the fix safe? **Not yet.** A person changed it **ten minutes ago**, so Sardar **waits for a human**.
+
+This is the **same engine** as the website. Let me show you how it gets there.
+
+[Switch to the browser, already open on INC-0008]
+
+### On the website (about 45 seconds)
+
+[Point at the error-rate card]
+
+First, the **honest number**. We remove canary traffic, rate-limited requests and retries, and we **show what each rule removed**, so you can disagree with a rule and see the effect. In scenario B, the dashboard says 14%, but only **0.07%** of real customers are hurt. No alarm.
+
+We calculate the rate **two independent ways**, from single requests and from counters, and check that they agree. The files are **five minutes long**, but the alarm rule needs **one hour**, so that assumption is **on screen and switchable**.
+
+[Point at the cause card]
+
+Second, the **real cause**. We find it by **how the failure works**, not by what changed last. The overflow errors appear only on the caller's side, and one commit, **a41f9c2**, lowered exactly that limit. We also list what we **ruled out**. If the evidence is not enough, we say **"I don't know"** and list what is missing.
 
 Muhon will explain where the AI comes in.
 
@@ -107,7 +126,7 @@ The **map** shows payments-api in amber as the **victim**, and the broken limit 
 
 An incident closes **only** after recovery is verified, and **only by a human**. The closure records how much of the monthly error budget it used: **1.6%** for scenario A.
 
-How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **264 checks pass, zero fail**, plus **739 automated tests**.
+How do we know it all works? A **scorecard** checks every scenario against the organisers' expected answers: **264 checks pass, zero fail**, plus **833 automated tests**.
 
 So in one line: **Sardar does the work. The Malik, the human, makes the decisions.**
 
@@ -128,6 +147,37 @@ Claude does the detective work, but code checks every claim, and the rules give 
 **Sardar works. The Malik decides.**
 
 ---
+
+## Terminal demo: set up before the judges arrive
+
+1. Install the tool from GitHub (see the README, [Install as a tool](../README.md#install-as-a-tool)). Use `--compile-bytecode`, or the first run takes about 40 seconds.
+2. Run `sardar investigate A --ai rules --no-input` **once** beforehand. The first run of the day is slower. After that it takes about 2 seconds.
+3. Use **`--ai rules`** on stage. With Claude, A takes about 40 seconds, which is too long for a live demo. Claude's answer for A is already on the website (INC-0008). If a judge asks, say so.
+4. Terminal full screen, large text, dark background. The output is 57 lines, so make the window tall enough to show "Are real users hurt?" at the top and "Decision: held" at the bottom without scrolling. If it does not fit, run it once beforehand and scroll up to the top.
+5. Type the command in advance and leave it there. Press only Enter on stage.
+6. **Do not use `sardar up` for the website part.** The installed tool keeps its own database in `~/.sardar`, separate from the one `make api` uses. The website demo stays as prepared, with INC-0008.
+
+**If the terminal fails on stage:** say "Let me show you the same answer on the website," and switch to the browser. Do not debug in front of the judges.
+
+**The 3-minute limit.** This speech is about 4 minutes 20 seconds, and the final demo is 3 minutes plus 2 minutes of questions. Rehearse with a timer. If Araf's terminal part does not fit, keep the install sentence and the "two seconds" moment (about 15 seconds), and cut the four answers, because the website shows them next.
+
+**Who does what in the terminal.** Araf presents it (section 2). Before section 2, the terminal window is open behind the browser on the demo laptop, so one Alt+Tab brings it up.
+
+## Likely questions about the tool
+
+- **"Is it really connected to a cluster?"** No, and we say so. For the demo it reads the organisers' recorded data. It can read metrics, logs and traces from a live Prometheus, Loki and Tempo: `sardar init` asks for their addresses. Fixes run in a simulator, or as a Git commit on a branch, never on a real cluster.
+- **"Is the terminal version a separate program?"** No. It calls the same pipeline, worker, safety gates and database code as the website, and the scorecard checks both.
+  Proof if they push: all 35 scenarios give **identical** incident records in the terminal and on `main`, and the scorecard is **264/264** from the installed tool, including two freshly generated seeds (7 and 2026). Checked on 5 December.
+- **"How would a company use it?"** Be clear about what works today and what is next.
+  > "A platform team that runs a service mesh installs it with one command. Today it reads live metrics, logs and traces. To run on their system for real, it still needs two adapters: one for their Git config changes, one for their list of services. That's our next step."
+
+  If they ask how the team would work with it: `sardar up` for the team's dashboard, or `sardar investigate` in a terminal or a script, where `--json` gives the whole incident to other tools.
+- **"Where is the API key kept?"** In `.env` in the user's own Sardar folder. It is typed hidden, and Sardar never prints it: `sardar doctor` says only whether it is set.
+- **"Does it work on Mac and Linux?"** It is plain Python, with no Windows-only parts, but we tested it on Windows only. Say exactly that.
+- **"Can I use this on my own website?"** Answer in this order: who has the problem, who does not, what carries over.
+  > "If your website is one app, you don't have this problem. When it breaks, you know what broke. Sardar is for companies like bKash or Pathao, with hundreds of services, where the service showing the errors usually isn't the one that's broken. The ideas inside it, like the honest number and safety gates before any fix, apply to any system. A lighter version for single apps would be a future product."
+
+  Do not say it works on any website, or that it reads an app's code. It reads the traffic and the config changes between services, and needs a service mesh, Prometheus, Loki and Tempo, and config kept in Git.
 
 ## Delivery tips
 
