@@ -331,6 +331,7 @@ export interface Settings {
   remediation_adapter: "simulator" | "git";
   language: "en" | "bn";
   watch_mode: "off" | "on";
+  catalog_adapter?: "none" | "backstage_files" | "backstage_api";
 }
 
 /** GET and PUT /slo: config/slo.yaml as JSON (PLAN.md 6.2). */

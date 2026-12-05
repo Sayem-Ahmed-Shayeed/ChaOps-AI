@@ -171,6 +171,29 @@ export function SettingsControls() {
               onChange={(v) => change({ watch_mode: v }, "Watcher")}
             />
           </Row>
+          <Row
+            label="Service catalog"
+            hint="Owner, on-call, tier and dependents on each incident, read from Backstage. None: not used (docs/service-catalog.md)"
+          >
+            <Segmented
+              value={s.catalog_adapter ?? "none"}
+              options={[
+                { value: "none", label: "None" },
+                {
+                  value: "backstage_files",
+                  label: "Backstage files",
+                  hint: "catalog-info.yaml files from the folder in config/catalog.yaml (the sample in examples/catalog)",
+                },
+                {
+                  value: "backstage_api",
+                  label: "Backstage API",
+                  hint: "The Backstage address and token named in config/catalog.yaml",
+                },
+              ]}
+              disabled={busy}
+              onChange={(v) => change({ catalog_adapter: v }, "Service catalog")}
+            />
+          </Row>
           <Row label="Remediation" hint="Where a fix lands">
             <Segmented
               value={s.remediation_adapter}

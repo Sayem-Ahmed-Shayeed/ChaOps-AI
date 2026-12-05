@@ -15,5 +15,6 @@
   "telemetry_adapter": "fixture",
   "remediation_adapter": "simulator",
   "language": "en",
-  "watch_mode": "off"
+  "watch_mode": "off",
+  "catalog_adapter": "none"
 }
