@@ -152,7 +152,10 @@ def test_a_paging_sweep_opens_one_live_run_and_one_incident(client, store):
     [incident] = _incidents(store)
     assert incident["id"] == "INC-0001" and incident["service"] == PAGED and incident["status"] == "DETECTED"
     detected = store.incident_events("INC-0001")
-    assert {e.actor for e in detected if e.event_type is EventType.INCIDENT_DETECTED} == {"watcher"}
+    [opened] = [e for e in detected if e.event_type is EventType.INCIDENT_DETECTED]
+    assert opened.actor == "watcher"
+    assert "Change events: the recorded change log of the live estate" in opened.note
+    assert opened.data["source"]["kind"] == "live"
     assert store.job_status(runs[0].run_id) == "queued"
 
     [note] = store.notifications()

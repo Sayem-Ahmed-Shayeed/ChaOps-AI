@@ -93,7 +93,11 @@ def estate() -> tuple[LoadedRun | None, str]:
     info = find_scenario(marker)  # only catalogue ids become a path
     if info is None or info.part not in ("part2", "variant"):
         return None, f"the live estate {marker[:40]!r} is not a 72-hour file of the fixture catalogue"
-    return load_part2(fixtures_dir() / info.path, run_id=""), f"the recorded change log of the live estate ({info.path})"
+    try:
+        recorded = load_part2(fixtures_dir() / info.path, run_id="")
+    except (OSError, ValueError, KeyError, TypeError) as problem:
+        return None, f"the live estate file {info.path} could not be read ({type(problem).__name__})"
+    return recorded, f"the recorded change log of the live estate ({info.path})"
 
 
 def live_window(alert_at: datetime, now: datetime) -> tuple[datetime, int]:
@@ -165,7 +169,8 @@ def open_in(store: Store, db: sqlite3.Connection, start: LiveStart, now: datetim
     run_id = store.save_run(start.loaded, tx=db)
     run = replace(start.loaded.run, run_id=run_id)
     summary = f"{start.service}: {start.headline} (live run, opened by the watcher)"
-    incident_id = record_incident(store, db, run, start.service, summary, start.sli, start.burn, actor="watcher")
+    incident_id = record_incident(store, db, run, start.service, summary, start.sli, start.burn, actor="watcher",
+                                  sources=run.context["source"])
     store.enqueue_job("analysis", run_id, at=now, tx=db)
     return run_id, incident_id
 
@@ -191,7 +196,8 @@ def analyse_live_run(store: Store, run: Run, config: SloConfig) -> AnalysisResul
 
     observed = observe_72h(store, run, config)
     if isinstance(observed, str):
-        reason = f"the watcher paged, but the indicator over the live window finds no incident: {observed}"
+        notes = "; ".join(note[:200] for note in observed.split("; "))  # a scrape gap note lists every minute
+        reason = f"the watcher paged, but the indicator over the live window finds no incident: {notes}"
         _to_review(store, incident_id, reason, {})
         return AnalysisResult([incident_id], reason)
 

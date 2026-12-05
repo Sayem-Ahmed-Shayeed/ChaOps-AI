@@ -272,8 +272,10 @@ def record_incident(
     sli: SliResult,
     burn: BurnResult,
     actor: str = "cha-bagan-ops",
+    sources: dict | None = None,
 ) -> str:
-    """Write a DETECTED incident and its two events in the caller's transaction. The watcher opens with `watcher`."""
+    """Write a DETECTED incident and its two events in the caller's transaction. The watcher opens with `watcher`,
+    and says in the detection event where a live run's data comes from (`sources`)."""
     now = WallClock().now()
     incident = IncidentDetail(
         id=store.next_id("INC", tx),
@@ -309,7 +311,11 @@ def record_incident(
             tx=tx,
         )
 
-    record(EventType.INCIDENT_DETECTED, summary, run_id=run.run_id)
+    if sources:
+        note = f"{summary}. Telemetry: {sources['telemetry']}. Change events: {sources['change_events']}"
+        record(EventType.INCIDENT_DETECTED, note, run_id=run.run_id, source=sources)
+    else:
+        record(EventType.INCIDENT_DETECTED, summary, run_id=run.run_id)
     record(
         EventType.INDICATOR_COMPUTED,
         "; ".join(result.explanation for result in sli.exclusions),
