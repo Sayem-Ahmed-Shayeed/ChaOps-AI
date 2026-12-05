@@ -16,6 +16,8 @@ export interface Notification {
   reply: { text: string; actor: string; role: string; at: string } | null;
   /** Why it no longer needs anyone (its incident moved on), or null while it still does. */
   settled?: string | null;
+  /** Still needs a person, as the API decides it. An acknowledgement does not end an approval's wait. */
+  waiting?: boolean;
 }
 
 export const KIND: Record<Notification["kind"], { label: string; tone: Tone }> = {
@@ -30,7 +32,8 @@ export function loadNotifications(): Promise<Notification[]> {
   return api<Notification[]>("/notifications?limit=500");
 }
 
-/** Still waits for a person: not answered, not settled by its incident moving on, and not itself an answer. */
+/** Still waits for a person: the API's `waiting`. Without it, not answered, not settled by its incident moving on,
+ * and not itself an answer. */
 export function needsAnswer(n: Notification): boolean {
-  return !n.reply && !n.settled && n.kind !== "author_replied";
+  return n.waiting ?? (!n.reply && !n.settled && n.kind !== "author_replied");
 }

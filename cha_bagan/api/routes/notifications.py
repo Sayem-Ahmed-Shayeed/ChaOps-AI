@@ -2,7 +2,8 @@
 
 GET /notifications?since=SEQ polls: oldest first, so a client keeps the last seq it saw. Without `since` it
 returns the newest `limit` messages, still oldest first.
-POST /notifications/{id}/reply answers one. POST /incidents/{id}/ask-author drafts and records the
+POST /notifications/{id}/reply answers one: an operator any message, a service owner only a question to the author
+(the author answers as a service owner). POST /incidents/{id}/ask-author drafts and records the
 question to the person who made the causal change. Nothing leaves this machine.
 """
 
@@ -17,8 +18,9 @@ from cha_bagan.adapters.reasoning.texts import LANGS
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.app import notifications, settings
 from cha_bagan.app.change import Refused
+from cha_bagan.core.models import Role
 
-from ..errors import ApiError, not_found, validation_error
+from ..errors import ApiError, forbidden, not_found, validation_error
 from ..identity import OPERATORS, Identity, check_role, get_identity
 from ..store import get_store
 
@@ -58,6 +60,13 @@ def reply(
     identity: Identity = Depends(get_identity),
     store: Store = Depends(get_store),
 ) -> dict[str, Any]:
+    check_role(identity, (*OPERATORS, Role.SERVICE_OWNER))
+    if identity.role not in OPERATORS:  # a service owner answers a question to the author, nothing else
+        item = store.notification(notification_id)
+        if item is None:
+            raise not_found("notification", notification_id)
+        if item["kind"] != "ask_author":
+            raise forbidden(OPERATORS, identity.role)
     who = (identity.actor, identity.role.value)
     return _call("notification", notifications.reply, store, notification_id, body.text, *who)
 

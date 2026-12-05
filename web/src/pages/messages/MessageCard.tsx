@@ -24,14 +24,15 @@ export function MessageCard({ item, onChanged }: { item: Notification; onChanged
           Open {item.incident_id}
         </Link>
       </p>
-      {item.reply ? (
+      {item.reply && (
         <p className="mt-3 rounded-lg border border-leaf-200 bg-leaf-50/60 px-4 py-3 text-sm text-leaf-900">
           {item.kind === "ask_author" ? "Answer" : "Acknowledged"} by {item.reply.actor} (
           {words(item.reply.role).toLowerCase()}), {bstTime(item.reply.at, true)}: {item.reply.text}
         </p>
-      ) : item.settled ? (
+      )}
+      {item.settled ? (
         <p className="mt-3 rounded-lg border border-line bg-stone-50 px-4 py-3 text-sm text-stone-600">{item.settled}</p>
-      ) : needsAnswer(item) ? (
+      ) : !item.reply && needsAnswer(item) ? (
         <ReplyBox item={item} onDone={onChanged} />
       ) : null}
     </li>

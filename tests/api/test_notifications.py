@@ -15,6 +15,7 @@ from cha_bagan.worker.jobs import process_next_job
 SRE = {"X-Actor": "sumaiya", "X-Role": "sre"}
 ENGINEER = {"X-Actor": "rafi", "X-Role": "platform_engineer"}
 MANAGER = {"X-Actor": "nadia", "X-Role": "manager"}
+OWNER = {"X-Actor": "dev", "X-Role": "service_owner"}
 
 
 @pytest.fixture
@@ -118,7 +119,7 @@ def test_asking_the_author_notifies_them_and_their_answer_notifies_the_on_call(c
     assert question["body"].endswith("Was 20 intended?")
 
     answer = client.post(f"/api/notifications/{question['id']}/reply", json={"text": "No, it was a typo"},
-                         headers={"X-Actor": "dev", "X-Role": "service_owner"})
+                         headers=OWNER)
     assert answer.status_code == 200
     assert answer.json()["reply"]["text"] == "No, it was a typo"
     latest = client.get("/api/notifications").json()[-1]
@@ -139,6 +140,61 @@ def test_there_is_nobody_to_ask_when_the_cause_is_our_own_fix(client, db):
 def test_only_an_operator_may_ask_the_author(client, db):
     a = _load(client, db, "A")
     assert client.post(f"/api/incidents/{a['id']}/ask-author", json={}, headers=MANAGER).status_code == 403
+
+
+def _approve(client, incident: dict) -> None:
+    action = next(x for x in incident["plan"]["actions"] if x["decision"] != "refused")
+    approve = {"plan_id": incident["plan"]["id"], "action_id": action["id"], "decision": "approve",
+               "action_hash": action["action_hash"], "rationale": "restore the pool"}
+    assert client.post(f"/api/incidents/{incident['id']}/approvals", json=approve, headers=SRE).status_code == 200
+
+
+def test_only_an_operator_acknowledges_and_a_service_owner_only_answers_the_author(client, db):
+    a = _load(client, db, "A")
+    [approval] = client.get("/api/notifications").json()
+    question = client.post(f"/api/incidents/{a['id']}/ask-author", json={}, headers=SRE).json()
+
+    for who in (MANAGER, OWNER):
+        refused = client.post(f"/api/notifications/{approval['id']}/reply", json={"text": "seen"}, headers=who)
+        assert (refused.status_code, refused.json()["error"]) == (403, "FORBIDDEN"), who
+    refused = client.post(f"/api/notifications/{question['id']}/reply", json={"text": "seen"}, headers=MANAGER)
+    assert (refused.status_code, refused.json()["error"]) == (403, "FORBIDDEN")
+    assert all(n["reply"] is None for n in client.get("/api/notifications").json())  # a refusal changes nothing
+
+    answer = client.post(f"/api/notifications/{question['id']}/reply", json={"text": "a typo"}, headers=OWNER)
+    assert answer.status_code == 200, answer.text
+    acknowledged = client.post(f"/api/notifications/{approval['id']}/reply", json={"text": "on it"}, headers=ENGINEER)
+    assert acknowledged.status_code == 200, acknowledged.text
+
+
+def test_an_acknowledgement_does_not_end_the_wait_for_approval(client, db):
+    a = _load(client, db, "A")
+    [approval] = client.get("/api/notifications").json()
+    assert approval["waiting"] is True
+
+    ack = client.post(f"/api/notifications/{approval['id']}/reply", json={"text": "looking"}, headers=SRE)
+    assert ack.status_code == 200, ack.text
+    assert client.get(f"/api/incidents/{a['id']}").json()["status"] == "AWAITING_APPROVAL"
+    [acknowledged] = client.get("/api/notifications").json()
+    assert acknowledged["reply"]["text"] == "looking"
+    assert (acknowledged["settled"], acknowledged["waiting"]) == (None, True)
+
+    _approve(client, a)
+    [approved] = client.get("/api/notifications").json()
+    assert approved["waiting"] is False
+    assert approved["settled"] == f"No longer waiting: {a['id']} is now executing."
+
+
+def test_a_question_to_the_author_waits_for_the_answer_and_the_answer_never_waits(client, db):
+    a = _load(client, db, "A")
+    question = client.post(f"/api/incidents/{a['id']}/ask-author", json={}, headers=SRE).json()
+    waiting = {n["kind"]: n["waiting"] for n in client.get("/api/notifications").json()}
+    assert waiting == {"approval": True, "ask_author": True}
+
+    client.post(f"/api/notifications/{question['id']}/reply", json={"text": "a typo"}, headers=OWNER)
+
+    waiting = {n["kind"]: n["waiting"] for n in client.get("/api/notifications").json()}
+    assert waiting == {"approval": True, "ask_author": False, "author_replied": False}
 
 
 def test_an_unknown_notification_is_not_found(client):

@@ -29,6 +29,7 @@ class AppNotification {
     required this.at,
     this.reply,
     this.settled,
+    this.waiting,
   });
 
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
@@ -42,6 +43,7 @@ class AppNotification {
         at: DateTime.parse('${j['at']}'),
         reply: j['reply'] == null ? null : Reply.fromJson((j['reply'] as Map).cast<String, dynamic>()),
         settled: j['settled'] as String?,
+        waiting: j['waiting'] as bool?,
       );
 
   final String id;
@@ -57,9 +59,13 @@ class AppNotification {
   /// Why it no longer needs anyone (its incident moved on, for example approved), or null while it still does.
   final String? settled;
 
-  /// Still waits for a person: not answered, not settled by its incident moving on, and not itself an answer
-  /// (the web's rule too).
-  bool get needsAnswer => reply == null && settled == null && kind != 'author_replied';
+  /// Still needs a person, as the API decides it (an acknowledgement does not end an approval's wait).
+  /// Null from an API that does not send it.
+  final bool? waiting;
+
+  /// Still waits for a person: the API's [waiting]. Without it, not answered, not settled by its incident moving
+  /// on, and not itself an answer (the web's rule too).
+  bool get needsAnswer => waiting ?? (reply == null && settled == null && kind != 'author_replied');
 }
 
 class Cause {

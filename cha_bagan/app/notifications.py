@@ -68,14 +68,18 @@ _WAITS_FOR = {"approval": "AWAITING_APPROVAL", "review": "NEEDS_REVIEW", "escala
 
 
 def with_state(store: Store, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Each message with `settled`: why it no longer needs anyone, or None while it still does. A message whose
-    incident has moved past what it asked for (approved, reviewed, no longer escalated) is settled."""
+    """Each message with `settled` and `waiting`, so every client counts the same messages.
+
+    `settled`: why it no longer needs anyone, or None while it still does. A message whose incident has moved
+    past what it asked for (approved, reviewed, no longer escalated) is settled.
+    `waiting`: it still needs a person. An approval, review or escalation waits until it is settled, and an
+    acknowledgement does not end that. A question to the author waits for the answer. An answer never waits."""
     status: dict[str, str | None] = {}
     out = []
     for item in items:
         settled = None
         waits = _WAITS_FOR.get(item["kind"])
-        if waits and not item.get("reply"):
+        if waits:
             incident_id = item["incident_id"]
             if incident_id not in status:
                 stored = store.incident(incident_id)
@@ -83,5 +87,8 @@ def with_state(store: Store, items: list[dict[str, Any]]) -> list[dict[str, Any]
             now = status[incident_id]
             if now is not None and now != waits:
                 settled = f"No longer waiting: {incident_id} is now {now.replace('_', ' ').lower()}."
-        out.append(item | {"settled": settled})
+            waiting = settled is None
+        else:
+            waiting = item["kind"] == "ask_author" and not item.get("reply")
+        out.append(item | {"settled": settled, "waiting": waiting})
     return out
