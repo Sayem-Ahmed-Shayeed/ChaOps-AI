@@ -103,6 +103,33 @@ class LiveTelemetryStore(Store):
         self._cache[run.run_id] = (time.monotonic(), counters, lines, spans)
         return counters, lines, spans
 
+    def read_window(self, run: Run) -> dict[str, str]:
+        """Read a live run's telemetry from the stack now, each backend on its own (app/live_runs.py).
+
+        A live run has no recorded files to fall back on, so this returns why each part could not be read,
+        by part, and the caller marks those parts unknown. No counter series at all is no data, not zero.
+        When all three answer, the reads are kept for the analysis that follows (the usual 5 s cache).
+        """
+        timeline = run.context["timeline"]
+        step, points = int(timeline["step_seconds"]), int(timeline["points"])
+        problems: dict[str, str] = {}
+
+        def part(name: str, read: Callable[[], list]) -> list:
+            try:
+                return read()
+            except TelemetryUnavailable as problem:
+                problems[name] = str(problem)[:300]
+                return []
+
+        counters = part("counters", lambda: self.prometheus.counters(run.window_start, step, points))
+        if not counters and "counters" not in problems:
+            problems["counters"] = "prometheus: no series in the window"
+        lines = part("logs", lambda: self.loki.lines(run.window_start, run.window_end))
+        spans = part("traces", lambda: self.tempo.spans(run.window_start, run.window_end))
+        if not problems:
+            self._cache[run.run_id] = (time.monotonic(), counters, lines, spans)
+        return problems
+
     # ------------------------------------------------------------------ the query ports
 
     def counters(self, run_id: str, name: str | None = None,

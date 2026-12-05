@@ -95,6 +95,7 @@ load() {
   local scenario=${1:?give a scenario, for example: load I}
   need promtool
   down
+  rm -f "$STACK/estate"  # a half-loaded stack names no estate
   rm -rf "$STACK_DATA/prometheus" "$STACK_DATA/loki" "$STACK_DATA/tempo"
   mkdir -p "$STACK_DATA/prometheus"
   echo "backfilling the 72-hour counters of $scenario into Prometheus"
@@ -111,6 +112,8 @@ load() {
   curl -fs -X POST -o /dev/null http://127.0.0.1:3200/flush
   echo "waiting 20 s for Loki and Tempo to write their blocks and index"
   sleep 20
+  # the recorded estate now in the stack: a watcher's live run takes its change log from it (app/live_runs.py)
+  echo "$scenario" >"$STACK/estate"
   echo "loaded $scenario"
 }
 

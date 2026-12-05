@@ -73,11 +73,14 @@ def _watch_alert(event: HistoryEvent, db: sqlite3.Connection) -> None:
     """A watch alert needs a person when it opens (firing). Its resolution is only recorded in the history."""
     if event.data.get("state") == "resolved":
         return
+    data = {"service": event.data.get("service")}
+    if event.data.get("incident"):  # the watcher opened a live run: the notification links to its incident
+        data |= {"incident": event.data["incident"], "run_id": event.data.get("run_id"), "watch_alert": event.entity_id}
     db.execute(
         "INSERT OR IGNORE INTO notifications (event_seq, incident_id, kind, title, body, data, at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?)",
         (event.seq, event.incident_id, "watch_alert", f"{event.incident_id}: {event.data.get('title', '')}",
-         event.note.strip(), json.dumps({"service": event.data.get("service")}, ensure_ascii=False),
+         event.note.strip(), json.dumps(data, ensure_ascii=False),
          event.at.isoformat()),
     )
 

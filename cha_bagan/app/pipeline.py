@@ -210,6 +210,10 @@ def analyse_run(store: Store, run_id: str, config: SloConfig) -> AnalysisResult:
     run = store.get_run(run_id)
     if run is None:
         raise ValueError(f"unknown run {run_id!r}")
+    from .live_runs import analyse_live_run, is_live  # live_runs imports this module, so it is imported here
+
+    if is_live(run):
+        return analyse_live_run(store, run, config)
     if is_72_hour(run):
         return _analyse_72h_run(store, run, config)
     requests = store.requests(run_id)
@@ -252,50 +256,64 @@ def _analyse_72h_run(store: Store, run: Run, config: SloConfig) -> AnalysisResul
 
 def _open_incident(store: Store, run: Run, service: str, summary: str, sli: SliResult, burn: BurnResult) -> str:
     """Record the detection, once per run."""
-    now = WallClock().now()
     with store.transaction() as tx:
         existing = store.incident_ids(run.run_id, tx=tx)
         if existing:
             return existing[0]
-        incident = IncidentDetail(
-            id=store.next_id("INC", tx),
-            run_id=run.run_id,
-            version=1,
-            summary=summary,
-            service=service,
-            status=IncidentState.DETECTED,
-            # set by the investigation that follows
-            severity=Severity(SeverityLevel.UNATTRIBUTED, "Severity not assessed yet: the investigation is running"),
-            opened_at=now,
-            scenario_now=ScenarioClock.for_run(run).now(),
-            reading=run.reading,
-            indicator=sli,
-            burn=burn,
-            labels={"indicator": "measured"},
-        )
-        store.insert_incident(incident, tx)
+        return record_incident(store, tx, run, service, summary, sli, burn)
 
-        def record(event_type: EventType, note: str, **data: object) -> None:
-            store.append(
-                HistoryEvent(
-                    event_type=event_type,
-                    entity_type="incident",
-                    entity_id=incident.id,
-                    incident_id=incident.id,
-                    actor="cha-bagan-ops",
-                    role="auto_agent",
-                    at=now,
-                    note=note,
-                    data=dict(data),
-                ),
-                tx=tx,
-            )
 
-        record(EventType.INCIDENT_DETECTED, summary, run_id=run.run_id)
-        record(
-            EventType.INDICATOR_COMPUTED,
-            "; ".join(result.explanation for result in sli.exclusions),
-            indicator=to_jsonable(sli),
-            burn=to_jsonable(burn),
+def record_incident(
+    store: Store,
+    tx: sqlite3.Connection,
+    run: Run,
+    service: str,
+    summary: str,
+    sli: SliResult,
+    burn: BurnResult,
+    actor: str = "cha-bagan-ops",
+) -> str:
+    """Write a DETECTED incident and its two events in the caller's transaction. The watcher opens with `watcher`."""
+    now = WallClock().now()
+    incident = IncidentDetail(
+        id=store.next_id("INC", tx),
+        run_id=run.run_id,
+        version=1,
+        summary=summary,
+        service=service,
+        status=IncidentState.DETECTED,
+        # set by the investigation that follows
+        severity=Severity(SeverityLevel.UNATTRIBUTED, "Severity not assessed yet: the investigation is running"),
+        opened_at=now,
+        scenario_now=ScenarioClock.for_run(run).now(),
+        reading=run.reading,
+        indicator=sli,
+        burn=burn,
+        labels={"indicator": "measured"},
+    )
+    store.insert_incident(incident, tx)
+
+    def record(event_type: EventType, note: str, **data: object) -> None:
+        store.append(
+            HistoryEvent(
+                event_type=event_type,
+                entity_type="incident",
+                entity_id=incident.id,
+                incident_id=incident.id,
+                actor=actor,
+                role="auto_agent",
+                at=now,
+                note=note,
+                data=dict(data),
+            ),
+            tx=tx,
         )
+
+    record(EventType.INCIDENT_DETECTED, summary, run_id=run.run_id)
+    record(
+        EventType.INDICATOR_COMPUTED,
+        "; ".join(result.explanation for result in sli.exclusions),
+        indicator=to_jsonable(sli),
+        burn=to_jsonable(burn),
+    )
     return incident.id
