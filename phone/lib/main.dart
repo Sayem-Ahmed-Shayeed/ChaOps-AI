@@ -12,6 +12,8 @@ import 'theme/app_theme.dart';
 final _navigator = GlobalKey<NavigatorState>();
 
 void main() {
+  // The chat head registers a MethodChannel handler, which needs the binding before runApp.
+  WidgetsFlutterBinding.ensureInitialized();
   // The floating chat head: a tap shows the inbox, and a close on the phone turns the switch off.
   chatHead.onOpenInbox = () => _navigator.currentState?.popUntil((route) => route.isFirst);
   chatHead.onClosed = () => settings.update(floatingChatHead: false);
