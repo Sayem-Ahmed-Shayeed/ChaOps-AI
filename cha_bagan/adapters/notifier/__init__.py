@@ -79,9 +79,13 @@ def _item(row: sqlite3.Row) -> dict[str, Any]:
 
 
 def notifications(db: sqlite3.Connection, since: int = 0, limit: int = 100) -> list[dict[str, Any]]:
-    """Every notification after `since` (a seq), oldest first, so a poller keeps the last seq it saw."""
-    rows = db.execute("SELECT * FROM notifications WHERE seq > ? ORDER BY seq LIMIT ?", (since, limit)).fetchall()
-    return [_item(r) for r in rows]
+    """Notifications oldest first, so a poller keeps the last seq it saw. After `since` (a seq): the first `limit`
+    after it. Without `since` (0): the newest `limit`, so a long history never hides a new message."""
+    if since:
+        sql, args = "SELECT * FROM notifications WHERE seq > ? ORDER BY seq LIMIT ?", (since, limit)
+    else:
+        sql, args = "SELECT * FROM (SELECT * FROM notifications ORDER BY seq DESC LIMIT ?) ORDER BY seq", (limit,)
+    return [_item(r) for r in db.execute(sql, args).fetchall()]
 
 
 def notification(db: sqlite3.Connection, notification_id: str) -> dict[str, Any] | None:

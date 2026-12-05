@@ -4,7 +4,7 @@ Our entry for **CHA-BAGAN OPS AI** at the AI Builders Hackathon 2026 (Metropolit
 
 At two in the morning one number in a config file changes, and 14 of every 100 payments fail. The dashboard blames `payments-api`, which is only the victim. **Sardar** reads the telemetry and the config changes and answers four questions in order: are real users hurt, what exactly broke, how bad is it, and which fix is safe. Code outside the model enforces every safety rule. A human, the **Malik**, approves risky fixes and closes the incident.
 
-**Frozen commit:** `d02386d` (5 Dec, 6:12 AM), the last code change on `main` before the code freeze. The commits after it change only this line and the team chat.
+**Frozen commit:** `69b5634` (5 Dec, 6:30 AM), the last code change on `main` before the code freeze. The commits after it change only this line and the team chat.
 
 > The team plan and the shared contract are in [PLAN.md](PLAN.md).
 
@@ -193,7 +193,7 @@ Open A from the incident board. Read the four cards from top to bottom, one ques
 - **Full autonomy (L3)**: load **D** and it waits for approval. In **Settings**, set **Roll back** to **L3** and load D again: Sardar runs the fix itself and verifies it. Set it back to **L2**. At most 3 such fixes run in an hour. `make reset` clears the count.
 - **The human steps in**: on a fix that waits for approval, write a note and press **Take over**. The incident goes to Needs review, and confirming the cause makes a new plan with a new ID. On a resolved incident, press **Reopen**: the first closure stays on the page, marked "Closed earlier, then reopened". On an escalated incident, **Resume** asks Sardar for a new plan. A fix that already ran is never proposed again.
 - **Restart**: stop the API and the worker, start them again, and refresh. Every incident, closure note and timeline is still there.
-- **Messages**: every incident that waits for approval, needs a review or is escalated writes a message, with the step and the gate that holds it. On A's cause card, press **Ask the author**: Sardar drafts the question to the person who made the change. Switch **Acting as** to Service owner and answer it in **Messages**: the answer goes on the timeline and the on-call person gets a message. A message is marked settled once its incident moves on (approved, reviewed, no longer escalated), so the count shows only what still needs a person.
+- **Messages**: every incident that waits for approval, needs a review or is escalated writes a message, with the step and the gate that holds it. On A's cause card, press **Ask the author**: Sardar drafts the question to the person who made the change. Switch **Acting as** to Service owner and answer it in **Messages**: the answer goes on the timeline and the on-call person gets a message. A message is marked settled once its incident moves on (approved, reviewed, no longer escalated), so the count shows only what still needs a person. Acknowledging an approval does not take it off the count while the fix still waits. Only the SRE and the platform engineer may reply to a message, and a service owner may only answer a question sent to them as the author.
 - **The on-call phone**: serve the Flutter app's web build next to the API (`cd phone && flutter build web --no-web-resources-cdn`, then `cd ../web && npx vite preview --config phone-preview.config.mjs`) and open http://127.0.0.1:4175 in the browser's phone view. Load **A**: the approval message arrives within 5 seconds of the analysis finishing. Open it, write a reason, **hold** the button to approve, then press **Run this fix once**. The fix is committed to Git, and to GitHub when `CHA_BAGAN_GITHUB_REPO` is set. See [phone/README.md](phone/README.md) for the emulator and a real phone.
 
 ## Where to see each requirement
@@ -310,7 +310,8 @@ Every assumption is on screen where it applies.
 
 ## Tests and evidence
 
-- `make test`: 824 tests pass, 1 skipped (5 Dec, 6:12 AM). On the `cli` branch: 829, with the 5 tests of the terminal tool. They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
+- `make test`: 828 tests pass, 1 skipped (5 Dec, 6:30 AM). They include an architecture test that fails the build if `cha_bagan/core/` imports anything outside the standard library.
+- On the `cli` branch, `make test` runs the same tests plus 5 for the terminal tool (`tests/cli/`).
 - Phone app: `cd phone && flutter analyze` finds no issues, and `flutter test` runs 14 tests, all passing (5 Dec, 5:20 AM): the JSON, the hold button (also with the phone's animations turned off), the inbox order and states, Bangla on a small dark screen, and the whole approve-then-run flow against a fake API.
 - `make scorecard`: **264 checks pass, 0 fail, 0 to do**. Every scenario is checked against the organisers' expected answers in `vendor/pset/tests/acceptance/`. Since 7 PM this includes every Part I file run through the platform itself: approve, run once (sent twice), verify, then close or escalate.
 - Judge mode: seeds 7, 424242 and 474310 each regenerate 38 of 39 data files, and every check still passes. Seed 7 was rerun at 7:15 PM against all 264 checks: 264 / 0 / 0. A new seed keeps the record IDs, so renamed IDs are not tested this way.

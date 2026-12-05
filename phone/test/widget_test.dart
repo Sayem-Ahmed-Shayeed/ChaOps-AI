@@ -71,6 +71,10 @@ void main() {
     expect(AppNotification.fromJson(n('approval', reply: reply)).needsAnswer, isFalse);
     final settled = n('approval')..['settled'] = 'No longer waiting: INC-0001 is now verifying.';
     expect(AppNotification.fromJson(settled).needsAnswer, isFalse);
+    // The API's `waiting` decides when it is there: an acknowledged approval still waits for its incident.
+    expect(AppNotification.fromJson(n('approval', reply: reply)..['waiting'] = true).needsAnswer, isTrue);
+    expect(AppNotification.fromJson(n('ask_author', reply: reply)..['waiting'] = false).needsAnswer, isFalse);
+    expect(AppNotification.fromJson(n('approval')..['waiting'] = false).needsAnswer, isFalse);
   });
 
   testWidgets('a short tap does not approve, holding does', (tester) async {
