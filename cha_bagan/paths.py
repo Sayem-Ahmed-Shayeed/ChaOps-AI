@@ -35,6 +35,19 @@ _FRESH_WEB = _CHECKOUT / "web" / "dist"
 WEB_DIST_DIR = _FRESH_WEB if (_FRESH_WEB / "index.html").is_file() else PACKAGE_DIR / "cli" / "webapp"
 
 
+def dotenv_value(name: str) -> str:
+    """The value of one `NAME=value` line in the repo's .env, or "". Nothing else in the file is kept."""
+    try:
+        lines = (REPO_ROOT / ".env").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        key, sep, value = line.partition("=")
+        if sep and key.strip() == name:
+            return value.strip().strip("\"'")
+    return ""
+
+
 def fixtures_dir() -> Path:
     """The fixture set in use. Judge mode points CHA_BAGAN_FIXTURES at a regenerated set."""
     override = os.environ.get("CHA_BAGAN_FIXTURES")

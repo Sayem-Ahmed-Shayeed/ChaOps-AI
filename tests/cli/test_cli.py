@@ -54,3 +54,16 @@ def test_json_output_is_one_clean_document(tmp_path, monkeypatch, capsys):
     incidents = json.loads(captured.out)  # nothing but JSON on stdout
     assert incidents[0]["attribution"]["cause"]["object_name"]
     assert "analysed in" in captured.err
+
+
+def test_ask_answers_from_the_incident_record(tmp_path, monkeypatch, capsys):
+    import json
+
+    monkeypatch.setenv("CHA_BAGAN_DB", str(tmp_path / "cli.db"))
+    assert cli.main(["investigate", "A", "--ai", "rules", "--json"]) == 0
+    incident_id = json.loads(capsys.readouterr().out)[0]["id"]
+    assert cli.main(["ask", incident_id, "what", "broke?", "--json"]) == 0
+    reply = json.loads(capsys.readouterr().out)  # the same shape as POST /api/incidents/{id}/chat
+    assert reply["source"] == "rules" and reply["answer"]
+    assert cli.main(["ask", "INC-9999", "what broke?"]) == 1
+    assert "No incident" in capsys.readouterr().out

@@ -4,197 +4,29 @@
 
 import { useRef } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../api";
-import { Badge, type Tone } from "../components/ui";
+import { type Tone } from "../components/ui";
 import { useAsync } from "../data";
 import { bstTime, count, sentence } from "../format";
-import type { AlertsResponse, IncidentSummary, PlatformStatus, ReadyStatus, Settings } from "../types";
-
-const POLL_MS = 5000;
-const QUEUE_SLOW_S = 30;
-const QUEUE_STALLED_S = 120;
-// The worker writes a heartbeat every 2 s (GET /ready shows its age).
-const BEAT_LATE_S = 10;
-const BEAT_STOPPED_S = 60;
-
-type Result<T> = { ok: true; value: T } | { ok: false; error: string };
-
-interface Snapshot {
-  at: string;
-  roundTripMs: number | null;
-  health: Result<unknown>;
-  ready: Result<ReadyStatus>;
-  platform: Result<PlatformStatus>;
-  settings: Result<Settings>;
-  incidents: Result<IncidentSummary[]>;
-  alerts: Result<AlertsResponse>;
-}
-
-function settle<T>(p: PromiseSettledResult<T>): Result<T> {
-  if (p.status === "fulfilled") return { ok: true, value: p.value };
-  const e = p.reason as { message?: string } | undefined;
-  return { ok: false, error: e?.message ?? String(p.reason) };
-}
-
-/** /ready answers 503 with its own body (not the error shape) when this copy is not ready. */
-async function readReady(): Promise<ReadyStatus> {
-  const res = await fetch("/api/ready");
-  const body = (await res.json().catch(() => null)) as ReadyStatus | null;
-  if (!body || typeof body.ready !== "boolean") throw new Error(`/ready answered ${res.status}`);
-  return body;
-}
-
-async function loadSnapshot(): Promise<Snapshot> {
-  const started = performance.now();
-  const timedHealth = api<unknown>("/health").then((v) => ({ v, ms: performance.now() - started }));
-  const [health, ready, platform, settings, incidents, alerts] = await Promise.allSettled([
-    timedHealth,
-    readReady(),
-    api<PlatformStatus>("/platform"),
-    api<Settings>("/settings"),
-    api<IncidentSummary[]>("/incidents"),
-    api<AlertsResponse>("/alerts"),
-  ]);
-  return {
-    at: new Date().toISOString(),
-    roundTripMs: health.status === "fulfilled" ? Math.round(health.value.ms) : null,
-    health: settle(health),
-    ready: settle(ready),
-    platform: settle(platform),
-    settings: settle(settings),
-    incidents: settle(incidents),
-    alerts: settle(alerts),
-  };
-}
-
-function duration(s: number): string {
-  if (s < 90) return `${Math.round(s)} s`;
-  if (s < 5400) return `${Math.round(s / 60)} min`;
-  return `${(s / 3600).toFixed(1)} h`;
-}
-
-function bytes(n: number | null): string {
-  if (n == null) return "–";
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1)} MB`;
-}
-
-const notMeasured = (v: unknown) => v === null || v === undefined || v === "not_configured";
-
-function Tile({
-  title,
-  tone,
-  state,
-  children,
-}: {
-  title: string;
-  tone: Tone;
-  state: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-      <header className="flex items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
-        <h2 className="font-display text-lg text-leaf-900">{title}</h2>
-        <Badge tone={tone}>{state}</Badge>
-      </header>
-      <div className="px-5 py-4 text-sm text-stone-700">{children}</div>
-    </section>
-  );
-}
-
-function Facts({ rows }: { rows: [string, React.ReactNode][] }) {
-  return (
-    <dl className="tabular grid grid-cols-[minmax(0,10rem)_1fr] gap-x-4 gap-y-1.5">
-      {rows.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-xs leading-5 text-stone-500">{k}</dt>
-          <dd className="min-w-0 break-words text-stone-800">{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Failed({ what, error }: { what: string; error: string }) {
-  return (
-    <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
-      Could not read {what}: {error}
-    </p>
-  );
-}
-
-const Unmeasured = ({ why }: { why: string }) => <span className="text-xs text-stone-500">Not measured yet: {why}</span>;
+import {
+  BEAT_LATE_S,
+  BEAT_STOPPED_S,
+  duration,
+  LATENCY_SLOW_MS,
+  loadSnapshot,
+  ms,
+  POLL_MS,
+  QUEUE_SLOW_S,
+  QUEUE_STALLED_S,
+} from "../platformHealth";
+import type { Settings } from "../types";
+import { bytes, notMeasured, Tile, Facts, Failed, Unmeasured } from "./platform/parts";
+import { AlertsCard } from "./platform/AlertsCard";
 
 const ADAPTER: Record<Settings["reasoning_adapter"], string> = {
   llm: "Claude",
   rules: "Rules only",
   fault: "Fault replay (test)",
 };
-
-const ALERT_NAME: Record<string, string> = {
-  page_threshold_crossed: "Page threshold",
-  worker_stalled: "Worker stalled",
-  our_action_reverted: "Our action reverted",
-};
-
-function AlertsCard({ result }: { result: Result<AlertsResponse> }) {
-  const firing = result.ok ? result.value.alerts.filter((a) => a.firing).length : 0;
-  return (
-    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 px-5 py-3">
-        <h2 className="font-display text-lg text-leaf-900">Alerts on the platform itself</h2>
-        <span className="flex items-center gap-2 text-xs text-stone-500">
-          <a href="/api/metrics" target="_blank" rel="noreferrer" className="text-leaf-800 underline">
-            All of it in the Prometheus format
-          </a>
-          {result.ok && <Badge tone={firing ? "red" : "leaf"}>{firing ? `${firing} firing` : "None firing"}</Badge>}
-        </span>
-      </header>
-      <div className="px-5 py-4 text-sm text-stone-700">
-        {!result.ok && <Failed what="/alerts" error={result.error} />}
-        {result.ok && (
-          <>
-            <ul className="space-y-2">
-              {result.value.alerts.map((a) => (
-                <li key={a.name} className="flex flex-wrap items-start gap-3">
-                  <span className="w-16 shrink-0">
-                    <Badge tone={a.firing ? "red" : "leaf"}>{a.firing ? "Firing" : "OK"}</Badge>
-                  </span>
-                  <span className="min-w-0 flex-1 break-words">
-                    <span className="font-medium text-stone-800">{a.title}</span>
-                    <span className="block text-xs text-stone-600">
-                      {a.detail}
-                      {a.since && ` · since ${bstTime(a.since, true)}`}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-4 text-xs font-medium text-stone-600">Firing and clearing, newest first</p>
-            {result.value.history.length === 0 ? (
-              <p className="text-xs text-stone-500">Nothing has fired yet.</p>
-            ) : (
-              <ol className="tabular mt-1 space-y-0.5 text-xs text-stone-600">
-                {result.value.history.slice(0, 10).map((h, i) => (
-                  <li key={`${h.alert}-${h.at}-${i}`} className="break-words">
-                    {bstTime(h.at, true)} · {ALERT_NAME[h.alert] ?? h.alert}{" "}
-                    <span className={h.state === "firing" ? "font-medium text-red-700" : "text-leaf-800"}>{h.state}</span>
-                    : {h.detail}
-                  </li>
-                ))}
-              </ol>
-            )}
-            <p className="mt-3 text-xs text-stone-500">
-              The worker checks these every 6 s, and this page checks them on every refresh. A stopped worker cannot
-              report itself, so the API notices its old heartbeat: that is the dead-man's switch.
-            </p>
-          </>
-        )}
-      </div>
-    </section>
-  );
-}
 
 export function PlatformPage() {
   const snap = useAsync(loadSnapshot, "platform-health", POLL_MS);
@@ -204,7 +36,7 @@ export function PlatformPage() {
   if (!s) {
     return (
       <div className="space-y-6">
-        <h1 className="font-display text-3xl text-leaf-950">Platform health</h1>
+        <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-stone-950 sm:text-[44px]">Platform health</h1>
         <p className="text-sm text-stone-600">Checking the API, the database, the worker and the AI…</p>
       </div>
     );
@@ -256,12 +88,12 @@ export function PlatformPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl text-leaf-950">Platform health</h1>
+        <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-stone-950 sm:text-[44px]">Platform health</h1>
         <p className="text-sm text-stone-600">How Sardar itself is doing. Checked every 5 seconds.</p>
       </div>
 
       <div
-        className={`flex flex-wrap items-center gap-3 rounded-xl border px-5 py-4 shadow-sm ${
+        className={`flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border px-5 py-4 ${
           overall.tone === "leaf"
             ? "border-leaf-200 bg-leaf-50"
             : overall.tone === "amber"
@@ -269,7 +101,7 @@ export function PlatformPage() {
               : "border-red-200 bg-red-50"
         }`}
       >
-        <span className="font-display text-2xl text-stone-900">{overall.label}</span>
+        <span className="font-display text-2xl font-medium tracking-[-0.02em] text-stone-900">{overall.label}</span>
         <span className="flex-1 text-sm text-stone-700">
           {problems.length ? `${problems.map(sentence).join(". ")}.` : "Every check below is green."}
         </span>
@@ -289,6 +121,22 @@ export function PlatformPage() {
               ["This copy", platform ? `process ${platform.api.pid}, version ${platform.api.version}` : "–"],
               ["Up for", platform ? duration(platform.api.uptime_s) : "–"],
               ["Copies seen", `${pids.current.size} (${[...pids.current].join(", ") || "none yet"})`],
+              [
+                "Answer time",
+                platform?.http.latency?.p95_ms != null ? (
+                  <span>
+                    p80 {ms(platform.http.latency.p80_ms)} · <strong className="font-medium">p95 {ms(platform.http.latency.p95_ms)}</strong> ·
+                    p99 {ms(platform.http.latency.p99_ms)}
+                    <span className="block text-xs text-stone-500">
+                      Inside the API, over its last {count(platform.http.latency.window)} requests. p95: 19 in 20 answered this
+                      fast or faster.
+                      {platform.http.latency.p95_ms >= LATENCY_SLOW_MS && ` Slow: over ${LATENCY_SLOW_MS} ms.`}
+                    </span>
+                  </span>
+                ) : (
+                  "–"
+                ),
+              ],
               [
                 "Own error rate",
                 platform && platform.http.requests
@@ -383,6 +231,10 @@ export function PlatformPage() {
                 ),
               ],
               ["When it is down", "The rules answer, and the incident is marked “AI unavailable”"],
+              [
+                "Other guards",
+                "At most 4 AI calls in flight (bulkhead). A timeout or server error is retried once, only while retries stay under 20% of the calls in the last minute (retry budget)",
+              ],
             ]}
           />
         </Tile>
@@ -410,6 +262,10 @@ export function PlatformPage() {
               ],
               ["Files", ready?.checks.fixtures ?? "–"],
               ["Live stack", "72-hour runs read Prometheus, Loki and Tempo through the same three ports (Settings, Telemetry)"],
+              [
+                "Guards",
+                "Each backend has its own breaker, bulkhead and retry budget. One that fails 3 reads in a row is skipped for 60 s, and the recorded files answer",
+              ],
             ]}
           />
         </Tile>
@@ -436,8 +292,8 @@ export function PlatformPage() {
 
       <AlertsCard result={s.alerts} />
 
-      <section className="rounded-xl border border-stone-200 bg-white px-5 py-4 text-sm text-stone-700 shadow-sm">
-        <h2 className="font-display text-lg text-leaf-900">Break it and watch this page</h2>
+      <section className="rounded-[var(--radius-card)] border border-stone-200 bg-white px-5 py-4 text-sm text-stone-700">
+        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-stone-900">Break it and watch this page</h2>
         <ol className="mt-2 list-decimal space-y-1.5 pl-5">
           <li>
             Stop the worker (Ctrl+C in its terminal). Within {BEAT_LATE_S} s the worker card turns amber: no heartbeat.

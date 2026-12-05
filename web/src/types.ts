@@ -420,8 +420,18 @@ export interface PlatformStatus {
   at: string;
   api: { pid: number; version: string; started_at: string; uptime_s: number };
   db: { ok: boolean; ping_ms: number; size_bytes: number | null };
-  http: { requests: number; server_errors: number };
+  http: { requests: number; server_errors: number; latency?: ApiLatency };
   queue: { queued: number; running: number; done: number; failed: number; oldest_queued_age_s: number | null };
+}
+
+/** How long the API took to answer its last `window` requests, measured inside the API. null before any request. */
+export interface ApiLatency {
+  window: number;
+  p50_ms: number | null;
+  p80_ms: number | null;
+  p95_ms: number | null;
+  p99_ms: number | null;
+  max_ms: number | null;
 }
 
 /** GET /ready. 503 when this copy cannot do useful work. null or "not_configured" means not measured yet. */

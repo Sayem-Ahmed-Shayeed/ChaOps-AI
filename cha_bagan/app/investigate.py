@@ -11,7 +11,7 @@ from dataclasses import replace
 from cha_bagan.adapters.clock import ScenarioClock, WallClock
 from cha_bagan.adapters.reasoning import make_reasoning
 from cha_bagan.adapters.reasoning.rules import RulesContext, RulesReasoning
-from cha_bagan.adapters.resilience import FallbackSafeReasoning, breaker_for
+from cha_bagan.adapters.resilience import FallbackSafeReasoning, breaker_for, bulkhead_for, retry_budget_for
 from cha_bagan.adapters.store.sqlite import Store
 from cha_bagan.app.live_state import LLM_BREAKER_KEY
 from cha_bagan.core.agent import (
@@ -188,7 +188,12 @@ def investigate(
     llm_breaker = breaker_for("llm")  # shared by every job in this process (PLAN.md 8.7)
     outcome, ai_unavailable = run_with_fallback(
         agent_context,
-        FallbackSafeReasoning(make_reasoning(agent.reasoning, context_for=context_for, breaker=llm_breaker)),
+        FallbackSafeReasoning(
+            make_reasoning(
+                agent.reasoning, context_for=context_for, breaker=llm_breaker,
+                bulkhead=bulkhead_for("llm"), retry_budget=retry_budget_for("llm"),
+            )
+        ),
         RulesReasoning(context_for),
         toolbox=evidence_toolbox(agent_context, agent.tools, clock.now),
         budgets=agent.budgets,
@@ -289,7 +294,7 @@ def investigate(
             else:
                 refusals = [g.reason for a in plan.actions for g in a.gates if g.verdict is GateVerdict.REFUSE]
                 why = refusals or [c.reason for c in plan.considered[-2:]]
-                move(next_step, "; ".join(why) if next_step is Trigger.PLAN_REFUSED else "approval needed")
+                move(next_step, "; ".join(why) if next_step is Trigger.PLAN_REFUSED else approval_note(plan))
 
     conflict = bool(plan) and any(
         g.gate == "self-heal-ownership" and g.verdict is GateVerdict.REFUSE for a in plan.actions for g in a.gates
@@ -321,3 +326,14 @@ def investigate(
         store.update_incident(current, tx)
         for item in history:
             store.append(item, tx=tx)
+
+
+def approval_note(plan: Plan) -> str:
+    """Why a person must approve: the held step and the gate that holds it, in the event's note."""
+    held = next((a for a in plan.actions if a.decision is not ActionDecision.REFUSED), None)
+    if held is None:
+        return "approval needed"
+    reason = next((g.reason for g in held.gates if g.verdict is GateVerdict.HOLD), "")
+    return f"approval needed: {held.ladder_level.value} on {held.target}" + (
+        f", held by {held.stopped_at} ({reason})" if held.stopped_at and reason else ""
+    )

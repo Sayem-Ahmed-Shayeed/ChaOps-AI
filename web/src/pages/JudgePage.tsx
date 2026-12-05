@@ -17,9 +17,9 @@ function randomSeed(): number {
 
 function Panel({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xl border border-stone-200 bg-white shadow-sm">
-      <header className="border-b border-stone-100 px-5 py-3">
-        <h2 className="font-display text-lg text-leaf-900">{title}</h2>
+    <section className="rounded-[var(--radius-card)] border border-line bg-white">
+      <header className="px-6 pt-5 pb-3">
+        <h2 className="text-[17px] font-medium tracking-[-0.01em] text-stone-900">{title}</h2>
       </header>
       <div className="space-y-3 px-5 py-4 text-sm text-stone-700">{children}</div>
     </section>
@@ -134,7 +134,7 @@ export function JudgePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-3xl text-leaf-950">Judge mode</h1>
+        <h1 className="text-[34px] leading-[1.1] font-medium tracking-[-0.025em] text-stone-950 sm:text-[44px]">Judge mode</h1>
         <p className="text-sm text-stone-600">Ways to check that the answers come from the data, not from a script.</p>
       </div>
       <SeedPanel />

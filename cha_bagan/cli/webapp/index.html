@@ -3,9 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Apply the saved theme (or the system one) before the first paint. See src/theme.ts.
+      try {
+        var t = localStorage.getItem("sardar.theme");
+        if (t === "dark" || (t !== "light" && matchMedia("(prefers-color-scheme: dark)").matches))
+          document.documentElement.classList.add("dark");
+      } catch (e) {}
+    </script>
     <title>Sardar · CHA-BAGAN OPS AI</title>
-    <script type="module" crossorigin src="/assets/index-Cdh4FVBk.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CsORhGfJ.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="/assets/index-DSeb71VF.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Cz2c24xt.css">
   </head>
   <body>
     <div id="root"></div>

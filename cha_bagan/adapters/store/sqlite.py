@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, fields
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from cha_bagan.adapters import notifier
 from cha_bagan.adapters.fixtures.part1 import LoadedRun
+from cha_bagan.adapters.notifier import on_event as notify_on_event
 from cha_bagan.core.events import EventType, HistoryEvent
 from cha_bagan.core.models import (
     ChangeEvent,
@@ -78,6 +80,8 @@ class Store:
     def __init__(self, path: Path | str) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        # The notifier subscribes to every event (Observer). Its rows commit or roll back with the event.
+        self.subscribers: list[Callable[[HistoryEvent, sqlite3.Connection], None]] = [notify_on_event]
         with self._connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(_SCHEMA)
@@ -281,7 +285,9 @@ class Store:
                  event.role, event.at.isoformat(), event.note, _dumps(event.before), _dumps(event.after),
                  _dumps(event.data)),
             )
-        event.seq = cursor.lastrowid
+            event.seq = cursor.lastrowid
+            for subscriber in self.subscribers:  # observers, in the event's own transaction
+                subscriber(event, db)
         return event
 
     def _events(self, column: str, value: str) -> list[HistoryEvent]:
@@ -446,6 +452,18 @@ class Store:
             (incident["status"], incident["severity"]["level"], incident["service"], incident["version"],
              json.dumps(incident, ensure_ascii=False), incident["id"]),
         )
+
+    # ------------------------------------------------------------------- notifications (written by the notifier)
+
+    def notifications(self, since: int = 0, limit: int = 100) -> list[dict[str, Any]]:
+        with self._connect() as db:
+            return notifier.notifications(db, since, limit)
+
+    def notification(self, notification_id: str, tx: sqlite3.Connection | None = None) -> dict[str, Any] | None:
+        if tx is not None:
+            return notifier.notification(tx, notification_id)
+        with self._connect() as db:
+            return notifier.notification(db, notification_id)
 
     # ------------------------------------------------------------------- settings changed through the API
 

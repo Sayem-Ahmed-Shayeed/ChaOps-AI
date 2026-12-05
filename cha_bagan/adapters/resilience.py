@@ -1,14 +1,14 @@
 """Circuit breaker, bulkhead and retry budget around every outbound adapter (statement section 19). Owner: Tomal.
 
-TODO(Tomal). Used first around the Claude adapter (PLAN.md section 8.7): when the breaker is
-open the rules adapter takes over and the incident is flagged "AI unavailable".
-
-- CircuitBreaker: closed, open after N failures in a row, half-open after a cool-down.
-  Expose the state for GET /api/ready and GET /api/platform.
-- Bulkhead: a cap on calls in flight per adapter, so one slow dependency cannot use every worker.
-- RetryBudget: retries allowed as a share of calls, so retries cannot amplify an outage.
-Done: FallbackSafeReasoning and CircuitBreaker (one per adapter name, shared by every job in the worker;
-the worker saves its state in the store so every API copy can show it). Bulkhead and retry budget: to do.
+- CircuitBreaker: closed, open after N failures in a row, half-open after a cool-down. Around Claude
+  (PLAN.md section 8.7: when it is open the rules answer and the incident is flagged "AI unavailable")
+  and around each live telemetry backend (when it is open the recorded files answer at once).
+- Bulkhead: a cap on calls in flight per adapter, so one slow dependency cannot use every thread.
+  A call waits a moment for a free slot, then is refused, and the fallback answers.
+- RetryBudget: one retry of a failed call is allowed only while retries stay under a share of the
+  calls in the last minute, so retries cannot amplify an outage (the same idea as M's fix).
+One of each per adapter name for the whole process. The worker saves their state in the store so
+every API copy can show it.
 """
 
 from __future__ import annotations
@@ -16,7 +16,9 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from cha_bagan.core.ports import Reasoning, ReasoningReply, ReasoningRequest, ReasoningUnavailable
@@ -117,19 +119,133 @@ class CircuitBreaker:
             }
 
 
+class BulkheadFull(RuntimeError):
+    """Every slot of a bulkhead stayed busy for the whole wait."""
+
+
+class Bulkhead:
+    """At most `max_in_flight` calls to one adapter at a time. A call waits up to `wait_s` for a slot."""
+
+    def __init__(self, name: str, max_in_flight: int = 4, wait_s: float = 5.0) -> None:
+        self.name = name
+        self.max_in_flight = max_in_flight
+        self.wait_s = wait_s
+        self._slots = threading.BoundedSemaphore(max_in_flight)
+        self._lock = threading.Lock()
+        self._in_flight = 0
+        self._refused = 0
+
+    @contextmanager
+    def slot(self) -> Iterator[None]:
+        if not self._slots.acquire(timeout=self.wait_s):
+            with self._lock:
+                self._refused += 1
+            log.warning("the %s bulkhead is full (%d in flight)", self.name, self.max_in_flight)
+            raise BulkheadFull(f"{self.name}: {self.max_in_flight} calls already in flight")
+        with self._lock:
+            self._in_flight += 1
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._in_flight -= 1
+            self._slots.release()
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return {"name": self.name, "in_flight": self._in_flight, "max_in_flight": self.max_in_flight,
+                    "refused": self._refused}
+
+
+class RetryBudget:
+    """Retries may add at most `ratio` of the calls made in the last `window_s`, and `min_retries` always.
+
+    With 20%, an adapter that fails every call makes at most 1.2 calls per request instead of 2.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        ratio: float = 0.2,
+        min_retries: int = 3,
+        window_s: float = 60.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.name = name
+        self.ratio = ratio
+        self.min_retries = min_retries
+        self.window_s = window_s
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._calls: deque[float] = deque()
+        self._retries: deque[float] = deque()
+        self._denied = 0
+
+    def _trim(self) -> None:
+        cut = self._clock() - self.window_s
+        for times in (self._calls, self._retries):
+            while times and times[0] < cut:
+                times.popleft()
+
+    def record_call(self) -> None:
+        with self._lock:
+            self._trim()
+            self._calls.append(self._clock())
+
+    def try_retry(self) -> bool:
+        """True, and the retry is counted, when the budget allows one more retry now."""
+        with self._lock:
+            self._trim()
+            if len(self._retries) < max(self.min_retries, int(self.ratio * len(self._calls))):
+                self._retries.append(self._clock())
+                return True
+            self._denied += 1
+            return False
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            self._trim()
+            return {"name": self.name, "calls_last_minute": len(self._calls), "retries_last_minute": len(self._retries),
+                    "ratio": self.ratio, "denied": self._denied}
+
+
+# One of each per adapter name for the whole process, so failures in one job count for the next.
 _BREAKERS: dict[str, CircuitBreaker] = {}
-_BREAKERS_LOCK = threading.Lock()
+_BULKHEADS: dict[str, Bulkhead] = {}
+_BUDGETS: dict[str, RetryBudget] = {}
+_REGISTRIES = {"breakers": _BREAKERS, "bulkheads": _BULKHEADS, "retry_budgets": _BUDGETS}
+_LOCK = threading.Lock()
+
+
+def _named[T](registry: dict[str, T], name: str, make: Callable[[], T]) -> T:
+    with _LOCK:
+        if name not in registry:
+            registry[name] = make()
+        return registry[name]
 
 
 def breaker_for(name: str) -> CircuitBreaker:
-    """One breaker per adapter name for the whole process, so failures in one job count for the next."""
-    with _BREAKERS_LOCK:
-        if name not in _BREAKERS:
-            _BREAKERS[name] = CircuitBreaker(name)
-        return _BREAKERS[name]
+    return _named(_BREAKERS, name, lambda: CircuitBreaker(name))
+
+
+def bulkhead_for(name: str, max_in_flight: int = 4, wait_s: float = 5.0) -> Bulkhead:
+    """The settings count only for the first call with this name."""
+    return _named(_BULKHEADS, name, lambda: Bulkhead(name, max_in_flight, wait_s))
+
+
+def retry_budget_for(name: str) -> RetryBudget:
+    return _named(_BUDGETS, name, lambda: RetryBudget(name))
+
+
+def resilience_snapshot() -> dict[str, list[dict[str, Any]]]:
+    """Every breaker, bulkhead and retry budget this process has made, for the platform page."""
+    with _LOCK:
+        guards = {kind: list(registry.values()) for kind, registry in _REGISTRIES.items()}
+    return {kind: [guard.snapshot() for guard in found] for kind, found in guards.items()}
 
 
 def reset_breakers() -> None:
-    """For tests."""
-    with _BREAKERS_LOCK:
-        _BREAKERS.clear()
+    """For tests: forget every breaker, bulkhead and retry budget."""
+    with _LOCK:
+        for registry in _REGISTRIES.values():
+            registry.clear()

@@ -234,7 +234,7 @@ Shared files have one owner each:
 
 | File | Owner | Change rule |
 |---|---|---|
-| `cha_bagan/core/models.py`, `cha_bagan/core/ports.py` | Araf | Ask in chat, Araf edits |
+| `cha_bagan/core/models/`, `cha_bagan/core/ports.py` | Araf | Ask in chat, Araf edits |
 | `config/slo.yaml`, `config/agent.yaml`, `config/app.yaml` | Tomal | Ask in chat, Tomal edits |
 | `PLAN.md` | Sayem | Anyone proposes, Sayem merges |
 | `pyproject.toml`, `uv.lock` | Tomal | Ask before adding a dependency |
@@ -263,7 +263,7 @@ Muhon also gets the Anthropic key working (`cp .env.example .env`).
 
 Already working, with tests:
 
-- **Shared shapes:** `core/models.py`, `core/config.py`, `core/ports.py`, `core/events.py`. Araf owns them and refines them.
+- **Shared shapes:** `core/models/`, `core/config.py`, `core/ports.py`, `core/events.py`. Araf owns them and refines them.
 - **Indicator:** `core/sli.py` `compute_sli` applies the exclusions in order, counts per rule and handles "no data". It matches the acceptance file for A to H on both readings.
 - **Status flow:** `core/lifecycle.py` holds the table of section 6.7.
 - **Data tables:** `core/mechanisms.py` holds section 6.4 as data. `core/saga.py` runs steps and undoes them in reverse.
@@ -325,7 +325,7 @@ The core imports nothing except the Python standard library and itself. A test f
 cha_bagan/
   paths.py              where files live on disk (Tomal)
   core/                 pure logic (Araf, except agent.py and guardrails.py which are Muhon's)
-    models.py           all records and result types (section 6.1, 6.3)
+    models/             all records and result types, one module per section (6.1, 6.3)
     config.py           config dataclasses (section 6.2)
     ports.py            port interfaces (section 6.9)
     sli.py              exclusions and the error rate (R1)

@@ -18,6 +18,7 @@ from .routes import (
     commands,
     incidents,
     judge,
+    notifications,
     observations,
     platform,
     platform_status,
@@ -27,6 +28,7 @@ from .routes import (
     settings,
     texts,
 )
+from .routes.chat import router as chat_router
 
 
 def create_app(db_path: Path | None = None) -> FastAPI:
@@ -41,8 +43,12 @@ def create_app(db_path: Path | None = None) -> FastAPI:
     app.state.store = None  # opened on first use, see store.py
     install_error_handlers(app)
     telemetry.install(app)
-    for module in (platform, platform_status, scenarios, runs, incidents, settings, observations, commands, scorecard, judge, texts):
+    for module in (
+        platform, platform_status, scenarios, runs, incidents, settings, observations, commands, scorecard, judge, texts,
+        notifications,
+    ):
         app.include_router(module.router, prefix="/api")
+    app.include_router(chat_router, prefix="/api")  # Ask Sardar, read-only
     return app
 
 

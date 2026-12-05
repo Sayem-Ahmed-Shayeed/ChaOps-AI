@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from cha_bagan.adapters.fixtures.part2 import load_part2
-from cha_bagan.adapters.telemetry_live import LiveTelemetryStore, TelemetryUnavailable
+from cha_bagan.adapters.telemetry_live import LiveTelemetryStore, TelemetryUnavailable, backends
 from cha_bagan.adapters.telemetry_live.backends import Prometheus
 from cha_bagan.paths import fixtures_dir
 
@@ -185,3 +185,23 @@ def test_the_fixture_setting_never_asks_the_stack(tmp_path, fake):
 def test_an_unreachable_backend_is_telemetry_unavailable():
     with pytest.raises(TelemetryUnavailable, match="prometheus"):
         Prometheus("http://127.0.0.1:9").counters(load_part2(SCENARIO, "x").run.window_start, 60, 3)
+
+
+def test_a_dead_backend_is_skipped_once_its_breaker_opens_but_the_probe_still_asks(monkeypatch):
+    fetched = []
+    real = backends._fetch
+    monkeypatch.setattr(backends, "_fetch", lambda *a, **k: fetched.append(a[2]) or real(*a, **k))
+    prometheus = Prometheus("http://127.0.0.1:9")
+    start = load_part2(SCENARIO, "x").run.window_start
+
+    for _ in range(3):  # each failed read is retried once while the retry budget allows
+        with pytest.raises(TelemetryUnavailable):
+            prometheus.counters(start, 60, 3)
+    assert len(fetched) == 6
+
+    with pytest.raises(TelemetryUnavailable, match="circuit breaker is open"):
+        prometheus.counters(start, 60, 3)
+    assert len(fetched) == 6  # not asked again
+
+    assert prometheus.ready() is False
+    assert fetched[-1] == "/api/v1/status/buildinfo"

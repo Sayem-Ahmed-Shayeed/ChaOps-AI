@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { Badge, Card } from "../components/ui";
 
-const REPO = "git+https://github.com/Sayem-Ahmed-Shayeed/ChaOps-AI";
+const REPO = "git+https://github.com/Sayem-Ahmed-Shayeed/ChaOps-AI@cli";
 const INSTALL = `uv tool install --compile-bytecode ${REPO}`;
 
 const QUICK_START = [
@@ -17,6 +17,10 @@ const COMMANDS: { cmd: string; what: string }[] = [
   {
     cmd: "sardar investigate <id>",
     what: "Loads a scenario as a new run and prints the answers: are real users hurt, what exactly broke, how bad it is, which fix is safe, with every safety gate. Asks whether to confirm the cause.",
+  },
+  {
+    cmd: 'sardar ask <incident> "<question>"',
+    what: "Ask Sardar, as on the incident page: a read-only answer from the incident's checked record, with the evidence behind it. Claude answers, or the rules when Claude is not set up.",
   },
   { cmd: "sardar up", what: "Everything on one port: one terminal instead of four. The incidents from investigate are on its board." },
   { cmd: "sardar scenarios", what: "The scenarios that can be loaded." },
@@ -52,7 +56,7 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={copy}
-      className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-leaf-200 ring-1 ring-leaf-700 hover:bg-leaf-800"
+      className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-mint ring-1 ring-mint/40 hover:bg-white/10"
       title="Copy to the clipboard"
     >
       {copied ? "Copied" : "Copy"}
@@ -62,8 +66,8 @@ function CopyButton({ text }: { text: string }) {
 
 function CommandLine({ cmd }: { cmd: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-leaf-950 px-4 py-3 font-mono text-sm text-leaf-50">
-      <span className="text-chai-400 select-none" aria-hidden>
+    <div className="flex items-center gap-3 rounded-lg bg-pine px-4 py-3 font-mono text-sm text-snow">
+      <span className="text-ochre select-none" aria-hidden>
         $
       </span>
       <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap">{cmd}</code>
@@ -74,12 +78,12 @@ function CommandLine({ cmd }: { cmd: string }) {
 
 /** Real output of `sardar investigate A --ai rules --no-input`, trimmed. Colours as the terminal shows them. */
 function SampleOutput() {
-  const dim = "text-stone-400";
+  const dim = "text-mint";
   const pass = "text-emerald-400";
   const hold = "text-amber-300";
   return (
-    <pre className="overflow-x-auto rounded-lg bg-stone-950 px-4 py-3 font-mono text-[12.5px] leading-relaxed text-stone-100">
-      <span className="text-chai-400">$</span> sardar investigate A --ai rules --no-input{"\n"}
+    <pre className="overflow-x-auto rounded-lg bg-pine px-4 py-3 font-mono text-[12.5px] leading-relaxed text-snow">
+      <span className="text-ochre">$</span> sardar investigate A --ai rules --no-input{"\n"}
       <span className={dim}>RUN-0004 analysed in 1.6 s.</span>{"\n"}
       <b>INC-0004  payments-api: 14.2% of user requests failing</b>
       <span className={dim}>   status AWAITING_APPROVAL</span>{"\n\n"}

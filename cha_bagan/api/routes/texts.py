@@ -1,6 +1,6 @@
 """The incident in words, in English or Bangla (signature move 1, R14). Owner: Tomal (written by Sayem).
 
-The text comes from Muhon's adapters/reasoning/texts.py, built from the stored incident and its history.
+The text comes from Muhon's adapters/reasoning/texts/, built from the stored incident and its history.
 Nothing here calls the model, so the Bangla text cannot invent a number or a cause, and it works with the
 AI down. `lang` defaults to the platform's `language` setting.
 """

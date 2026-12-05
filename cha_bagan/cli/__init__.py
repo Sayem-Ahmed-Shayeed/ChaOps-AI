@@ -2,6 +2,7 @@
 
     sardar up                     the API, the worker and the web app on one port, then opens the browser
     sardar investigate A          load a scenario and print the four answers in the terminal
+    sardar ask INC-0001 "why?"    Ask Sardar a question about one incident, as on its page
     sardar scenarios              the scenarios that can be loaded
     sardar init                   set up the working folder: Claude key and live telemetry addresses
     sardar doctor                 what Sardar will use, and what is missing
@@ -221,6 +222,39 @@ def cmd_investigate(args: argparse.Namespace) -> int:
             print(s.dim(f"Dry-run, approve and run the fix in the web app: sardar up, then open {incident_id}."))
         else:
             print(s.dim(f"See the evidence and history in the web app: sardar up, then open {incident_id}."))
+        print(s.dim(f'Ask about it: sardar ask {incident_id} "why is this the cause?"'))
+    return 0
+
+
+def cmd_ask(args: argparse.Namespace) -> int:
+    """Ask Sardar, as on the incident page: the same read-only answer from the incident's checked record."""
+    from cha_bagan.app import chat
+    from cha_bagan.app.settings import current_settings
+
+    s = show.style_for(sys.stdout)
+    store = open_store()
+    stored = store.incident(args.incident)
+    if stored is None:
+        print(s.red(f"No incident {args.incident!r}. Load one first: sardar investigate A"))
+        return 1
+    question = " ".join(args.question).strip()
+    if not question or len(question) > 500:
+        print(s.red("Ask one question of 1 to 500 characters."))
+        return 1
+    lang = args.lang or str(current_settings(store).get("language", "en"))
+    reply = chat.ask(store, stored, question, [], lang if lang in ("en", "bn") else "en")
+    if args.json:
+        print(json.dumps(reply, indent=2, ensure_ascii=False))
+        return 0
+    source = "Claude, checked against the record" if reply.get("source") == "claude" else "the rules"
+    print(s.bold(f"Sardar on {args.incident}") + s.dim(f"  (answered by {source})"))
+    print()
+    print(reply.get("answer", ""))
+    if reply.get("evidence_ids"):
+        print()
+        print(s.dim("Evidence: " + ", ".join(str(e) for e in reply["evidence_ids"])))
+    if reply.get("note"):
+        print(s.amber(reply["note"]))
     return 0
 
 
@@ -332,6 +366,13 @@ def parser() -> argparse.ArgumentParser:
     inv.add_argument("--json", action="store_true", help="print the incidents as one JSON list (progress goes to stderr)")
     inv.add_argument("--timeout", type=int, default=300, help="seconds to wait for the analysis (default 300)")
     inv.set_defaults(run=cmd_investigate)
+
+    ask = sub.add_parser("ask", help="ask Sardar a question about one incident (read-only)")
+    ask.add_argument("incident", help="an incident id, for example INC-0001")
+    ask.add_argument("question", nargs="+", help="the question, for example: why is payments-api not the cause")
+    ask.add_argument("--lang", choices=("en", "bn"), help="the answer's language (default: the Settings language)")
+    ask.add_argument("--json", action="store_true", help="print the answer as JSON")
+    ask.set_defaults(run=cmd_ask)
 
     sub.add_parser("scenarios", help="list the scenarios that can be loaded").set_defaults(run=cmd_scenarios)
     sub.add_parser("init", help="set the Claude key and the live telemetry addresses").set_defaults(run=cmd_init)

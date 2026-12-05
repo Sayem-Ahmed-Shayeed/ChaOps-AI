@@ -1,93 +1,10 @@
 // Question 2: what exactly broke? The attribution with its evidence, ranked candidates and ruled-out list (R2).
 // Every text that comes from data (commit messages, logs, excerpts) is rendered as plain text.
 
-import { useState } from "react";
-import { api, getIdentity } from "../../api";
-import { Badge, Card, ErrorBox, EvidenceChip, HonestyChip } from "../../components/ui";
-import { OPERATOR_ROLES, useCommand } from "../../components/useCommand";
-import { useSource } from "../../data";
+import { Badge, Card, DecisionAtTop, EvidenceChip, HonestyChip } from "../../components/ui";
 import { bstTime, words } from "../../format";
 import type { Attribution, HonestyLabel, IncidentStatus } from "../../types";
-
-/** A human confirms or declines the proposed cause (POST /incidents/{id}/attribution). */
-function ReviewPanel({
-  incidentId,
-  status,
-  hasCause,
-  aiUnavailable,
-  onChanged,
-}: {
-  incidentId: string;
-  status: IncidentStatus;
-  hasCause: boolean;
-  aiUnavailable: boolean;
-  onChanged: () => void;
-}) {
-  const source = useSource();
-  const role = getIdentity().role;
-  const [note, setNote] = useState("");
-  const { busy, error, done, send } = useCommand();
-  const mock = source === "mock";
-
-  const decide = (decision: "confirm" | "decline") =>
-    void send(async () => {
-      await api(`/incidents/${encodeURIComponent(incidentId)}/attribution`, { method: "POST", body: { decision, note } });
-      onChanged();
-    }, decision === "confirm" ? "Cause confirmed. Sardar plans a fix next." : "Cause declined.");
-
-  return (
-    <div className="mb-4 rounded-lg border border-violet-200 bg-violet-50/70 p-4">
-      <p className="text-sm font-semibold text-violet-950">
-        {status === "NEEDS_REVIEW" ? "Needs your review: is this the cause?" : "Confirm the cause?"}
-      </p>
-      <p className="mt-0.5 text-xs text-stone-600">
-        {aiUnavailable
-          ? "The AI was unavailable, so the rules produced this result. A human checks it before any fix is planned."
-          : "A human checks the cause before any fix is planned. The decision is recorded with your name and role."}
-      </p>
-      {mock && <p className="mt-1 text-xs text-chai-700">Reviewing needs live data. Switch to Live in the top bar.</p>}
-      {!mock && !OPERATOR_ROLES.includes(role) && (
-        <p className="mt-1 text-xs text-stone-600">
-          Your role ({words(role).toLowerCase()}) cannot decide this. The API will refuse it. Switch to SRE on call or
-          platform engineer.
-        </p>
-      )}
-      <textarea
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder="Note, recorded with your name, role and time (optional)"
-        rows={2}
-        disabled={mock || busy}
-        className="mt-2 w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm disabled:bg-stone-100"
-      />
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={mock || busy || !hasCause}
-          title={hasCause ? undefined : "There is no proposed cause to confirm"}
-          onClick={() => decide("confirm")}
-          className="rounded-md bg-leaf-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-leaf-800 disabled:opacity-50"
-        >
-          Confirm cause
-        </button>
-        <button
-          type="button"
-          disabled={mock || busy}
-          onClick={() => decide("decline")}
-          className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-50"
-        >
-          Decline
-        </button>
-      </div>
-      {done && <p className="mt-2 text-sm text-leaf-800">{done}</p>}
-      {error != null && (
-        <div className="mt-2">
-          <ErrorBox error={error} />
-        </div>
-      )}
-    </div>
-  );
-}
+import { AskAuthor } from "./AskAuthor";
 
 function List({ title, items }: { title: string; items: string[] }) {
   if (items.length === 0) return null;
@@ -124,7 +41,7 @@ export function CauseCard({
     // Only ATTRIBUTING means Sardar is at work. DETECTED means the analysis has not started.
     const working = status === "ATTRIBUTING";
     return (
-      <Card step="2" title="What exactly broke?">
+      <Card id="cause" step="2" title="What exactly broke?">
         {working ? (
           <p className="flex items-center gap-3 text-sm text-leaf-800">
             <span className="size-2 animate-pulse rounded-full bg-chai-500" />
@@ -146,6 +63,7 @@ export function CauseCard({
 
   return (
     <Card
+      id="cause"
       step="2"
       title="What exactly broke?"
       aside={
@@ -162,13 +80,7 @@ export function CauseCard({
       }
     >
       {(status === "NEEDS_REVIEW" || status === "ATTRIBUTED") && (
-        <ReviewPanel
-          incidentId={incidentId}
-          status={status}
-          hasCause={a.cause != null}
-          aiUnavailable={aiUnavailable}
-          onChanged={onChanged}
-        />
+        <DecisionAtTop what="Confirm or decline this cause" tone="violet" />
       )}
       {a.injection_flags.length > 0 && (
         <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900">
@@ -193,7 +105,7 @@ export function CauseCard({
             <p className="text-xs text-stone-600">{words(a.failure_mode)}</p>
           </div>
           <p className="mt-1 font-mono text-xs break-all text-stone-700">{c.field}</p>
-          <p className="tabular mt-2 font-display text-3xl text-chai-900">
+          <p className="tabular mt-2 font-display text-3xl font-medium tracking-[-0.02em] text-chai-900">
             {c.previous_value ?? "?"} <span className="text-chai-500">→</span> {c.current_value ?? "?"}
           </p>
           <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
@@ -230,6 +142,9 @@ export function CauseCard({
                 </span>
               )}
             </p>
+          )}
+          {c.author && !["bot", "service_account", "ours"].includes(c.author_kind) && (
+            <AskAuthor incidentId={incidentId} author={c.author} />
           )}
           {c.fields.length > 1 && (
             <table className="mt-3 w-full text-sm">
@@ -269,7 +184,7 @@ export function CauseCard({
       {a.distinguishing_signal && (
         <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone-700">
           <span className="text-stone-500">Deciding signal:</span>
-          <span className="font-mono text-xs">{a.distinguishing_signal.name}</span>
+          <span className="font-mono text-xs break-all">{a.distinguishing_signal.name}</span>
           {a.distinguishing_signal.evidence_id && <EvidenceChip id={a.distinguishing_signal.evidence_id} onOpen={onEvidence} />}
           <span className="w-full text-xs text-stone-600">{a.distinguishing_signal.why}</span>
         </p>
@@ -301,7 +216,7 @@ export function CauseCard({
           <ol className="mt-1 space-y-1 text-sm">
             {a.candidates.map((cand) => (
               <li key={cand.change_ref} className="flex flex-wrap items-baseline gap-2">
-                <span className="font-mono text-xs">{cand.change_ref}</span>
+                <span className="font-mono text-xs break-all">{cand.change_ref}</span>
                 <Badge tone={cand.mechanism_match ? "leaf" : "stone"}>
                   {cand.mechanism_match ? "mechanism matches" : "mechanism does not match"}
                 </Badge>

@@ -101,3 +101,28 @@ def test_metrics_are_in_the_prometheus_text_format(tmp_path):
     assert 'chabagan_alert_firing{alert="worker_stalled"} 0' in text
     assert 'chabagan_llm_breaker_state{state="closed"} 1' in text
     assert 'chabagan_jobs{status="queued"} 0' in text
+
+
+def test_percentiles_use_the_nearest_rank():
+    from cha_bagan.api.telemetry import percentile
+
+    values = [float(v) for v in range(1, 101)]  # 1 to 100 ms
+    assert percentile(values, 50) == 50
+    assert percentile(values, 80) == 80
+    assert percentile(values, 95) == 95
+    assert percentile([7.0], 95) == 7.0
+    assert percentile([1.0, 2.0, 3.0, 40.0], 80) == 40.0  # 80% of 4 is 3.2, so the 4th value
+
+
+def test_the_platform_reports_api_latency_percentiles(tmp_path):
+    client = TestClient(create_app(db_path=tmp_path / "platform.db"))
+    for _ in range(5):
+        client.get("/api/health")
+
+    latency = client.get("/api/platform").json()["http"]["latency"]
+
+    assert latency["window"] >= 5
+    assert 0 <= latency["p50_ms"] <= latency["p80_ms"] <= latency["p95_ms"] <= latency["p99_ms"] <= latency["max_ms"]
+    metrics = client.get("/api/metrics").text
+    assert 'chabagan_http_latency_seconds{quantile="0.95"}' in metrics
+    assert 'chabagan_http_latency_seconds{quantile="0.8"}' in metrics
