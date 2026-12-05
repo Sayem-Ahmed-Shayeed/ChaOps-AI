@@ -163,6 +163,8 @@ class ReasoningReply:
     stop_reason: str = "end_turn"
     tokens_in: int = 0
     tokens_out: int = 0
+    cache_write_tokens: int = 0  # input tokens written to the prompt cache (the adapter fills it, 0 otherwise)
+    cache_read_tokens: int = 0  # input tokens read from the prompt cache
     raw: Any = None  # the provider's own content blocks, passed back unchanged on the next turn
 
 

@@ -968,6 +968,8 @@ class _Run:
             duration_ms=int(((self.monotonic() - started) if started is not None else 0) * 1000),
             tokens_in=reply.tokens_in if first_of_reply else 0,
             tokens_out=reply.tokens_out if first_of_reply else 0,
+            cache_write_tokens=reply.cache_write_tokens if first_of_reply else 0,
+            cache_read_tokens=reply.cache_read_tokens if first_of_reply else 0,
             at=self.clock.now(),
         )
         self.steps.append(step)

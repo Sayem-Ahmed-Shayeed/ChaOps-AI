@@ -9,7 +9,11 @@
   planner. Each role is its own conversation, so the level never changes inside one.
 - The whole response.content list goes back as the assistant turn, unchanged and with its
   thinking blocks (kept in ReasoningReply.raw). One tool_result per tool_use, all in the next user turn.
-- usage.input_tokens and usage.output_tokens are recorded.
+- usage.input_tokens and usage.output_tokens are recorded, with usage.cache_creation_input_tokens and
+  usage.cache_read_input_tokens when the response carries them.
+- Every call sends the top-level `cache_control: {"type": "ephemeral"}` field, so the API caches the
+  prefix (tools, system, messages) up to the last block and moves that breakpoint forward. Prompts under
+  the model's minimum size are simply not cached. Nothing that changes per call may sit in tools or system.
 - Timeout, rate limit, API error, refusal or no credits: ReasoningUnavailable, so the caller falls
   back to the rules adapter and flags the incident "AI unavailable".
 - The API key is never put in a log line, an error message or an event.
@@ -31,6 +35,7 @@ MAX_TOKENS = 8000
 EFFORT = "medium"  # Haiku 5.5's own default, set explicitly so a model change does not change it silently
 ROLE_EFFORT = {"triage": "low", "verifier": "low"}  # fewer thinking tokens where the answer is a short summary
 NON_STRICT_TOOLS = frozenset({"propose_attribution", "propose_plan"})  # too large for one strict grammar
+CACHE_CONTROL = {"type": "ephemeral"}  # automatic prompt caching: the 5-minute cache, one breakpoint per call
 _PLACEHOLDERS = {"", "CHANGE_ME", "your-api-key"}
 
 
@@ -143,6 +148,11 @@ def to_anthropic_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]
     return out
 
 
+def _token_count(value: Any) -> int:
+    """A usage field as an int. Missing or non-integer values (older responses, test doubles) count as 0."""
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
 def from_anthropic_response(response: Any) -> ReasoningReply:
     texts: list[str] = []
     calls: list[ToolCall] = []
@@ -161,6 +171,8 @@ def from_anthropic_response(response: Any) -> ReasoningReply:
         stop_reason=response.stop_reason or "end_turn",
         tokens_in=getattr(usage, "input_tokens", 0) or 0,
         tokens_out=getattr(usage, "output_tokens", 0) or 0,
+        cache_write_tokens=_token_count(getattr(usage, "cache_creation_input_tokens", 0)),
+        cache_read_tokens=_token_count(getattr(usage, "cache_read_input_tokens", 0)),
         raw=list(response.content),
     )
 
@@ -216,6 +228,7 @@ class ClaudeReasoning:
 
     def _create(self, **kwargs: Any) -> Any:
         """One call, and at most one retry of a passing failure, when the retry budget allows it."""
+        kwargs.setdefault("cache_control", dict(CACHE_CONTROL))  # every Claude call, agent loop and Sardar alike
         if self.retry_budget is not None:
             self.retry_budget.record_call()
         try:

@@ -50,6 +50,8 @@ class AgentStep:
     duration_ms: int = 0
     tokens_in: int = 0
     tokens_out: int = 0
+    cache_write_tokens: int = 0  # prompt-cache writes of the reply, like tokens_in
+    cache_read_tokens: int = 0  # prompt-cache reads of the reply, like tokens_in
     at: datetime | None = None
 
 
